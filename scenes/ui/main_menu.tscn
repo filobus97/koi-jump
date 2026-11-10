@@ -1,0 +1,90 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="PackedScene" path="res://scenes/background.tscn" id="2_bg"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="Background" parent="." instance=ExtResource("2_bg")]
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 40
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 32
+
+[node name="Column" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="Title" type="Label" parent="Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Koi Jump"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Climb the waterfall. Become the dragon."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="KoiArt" type="Control" parent="Margin/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BestLabel" type="Label" parent="Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No climbs yet"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ButtonCenter" type="CenterContainer" parent="Margin/Column"]
+layout_mode = 2
+
+[node name="Buttons" type="VBoxContainer" parent="Margin/Column/ButtonCenter"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="PlayButton" type="Button" parent="Margin/Column/ButtonCenter/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 110)
+layout_mode = 2
+text = "Play"
+
+[node name="SoundButton" type="Button" parent="Margin/Column/ButtonCenter/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 96)
+layout_mode = 2
+text = "Sound: On"
+
+[node name="QuitButton" type="Button" parent="Margin/Column/ButtonCenter/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 96)
+layout_mode = 2
+text = "Quit"
+
+[node name="Hint" type="Label" parent="Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Arrow keys or A / D to steer"
+horizontal_alignment = 1
+autowrap_mode = 3
