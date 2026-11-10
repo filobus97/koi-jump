@@ -1,0 +1,38 @@
+# Koi Jump - .gitattributes
+
+# Normalise line endings: text files are stored with LF in the repository.
+* text=auto eol=lf
+
+# Godot text formats and other source files: always text, always LF.
+*.gd        text eol=lf
+*.tscn      text eol=lf
+*.tres      text eol=lf
+*.godot     text eol=lf
+*.cfg       text eol=lf
+*.import    text eol=lf
+*.gdshader  text eol=lf
+*.svg       text eol=lf
+*.md        text eol=lf
+*.yml       text eol=lf
+*.py        text eol=lf
+
+# Binary assets: never convert or diff as text.
+*.wav       binary
+*.ogg       binary
+*.mp3       binary
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.webp      binary
+*.ico       binary
+*.icns      binary
+*.ttf       binary
+*.otf       binary
+*.woff2     binary
+*.res       binary
+*.scn       binary
+*.zip       binary
+
+# Git LFS is intentionally NOT configured. If large art or audio assets are
+# added later, LFS can be enabled then (git lfs track "<pattern>") without
+# rewriting the history of the small files committed now.
