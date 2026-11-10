@@ -266,6 +266,9 @@ func _start_game(packed: PackedScene) -> void:
 	if _game != null:
 		_game.queue_free()
 	_game = packed.instantiate()
+	# This test node always processes, and children inherit that by default.
+	# The game must pause like it does when it is the main scene.
+	_game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_game)
 
 
