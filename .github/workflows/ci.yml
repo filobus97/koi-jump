@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.3"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  smoke-test:
+    name: Import and headless smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot editor
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-editor-linux-${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}
+
+      - name: Download Godot editor
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot"
+          url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "$url"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-unzipped"
+          mv "$RUNNER_TEMP"/godot-unzipped/Godot_v*_linux.x86_64 "$HOME/godot/godot"
+
+      - name: Add Godot to PATH
+        run: |
+          chmod +x "$HOME/godot/godot"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Show Godot version
+        run: godot --version
+
+      - name: Import project
+        run: |
+          # Import creates .godot/ and the *.import files. Its exit code is not
+          # reliable, so the log is checked for real problems further below.
+          timeout 300 godot --headless --path . --import 2>&1 | tee import.log || true
+
+      - name: Run smoke test
+        run: |
+          set -o pipefail
+          status=0
+          timeout 300 godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn 2>&1 | tee smoke.log || status=$?
+
+          failed=0
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Smoke test exited with code $status"
+            failed=1
+          fi
+          if ! grep -q "SMOKE TEST PASSED" smoke.log; then
+            echo "::error::smoke.log does not contain 'SMOKE TEST PASSED'"
+            failed=1
+          fi
+          for f in import.log smoke.log; do
+            if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script" "$f"; then
+              echo "::error::$f contains script errors (SCRIPT ERROR / Parse Error / Failed to load script), see the log above"
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            import.log
+            smoke.log
+          if-no-files-found: warn
