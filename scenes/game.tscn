@@ -1,0 +1,38 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/game.gd" id="1_game"]
+[ext_resource type="PackedScene" path="res://scenes/background.tscn" id="2_bg"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://scripts/level_generator.gd" id="4_gen"]
+[ext_resource type="PackedScene" path="res://scenes/foreground_overlay.tscn" id="5_fg"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="7_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_over.tscn" id="8_over"]
+
+[node name="Game" type="Node2D"]
+script = ExtResource("1_game")
+
+[node name="Background" parent="." instance=ExtResource("2_bg")]
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Platforms" type="Node2D" parent="World"]
+
+[node name="Pickups" type="Node2D" parent="World"]
+
+[node name="Player" parent="World" instance=ExtResource("3_player")]
+
+[node name="Effects" type="Node2D" parent="World"]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="LevelGenerator" type="Node" parent="."]
+script = ExtResource("4_gen")
+
+[node name="ForegroundOverlay" parent="." instance=ExtResource("5_fg")]
+
+[node name="HUD" parent="." instance=ExtResource("6_hud")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("7_pause")]
+
+[node name="GameOver" parent="." instance=ExtResource("8_over")]
