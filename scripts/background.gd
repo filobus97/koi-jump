@@ -35,6 +35,9 @@ const MOUNTAIN_TILE := 1400.0
 const MIST_TILE := 640.0
 const MIST_PER_TILE := 3
 const RIDGE_STEPS := 10
+## Distance below its base line over which a mountain fades into the mist (px).
+## Base offset + depth must not exceed MOUNTAIN_TILE, or ranges would pop in.
+const MOUNTAIN_DEPTH := 400.0
 
 ## Waterfall: share of the column width, streak counts, flow speeds (px/s).
 const WATER_WIDTH_FRACTION := 0.58
@@ -250,12 +253,9 @@ func _draw_mountains(view: Vector2, parallax: float, salt: int, tint: Color, pin
 				var noise: float = _hash01(seed_i + 10 + k)
 				var ridge: float = amps[r] * (0.65 * swell + 0.35 * noise)
 				pts.append(Vector2(float(k) * step_x, base_y - ridge))
-			# Two bottom corners close the silhouette (ridge is monotone in x).
-			pts.append(Vector2(view.x, base_y + 380.0))
-			pts.append(Vector2(0.0, base_y + 380.0))
 			var col: Color = tint
 			col.a = alphas[r]
-			_canvas.draw_colored_polygon(pts, col)
+			_draw_fading_ridge(pts, base_y + MOUNTAIN_DEPTH, col)
 			# A few pine silhouettes on the nearer ridge of the near layer.
 			if pines and r == 1:
 				var pine_col: Color = Palette.INK
@@ -270,6 +270,26 @@ func _draw_mountains(view: Vector2, parallax: float, salt: int, tint: Color, pin
 					_canvas.draw_colored_polygon(PackedVector2Array([
 						Vector2(px - pw, py), Vector2(px + pw, py), Vector2(px, py - ph),
 					]), pine_col)
+
+
+## Fills the area below a ridge line, fading from `color` at the ridge to
+## transparent at `bottom_y`, like ink running out into mist.
+func _draw_fading_ridge(ridge: PackedVector2Array, bottom_y: float, color: Color) -> void:
+	var clear := Color(color, 0.0)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for k in ridge.size():
+		points.append(ridge[k])
+		points.append(Vector2(ridge[k].x, bottom_y))
+		colors.append(color)
+		colors.append(clear)
+		if k > 0:
+			# Two triangles between the previous column of points and this one.
+			var n: int = k * 2
+			indices.append_array(PackedInt32Array([n - 2, n, n - 1, n, n + 1, n - 1]))
+	RenderingServer.canvas_item_add_triangle_array(
+			_canvas.get_canvas_item(), indices, points, colors)
 
 
 ## Wide, soft, very transparent horizontal lozenges drifting sideways.

@@ -33,8 +33,10 @@ func _ready() -> void:
 	_stage_label.add_theme_color_override("font_color", Palette.RED_DEEP)
 	_banner.add_theme_font_size_override("font_size", 52)
 	_banner.add_theme_color_override("font_color", Palette.RED_DEEP)
-	_banner.add_theme_color_override("font_outline_color", Palette.PAPER)
-	_banner.add_theme_constant_override("outline_size", 10)
+	UITheme.outline_label(_banner, 10)
+	UITheme.outline_label(_score_label, 12)
+	UITheme.outline_label(_info_label, 8)
+	UITheme.outline_label(_stage_label, 8)
 	_banner.modulate.a = 0.0
 	_banner.visible = false
 
@@ -71,7 +73,7 @@ func _on_stage_changed(stage: int) -> void:
 	_refresh()
 	if stage <= 0:
 		return
-	_banner.text = "The koi becomes a %s!" % GameState.stage_name(stage)
+	_banner.text = "The koi becomes a\n%s!" % GameState.stage_name(stage)
 	_banner.visible = true
 	if _banner_tween != null and _banner_tween.is_valid():
 		_banner_tween.kill()

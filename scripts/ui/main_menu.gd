@@ -26,7 +26,11 @@ func _ready() -> void:
 	_subtitle.add_theme_color_override("font_color", Palette.INK_SOFT)
 	_best_label.add_theme_font_size_override("font_size", 32)
 	_hint.add_theme_font_size_override("font_size", 24)
-	_hint.add_theme_color_override("font_color", Palette.INK_SOFT)
+	_hint.add_theme_color_override("font_color", Palette.INK)
+	UITheme.outline_label(_title, 14)
+	UITheme.outline_label(_subtitle, 8)
+	UITheme.outline_label(_best_label, 8)
+	UITheme.outline_label(_hint, 8)
 
 	var is_mobile: bool = OS.has_feature("mobile")
 	if is_mobile:

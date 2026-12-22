@@ -50,6 +50,13 @@ static func make_theme() -> Theme:
 	return t
 
 
+## Gives a label a paper-coloured outline, so it stays readable on top of the
+## game world and the dark side cliffs.
+static func outline_label(label: Label, width: int) -> void:
+	label.add_theme_color_override("font_outline_color", Palette.PAPER)
+	label.add_theme_constant_override("outline_size", width)
+
+
 ## One rounded paper button background.
 static func _button_box(fill: Color, border: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
