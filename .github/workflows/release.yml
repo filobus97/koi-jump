@@ -3,10 +3,11 @@ name: Release builds
 # Triggers
 # --------
 # * Pushing a tag such as v0.1.0 builds everything and publishes a GitHub Release.
-# * Pushing to a branch only runs the export (no release) when
-#   export_presets.cfg or this workflow changed, so export configuration
-#   mistakes are caught early.
-# * workflow_dispatch lets you run the exports by hand from the Actions tab.
+#   A tag containing a hyphen (such as v0.1.0-test.1) becomes a pre-release.
+# * Pushing to a branch only runs the exports and screenshots (no release) when
+#   the game (project.godot, scripts/, scenes/, the screenshot scene),
+#   export_presets.cfg or this workflow changed, so mistakes are caught early.
+# * workflow_dispatch lets you run the builds by hand from the Actions tab.
 #
 # GitHub applies `paths` filters only to branch pushes, never to tag pushes, so
 # a single `push:` block with `branches`, `tags` and `paths` works: tags always
@@ -18,6 +19,10 @@ on:
     paths:
       - export_presets.cfg
       - .github/workflows/release.yml
+      - project.godot
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'tests/screenshots.*'
   workflow_dispatch:
 
 permissions:
@@ -50,6 +55,9 @@ jobs:
           - name: web
             preset: "Web"
             output: "build/web/index.html"
+          - name: android
+            preset: "Android"
+            output: "build/android/koi-jump.apk"
 
           # ---- More targets that work on this Ubuntu runner -----------------
           # Linux ARM64 and Windows ARM64: just uncomment the entries. The
@@ -73,6 +81,11 @@ jobs:
           # - name: macos
           #   preset: "macOS"
           #   output: "build/macos/koi-jump.zip"
+
+    env:
+      TARGET: ${{ matrix.name }}
+      PRESET: ${{ matrix.preset }}
+      OUTPUT: ${{ matrix.output }}
 
     steps:
       - uses: actions/checkout@v4
@@ -121,47 +134,245 @@ jobs:
           mv "$RUNNER_TEMP"/templates-unzipped/templates/* "$dest/"
           rm -f "$RUNNER_TEMP/templates.zip"
 
+      # ---- Android only: JDK, SDK, editor settings and signing key ----------
+      - name: Set up JDK 17
+        if: matrix.name == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Uses the Android SDK preinstalled on the runner.
+      - name: Check Android SDK
+        if: matrix.name == 'android'
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+            echo "::error::ANDROID_HOME is not set or is not a directory: no Android SDK on this runner"
+            exit 1
+          fi
+          if [ ! -x "$ANDROID_HOME/platform-tools/adb" ]; then
+            echo "::error::Android platform-tools are missing (no $ANDROID_HOME/platform-tools/adb)"
+            exit 1
+          fi
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$build_tools" ] || [ ! -x "$build_tools/apksigner" ]; then
+            echo "::error::Android build-tools are missing (no apksigner under $ANDROID_HOME/build-tools)"
+            exit 1
+          fi
+          echo "BUILD_TOOLS=$build_tools" >> "$GITHUB_ENV"
+
+      # Godot reads the SDK and JDK locations from the editor settings, so the
+      # file must exist before the editor runs for the first time (the import).
+      - name: Tell Godot where the SDK and JDK are
+        if: matrix.name == 'android'
+        run: |
+          set -euo pipefail
+          minor="$(echo "$GODOT_VERSION" | cut -d. -f1,2)"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-${minor}.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          SETTINGS
+
+      # A throwaway key, generated anew for every build and never stored. The
+      # signature therefore differs per build, so testers must uninstall an
+      # older test build before installing a new one. This is NOT a store build:
+      # Google Play needs a permanent, private release key (docs/EXPORTING.md).
+      # Godot's preset validation can require the debug keystore even for a
+      # release export, so both sets of variables point to the same file.
+      - name: Generate throwaway signing key
+        if: matrix.name == 'android'
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/test-signing.keystore"
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias androiddebugkey -keystore "$keystore" -storetype pkcs12 \
+            -storepass android -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US"
+          for kind in DEBUG RELEASE; do
+            {
+              echo "GODOT_ANDROID_KEYSTORE_${kind}_PATH=$keystore"
+              echo "GODOT_ANDROID_KEYSTORE_${kind}_USER=androiddebugkey"
+              echo "GODOT_ANDROID_KEYSTORE_${kind}_PASSWORD=android"
+            } >> "$GITHUB_ENV"
+          done
+
+      # ---- All targets -------------------------------------------------------
+      # The exit code of --import is not reliable, so its log is checked for
+      # script errors after the export.
       - name: Import project
-        run: timeout 300 godot --headless --path . --import || true
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log" || true
 
       - name: Export ${{ matrix.preset }}
         run: |
           set -euo pipefail
-          mkdir -p "$(dirname "${{ matrix.output }}")"
-          godot --headless --path . --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          mkdir -p "$(dirname "$OUTPUT")"
+          godot --headless --path . --export-release "$PRESET" "$OUTPUT" 2>&1 | tee "$RUNNER_TEMP/export.log"
 
-      # Godot can exit with 0 even when an export failed, so check the result.
+      # Godot can exit with 0 even when an export failed or the scripts are
+      # broken, so check both the result and the logs.
       - name: Verify export output
         run: |
-          if [ ! -s "${{ matrix.output }}" ]; then
-            echo "::error::Export of preset '${{ matrix.preset }}' did not produce ${{ matrix.output }} (missing or empty)"
+          set -euo pipefail
+          if [ ! -s "$OUTPUT" ]; then
+            echo "::error::Export of preset '$PRESET' did not produce $OUTPUT (missing or empty)"
             exit 1
           fi
-          ls -lh "$(dirname "${{ matrix.output }}")"
+          failed=0
+          for f in "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/export.log"; do
+            if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script" "$f"; then
+              echo "::error::$(basename "$f") contains script errors, see the lines above"
+              failed=1
+            fi
+          done
+          ls -lh "$(dirname "$OUTPUT")"
+          exit "$failed"
 
-      - name: Package build
-        id: package
+      - name: Verify APK
+        if: matrix.name == 'android'
         run: |
           set -euo pipefail
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            version="${{ github.ref_name }}"
-          else
-            version="$(echo "${{ github.sha }}" | cut -c1-7)"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$OUTPUT"
+          aapt="$BUILD_TOOLS/aapt"
+          [ -x "$aapt" ] || aapt="$BUILD_TOOLS/aapt2"
+          badging="$("$aapt" dump badging "$OUTPUT")"
+          echo "$badging"
+          if ! grep -q "^package: name='org.koijump.game'" <<< "$badging"; then
+            echo "::error::APK package name is not org.koijump.game"
+            exit 1
           fi
-          zip_name="${EXPORT_NAME}-${{ matrix.name }}-${version}.zip"
-          (cd "build/${{ matrix.name }}" && zip -r "$GITHUB_WORKSPACE/$zip_name" .)
-          echo "zip_name=$zip_name" >> "$GITHUB_OUTPUT"
+          abis="$(grep "^native-code:" <<< "$badging" || true)"
+          if [[ "$abis" != *"'arm64-v8a'"* ]]; then
+            echo "::error::APK has no arm64-v8a native code, it would not run on modern phones"
+            exit 1
+          fi
+          for abi in armeabi-v7a x86_64; do
+            if [[ "$abis" != *"'$abi'"* ]]; then
+              echo "::warning::APK has no $abi native code"
+            fi
+          done
+
+      # Android ships the bare .apk so it can be opened directly on a phone;
+      # the other targets are zipped.
+      - name: Package build
+        id: package
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            version="$REF_NAME"
+          else
+            version="${GITHUB_SHA:0:7}"
+          fi
+          if [ "$TARGET" = "android" ]; then
+            asset="${EXPORT_NAME}-${TARGET}-${version}.apk"
+            cp "$OUTPUT" "$asset"
+          else
+            asset="${EXPORT_NAME}-${TARGET}-${version}.zip"
+            (cd "$(dirname "$OUTPUT")" && zip -r "$GITHUB_WORKSPACE/$asset" .)
+          fi
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: ${{ steps.package.outputs.zip_name }}
+          path: ${{ steps.package.outputs.asset }}
+          if-no-files-found: error
+
+  # Renders the game in a virtual X server with Mesa software OpenGL and saves
+  # PNG screenshots, which are attached to releases.
+  screenshots:
+    name: Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot editor
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-editor-linux-${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}
+
+      - name: Download Godot editor
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot"
+          url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "$url"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-unzipped"
+          mv "$RUNNER_TEMP"/godot-unzipped/Godot_v*_linux.x86_64 "$HOME/godot/godot"
+
+      - name: Add Godot to PATH
+        run: |
+          chmod +x "$HOME/godot/godot"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Install virtual X server and software OpenGL
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libfontconfig1 \
+            libx11-6 libxcursor1 libxext6 libxinerama1 libxrandr2 libxrender1 libxi6
+
+      - name: Import project
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log" || true
+
+      - name: Take screenshots
+        env:
+          SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+        run: |
+          set -euo pipefail
+          mkdir -p "$SCREENSHOT_DIR"
+          timeout -k 10 300 xvfb-run -a -s "-screen 0 1280x1600x24" \
+            godot --path . --rendering-driver opengl3 --audio-driver Dummy \
+            --resolution 720x1280 res://tests/screenshots.tscn 2>&1 | tee "$RUNNER_TEMP/screenshots.log"
+          if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script" "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/screenshots.log"; then
+            echo "::error::Script errors while taking screenshots, see the lines above"
+            exit 1
+          fi
+
+      # Every release asset is named screenshot-*.png.
+      - name: Collect screenshots
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          pngs=("$RUNNER_TEMP"/screenshots/*.png)
+          if [ "${#pngs[@]}" -eq 0 ]; then
+            echo "::error::The screenshot scene did not produce any PNG file"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/screenshot-assets"
+          for png in "${pngs[@]}"; do
+            name="$(basename "$png")"
+            cp "$png" "$RUNNER_TEMP/screenshot-assets/screenshot-${name#screenshot-}"
+          done
+          ls -lh "$RUNNER_TEMP/screenshot-assets"
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshot-assets/*.png
           if-no-files-found: error
 
   release:
     name: Publish GitHub Release
-    needs: export
+    needs: [export, screenshots]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -178,7 +389,12 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: "*.zip"
+          files: |
+            *.zip
+            *.apk
+            screenshot-*.png
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
 
   # ---------------------------------------------------------------------------
@@ -212,62 +428,16 @@ jobs:
   #     - id: deployment
   #       uses: actions/deploy-pages@v4
 
-  # Android (APK)
-  # -------------
-  # Needs: JDK 17, the Android SDK (preinstalled on ubuntu-latest, or use
-  # android-actions/setup-android), and a RELEASE KEYSTORE.
-  #   1. Create a keystore once (see docs/EXPORTING.md), then store it as base64
-  #      in a repository secret:  base64 -w0 release.keystore
-  #      Secrets used below: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_USER,
-  #      ANDROID_KEYSTORE_PASSWORD.
-  #   2. The headless editor must know where the SDK and JDK are. Write them
-  #      into the editor settings file before exporting.
-  #   3. The keystore is passed through the GODOT_ANDROID_KEYSTORE_RELEASE_*
-  #      environment variables (no secrets inside export_presets.cfg).
-  #   4. Add the template/step lines from the `export` job above (editor,
-  #      templates, import) to this job, or move them into a reusable step.
-  #
-  # export-android:
-  #   runs-on: ubuntu-latest
-  #   env:
-  #     GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/release.keystore
-  #     GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
-  #     GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-java@v4
-  #       with:
-  #         distribution: temurin
-  #         java-version: '17'
-  #     - uses: android-actions/setup-android@v3
-  #     # ... download Godot editor + export templates + import, as in `export` ...
-  #     - name: Restore keystore
-  #       run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
-  #     - name: Tell Godot where the SDK and JDK are
-  #       run: |
-  #         mkdir -p ~/.config/godot
-  #         cat > ~/.config/godot/editor_settings-4.3.tres <<SETTINGS
-  #         [gd_resource type="EditorSettings" format=3]
-  #
-  #         [resource]
-  #         export/android/android_sdk_path = "$ANDROID_HOME"
-  #         export/android/java_sdk_path = "$JAVA_HOME"
-  #         SETTINGS
-  #     - name: Export APK
-  #       run: |
-  #         mkdir -p build/android
-  #         godot --headless --path . --export-release "Android" build/android/koi-jump.apk
-  #         test -s build/android/koi-jump.apk
-  #     - uses: actions/upload-artifact@v4
-  #       with:
-  #         name: android
-  #         path: build/android/koi-jump.apk
-  #
-  # For Google Play you need an AAB: set gradle_build/use_gradle_build=true and
-  # the export format to AAB in the preset, and install the Android build
-  # template first (`godot --headless --path . --install-android-build-template`
-  # is not available in 4.3; run Project -> Install Android Build Template once
-  # in the editor and commit the generated android/ folder).
+  # Android for Google Play
+  # -----------------------
+  # The `android` entry of the `export` matrix builds a sideloadable test APK
+  # signed with a throwaway key. Google Play instead needs an AAB signed with a
+  # permanent release key: keep the keystore as a base64 repository secret,
+  # restore it to $RUNNER_TEMP, point GODOT_ANDROID_KEYSTORE_RELEASE_* at it,
+  # set gradle_build/use_gradle_build=true and the export format to AAB in the
+  # preset, and install the Android build template first (4.3 has no command for
+  # that: run Project -> Install Android Build Template once in the editor and
+  # commit the generated android/ folder). See docs/EXPORTING.md.
 
   # iOS
   # ---

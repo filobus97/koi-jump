@@ -7,13 +7,15 @@ extends Node
 ## It loads every script and scene, checks the score / save logic, then plays
 ## the real game scene with a small steering bot and verifies that the koi can
 ## climb, that off-screen platforms are recycled, that the wind charm, pause
-## menu and game over all work. It prints "SMOKE TEST PASSED" and exits with
+## menu and game over all work, and that tilt, touch and the Android back button
+## behave. It prints "SMOKE TEST PASSED" and exits with
 ## code 0 on success, or prints "SMOKE TEST FAILED: <reason>" and exits with 1.
 ##
 ## The test restores the player's saved high score and settings when it ends.
 
 const Config := preload("res://scripts/config.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
+const PlayerScript := preload("res://scripts/player.gd")
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const SCENES: Array[String] = [
@@ -68,6 +70,10 @@ func _run() -> void:
 		_test_game_state()
 	if not _failed:
 		await _test_gameplay()
+	if not _failed:
+		_test_tilt()
+	if not _failed:
+		await _test_touch_and_back()
 	_finish()
 
 
@@ -270,6 +276,149 @@ func _start_game(packed: PackedScene) -> void:
 	# The game must pause like it does when it is the main scene.
 	_game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_game)
+
+
+# --- Stage 5: tilt steering ----------------------------------------------------
+
+func _test_tilt() -> void:
+	print("[smoke] tilt steering")
+	_check(PlayerScript.tilt_to_axis(0.0) == 0.0, "no tilt should not steer")
+	_check(PlayerScript.tilt_to_axis(0.1) == 0.0 and PlayerScript.tilt_to_axis(-0.1) == 0.0,
+			"tilt inside the dead zone should not steer")
+	_check(PlayerScript.tilt_to_axis(1.0) > 0.0, "tilting right should steer right")
+	_check(PlayerScript.tilt_to_axis(-1.0) < 0.0, "tilting left should steer left")
+	var edge: float = PlayerScript.tilt_to_axis(0.17)
+	_check(edge > 0.0 and edge < 0.02, "the axis should not jump at the dead zone edge")
+	_check(PlayerScript.tilt_to_axis(20.0) == 1.0 and PlayerScript.tilt_to_axis(-20.0) == -1.0,
+			"the tilt axis should be clamped to -1 .. 1")
+	var previous: float = -1.0
+	for i in range(-100, 101):
+		var axis: float = PlayerScript.tilt_to_axis(float(i) * 0.1)
+		_check(axis >= previous, "the tilt axis should be monotonic")
+		previous = axis
+
+
+# --- Stage 6: touch steering and the back button -------------------------------
+
+func _test_touch_and_back() -> void:
+	print("[smoke] touch steering")
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_release_keys()
+	var player: Node2D = _game.get_player()
+	var generator: Node = _game.get_node("LevelGenerator")
+	# Nothing to land on or collect, so only the touches move the koi sideways.
+	for platform in generator.platforms:
+		platform.deactivate()
+	for pickup in generator.pickups:
+		pickup.deactivate()
+	var middle: float = Config.WORLD_WIDTH * 0.5
+
+	# Steer towards the finger, follow a drag, stop on release.
+	player.position.x = middle
+	player.velocity = Vector2.ZERO
+	_touch(0, middle + 250.0, true)
+	await _hold_koi(20)
+	_check(player.position.x > middle + 50.0, "the koi should move towards the finger")
+	var x_before: float = player.position.x
+	_drag(0, middle - 250.0)
+	await _hold_koi(30)
+	_check(player.position.x < x_before - 50.0, "the koi should follow a dragged finger")
+	_touch(0, middle - 250.0, false)
+	await _hold_koi(20)
+	x_before = player.position.x
+	await _hold_koi(10)
+	_check(absf(player.position.x - x_before) < 0.5, "the koi kept steering after release")
+
+	# The newest finger steers; when it lifts, the older one takes over again.
+	player.position.x = middle
+	_touch(0, middle + 250.0, true)
+	_touch(1, middle - 250.0, true)
+	await _hold_koi(20)
+	_check(player.position.x < middle - 50.0, "a second finger should take over steering")
+	x_before = player.position.x
+	_touch(1, middle - 250.0, false)
+	await _hold_koi(30)
+	_check(player.position.x > x_before + 50.0, "the first finger should steer again")
+	_touch(0, middle + 250.0, false)
+	await _hold_koi(20)
+
+	# A finger far outside the column stops the koi at the edge, without wrapping.
+	player.position.x = middle
+	player.velocity = Vector2.ZERO
+	_touch(0, middle, true)
+	_drag(0, Config.WORLD_WIDTH + 800.0)
+	await _hold_koi(120)
+	_check(absf(player.position.x - (Config.WORLD_WIDTH - PlayerScript.HALF_WIDTH)) < 5.0,
+			"a finger outside the column should stop the koi at the edge")
+	_touch(0, Config.WORLD_WIDTH + 800.0, false)
+	await _hold_koi(20)
+
+	# Pausing with a finger down must forget that finger (its release is lost).
+	var pause_menu: Node = _game.get_node("PauseMenu")
+	player.position.x = middle
+	player.velocity = Vector2.ZERO
+	_touch(0, middle + 250.0, true)
+	await _hold_koi(3)
+	pause_menu.open()
+	await _physics_frames(3)
+	pause_menu.close()
+	player.velocity = Vector2.ZERO
+	x_before = player.position.x
+	await _hold_koi(20)
+	_check(absf(player.position.x - x_before) < 0.5, "a finger held through pause kept steering")
+	_touch(0, middle - 250.0, true)
+	await _hold_koi(20)
+	_check(player.position.x < x_before - 50.0, "a new press after pause should steer")
+	_touch(0, middle - 250.0, false)
+	if _failed:
+		return
+
+	print("[smoke] back button and focus loss")
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(get_tree().paused and pause_menu.is_open(), "back should pause the game")
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(not get_tree().paused and not pause_menu.is_open(), "back again should resume")
+	_game.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_game.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	_check(get_tree().paused and pause_menu.is_open(), "focus loss should only open the menu")
+	pause_menu.close()
+
+	_game.queue_free()
+	_game = null
+	await _frames(2)
+
+
+## Viewport position of a world X at the koi's height.
+func _screen_pos(world_x: float) -> Vector2:
+	var player: Node2D = _game.get_player()
+	return player.get_canvas_transform() * Vector2(world_x, player.position.y)
+
+
+## Presses or lifts a finger. Positions are already in viewport coordinates.
+func _touch(index: int, world_x: float, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.pressed = pressed
+	event.position = _screen_pos(world_x)
+	get_viewport().push_input(event, true)
+
+
+func _drag(index: int, world_x: float) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = _screen_pos(world_x)
+	get_viewport().push_input(event, true)
+
+
+## Lets the game run while keeping the koi at its height, so it cannot die.
+func _hold_koi(count: int) -> void:
+	var player: Node2D = _game.get_player()
+	var hold_y: float = player.position.y
+	for i in count:
+		player.position.y = hold_y
+		player.velocity.y = 0.0
+		await get_tree().physics_frame
 
 
 # --- Steering bot --------------------------------------------------------------

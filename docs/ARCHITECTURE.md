@@ -155,12 +155,17 @@ func start_charm(duration: float = Config.CHARM_DURATION) -> void
 func is_charm_active() -> bool
 func set_evolution(stage: int, gold: float) -> void   # redraws / plays a flash when stage rises
 func die() -> void
+static func tilt_to_axis(accel_x: float) -> float   # -1..1, with dead zone
 ```
 
 Input, in priority order: keyboard (`move_left` / `move_right`), touch-drag
-(the koi steers towards the finger's world X while a finger is down), tilt
+(the koi steers towards the finger's world X, clamped to the column; the newest
+finger wins and all fingers are forgotten on pause or focus loss), tilt
 (`Input.get_accelerometer().x`, mobile only). Touch is read in
 `_unhandled_input` so taps on UI buttons do not steer the koi.
+
+The Android back button is handled only by `game.gd` during a run: pause,
+resume, or (once the game-over panel shows) main menu.
 
 ### Platform (`scenes/platform.tscn`, root `Node2D` "Platform", `scripts/platform.gd`)
 

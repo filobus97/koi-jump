@@ -214,9 +214,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	# Losing focus only ever opens the pause menu, it never closes it.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT \
-			or what == NOTIFICATION_APPLICATION_PAUSED \
-			or what == NOTIFICATION_WM_GO_BACK_REQUEST:
+			or what == NOTIFICATION_APPLICATION_PAUSED:
+		_open_pause()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_back_requested()
+
+
+## Android back button. This is the only handler in the game scene, so one press
+## does exactly one thing: pause, resume, or leave the game-over screen.
+func _on_back_requested() -> void:
+	# Notifications can arrive before _ready(), when the node refs are still null.
+	if pause_menu == null or game_over == null or not is_inside_tree():
+		return
+	if run_over:
+		# Ignored until the game-over panel has appeared.
+		if game_over.visible:
+			AudioManager.play_sfx(&"click")
+			GameState.go_to_menu()
+	elif pause_menu.is_open():
+		pause_menu.close()
+	else:
 		_open_pause()
 
 

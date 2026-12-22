@@ -63,9 +63,9 @@ var _stage := 0
 var _gold := 0.0
 var _slip_timer := 0.0
 var _charm_timer := 0.0
-## Touch steering: index of the finger that steers (-1 = none) and its world X.
-var _touch_index := -1
-var _touch_x := 0.0
+## Touch steering: fingers currently down, finger index -> world X. A Dictionary
+## keeps insertion order, so the last entry is the newest finger, which steers.
+var _touches: Dictionary = {}
 ## Animation clocks.
 var _time := 0.0
 var _squash_t := SQUASH_TIME
@@ -113,7 +113,7 @@ func reset(start_position: Vector2) -> void:
 	alive = true
 	_slip_timer = 0.0
 	_charm_timer = 0.0
-	_touch_index = -1
+	_touches.clear()
 	_squash_t = SQUASH_TIME
 	_flash_t = -1.0
 	# A new run starts as a plain koi again.
@@ -193,6 +193,7 @@ func set_evolution(stage: int, gold: float) -> void:
 func die() -> void:
 	alive = false
 	_charm_timer = 0.0
+	_touches.clear()
 
 
 # ==============================================================================
@@ -204,16 +205,24 @@ func die() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		# Erase first so a new press always becomes the newest entry. When it
+		# lifts, the previous finger that is still down steers again.
+		_touches.erase(touch.index)
 		if touch.pressed:
-			if _touch_index == -1:
-				_touch_index = touch.index
-				_touch_x = _to_world_x(touch.position)
-		elif touch.index == _touch_index:
-			_touch_index = -1
+			_touches[touch.index] = _to_world_x(touch.position)
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		if drag.index == _touch_index:
-			_touch_x = _to_world_x(drag.position)
+		if _touches.has(drag.index):
+			_touches[drag.index] = _to_world_x(drag.position)
+
+
+## The release of a finger never arrives while the game is paused or in the
+## background, so forget all fingers whenever that can happen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED \
+			or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_APPLICATION_PAUSED:
+		_touches.clear()
 
 
 ## Convert a viewport position to a world X coordinate.
@@ -230,16 +239,28 @@ func _read_axis() -> float:
 		var key_axis: float = Input.get_axis("move_left", "move_right")
 		if absf(key_axis) > 0.01:
 			return key_axis
-	if _touch_index != -1:
+	if not _touches.is_empty():
+		# Keep the target inside the column: a finger on the side cliffs of a
+		# wide screen must not make the koi wrap around again and again.
+		var finger_x: float = _touches.values().back()
+		var target_x: float = clampf(finger_x, HALF_WIDTH, Config.WORLD_WIDTH - HALF_WIDTH)
 		# Glide towards the finger; closer than the full-speed distance = slower.
-		return clampf((_touch_x - position.x) / TOUCH_FULL_SPEED_DISTANCE, -1.0, 1.0)
+		return clampf((target_x - position.x) / TOUCH_FULL_SPEED_DISTANCE, -1.0, 1.0)
 	if OS.has_feature("mobile"):
-		# Positive accelerometer X = device tilted to the right.
-		var tilt: float = Input.get_accelerometer().x / 9.8 * TILT_SENSITIVITY
-		if absf(tilt) < TILT_DEAD_ZONE:
-			return 0.0
-		return clampf(tilt, -1.0, 1.0)
+		return tilt_to_axis(Input.get_accelerometer().x)
 	return 0.0
+
+
+## Steering axis (-1 .. 1) for an accelerometer X reading in m/s^2. Positive X =
+## device tilted to the right. Rescaled so the axis starts at 0 at the edge of
+## the dead zone instead of jumping.
+static func tilt_to_axis(accel_x: float) -> float:
+	var tilt: float = accel_x / 9.8 * TILT_SENSITIVITY
+	var strength: float = absf(tilt)
+	if strength <= TILT_DEAD_ZONE:
+		return 0.0
+	var rescaled: float = (strength - TILT_DEAD_ZONE) / (1.0 - TILT_DEAD_ZONE)
+	return signf(tilt) * minf(rescaled, 1.0)
 
 
 # ==============================================================================

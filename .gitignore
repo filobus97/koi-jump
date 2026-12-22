@@ -16,6 +16,7 @@ export_credentials.cfg
 # Export output
 build/
 dist/
+screenshots/
 *.apk
 *.aab
 *.ipa

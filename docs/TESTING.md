@@ -95,6 +95,19 @@ It prints `SMOKE TEST PASSED` and exits with code 0 on success. Any
 `SCRIPT ERROR`, `Parse Error` or `Failed to load script` in the output also
 counts as a failure in CI.
 
+**Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu, a run,
+all platforms and pickups, the evolution stages, the pause and game over panels
+and tall and wide windows, to review the art and layout. It needs a renderer, so
+do not use `--headless`; on a server run it under xvfb with a large virtual
+screen. The files go to `$SCREENSHOT_DIR` (default `user://screenshots`), and it
+prints `SCREENSHOTS DONE` on success:
+
+```bash
+SCREENSHOT_DIR="$PWD/screenshots" xvfb-run -a -s "-screen 0 1280x1600x24" \
+  godot --path . --rendering-driver opengl3 --audio-driver Dummy \
+  --resolution 720x1280 res://tests/screenshots.tscn
+```
+
 ## 5. Then test on mobile
 
 Android: [one-click deploy](EXPORTING.md#android) over USB. iOS: export and run

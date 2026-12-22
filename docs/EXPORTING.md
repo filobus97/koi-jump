@@ -126,6 +126,31 @@ disables thread support, so no `Cross-Origin-Opener-Policy` /
 
 ## Android
 
+### Test build for your phone (no tools needed)
+
+The release workflow builds an APK you can install directly. On the phone:
+
+1. Open the repository's **Releases** page in the browser (signed in to GitHub
+   while the repository is private) and download `koi-jump-android-<version>.apk`
+   from the newest release or pre-release.
+2. Open the downloaded file. When Android asks, allow *Install unknown apps*
+   for the browser (or file manager) you opened it with, then install. Play
+   Protect may warn about an unknown app.
+3. If an older test build is installed, **uninstall it first**. Every build is
+   signed with a different throwaway key, so Android refuses to update over it.
+   Uninstalling also erases the local high score.
+
+This is a test build only, not suitable for Google Play.
+
+**Maintainers:** push a tag containing a hyphen to publish a pre-release:
+
+```bash
+git tag v0.1.0-test.1
+git push origin v0.1.0-test.1
+```
+
+### Building it yourself
+
 1. **Install the tools.** JDK 17 and the Android SDK. The easiest way is
    Android Studio (it installs the SDK; *SDK Manager* → install *Android SDK
    Platform-Tools*, *Build-Tools 34.0.0*, *Command-line Tools*, *CMake* and
@@ -208,8 +233,8 @@ iOS export only works on a **Mac with Xcode** installed.
   (look for the tilt/accelerometer constant). Adjust it if the koi feels too
   twitchy or too sluggish on a device.
 - **Portrait orientation** is set in *Project Settings → Display → Window →
-  Handheld → Orientation* (`window/handheld/orientation`). The Android preset also
-  pins `screen/orientation` to portrait.
+  Handheld → Orientation* (`window/handheld/orientation`). The Android and iOS
+  exports take it from there.
 - **Safe area** (notches, rounded corners, home indicator): the HUD is meant to keep clear of them;
   check this on a device with a notch.
 - See [TESTING.md](TESTING.md) for a full device checklist.
@@ -228,8 +253,11 @@ iOS export only works on a **Mac with Xcode** installed.
    git push origin v0.1.0
    ```
 
-4. The **Release builds** workflow exports Linux, Windows and Web, zips them as
-   `koi-jump-<platform>-<tag>.zip` and attaches them to a GitHub Release with
-   generated notes. Android, iOS, macOS and the ARM presets are not built
-   automatically; the workflow file contains commented examples for each.
+4. The **Release builds** workflow exports Linux, Windows and Web as
+   `koi-jump-<platform>-<tag>.zip`, builds a test APK
+   (`koi-jump-android-<tag>.apk`, signed with a throwaway key) and takes
+   `screenshot-*.png` pictures. It attaches all of them to a GitHub Release with
+   generated notes, marked as a pre-release if the tag contains a hyphen. iOS,
+   macOS and the ARM desktop presets are not built automatically; the workflow
+   file contains commented notes for them.
 5. Export the remaining platforms locally and attach them to the release by hand.

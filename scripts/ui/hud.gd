@@ -39,6 +39,7 @@ func _ready() -> void:
 	_banner.visible = false
 
 	_pause_button.pressed.connect(_on_pause_pressed)
+	_pause_button.gui_input.connect(_on_pause_button_input)
 
 	GameState.score_changed.connect(_on_score_changed)
 	GameState.scales_changed.connect(_on_scales_changed)
@@ -85,6 +86,15 @@ func _on_stage_changed(stage: int) -> void:
 func _on_pause_pressed() -> void:
 	AudioManager.play_sfx(&"click")
 	pause_requested.emit()
+
+
+## Godot emulates the mouse from the first finger only, so a Button never sees a
+## second finger. Handle that one here: it lets you pause while steering.
+func _on_pause_button_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed and touch.index > 0:
+			_on_pause_pressed()
 
 
 ## Adds extra top margin below phone notches / status bars (mobile only).
