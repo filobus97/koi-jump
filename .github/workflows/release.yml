@@ -284,7 +284,11 @@ jobs:
         if: matrix.name == 'android'
         run: |
           set -euo pipefail
-          "$BUILD_TOOLS/apksigner" verify --print-certs "$OUTPUT"
+          certs="$("$BUILD_TOOLS/apksigner" verify --print-certs "$OUTPUT")"
+          echo "$certs"
+          # The fingerprint is public. Updates only install if it never changes.
+          signer="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")"
+          echo "::notice title=APK signer::${signer:-unknown}"
           aapt="$BUILD_TOOLS/aapt"
           [ -x "$aapt" ] || aapt="$BUILD_TOOLS/aapt2"
           badging="$("$aapt" dump badging "$OUTPUT")"
