@@ -144,7 +144,8 @@ This is a test build only, not suitable for Google Play.
 
 **Maintainers:** a release needs a tag that fits `config/version` in
 `project.godot` (raise it there and in `export_presets.cfg` first). A tag with a
-hyphen publishes a pre-release:
+hyphen publishes a pre-release. In the *Actions* tab: *Release builds* → *Run
+workflow* → branch `main`, version `v0.1.0-test.1` → *Run workflow*. Or by hand:
 
 ```bash
 git tag v0.1.0-test.1

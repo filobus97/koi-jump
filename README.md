@@ -125,9 +125,10 @@ use *Project → Export…* or the command line. Presets live in
 
 Full instructions, signing and store notes: [docs/EXPORTING.md](docs/EXPORTING.md).
 
-**Releases.** Pushing a version tag builds the Linux, Windows, Web and Android
-(test APK) versions with GitHub Actions and attaches them, with screenshots, to a
-GitHub Release; a tag with a hyphen such as `v0.1.0-test.1` makes a pre-release
+**Releases.** In the *Actions* tab open *Release builds*, press *Run workflow* and
+enter a version. It builds the Linux, Windows, Web and Android versions, creates the
+tag and publishes them, with screenshots, as a GitHub Release. Pushing a version tag
+does the same. A tag with a hyphen such as `v0.1.0-test.1` makes a pre-release
 ([how to install the APK](docs/EXPORTING.md#test-build-for-your-phone-no-tools-needed)):
 
 ```bash

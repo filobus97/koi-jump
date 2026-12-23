@@ -7,7 +7,8 @@ name: Release builds
 # * Pushing to a branch only runs the exports and screenshots (no release) when
 #   the game (project.godot, scripts/, scenes/, the screenshot scene),
 #   export_presets.cfg or this workflow changed, so mistakes are caught early.
-# * workflow_dispatch lets you run the builds by hand from the Actions tab.
+# * "Run workflow" in the Actions tab: with a version such as v0.1.0-test.1 it
+#   creates that tag on main and publishes the release; without one it only builds.
 #
 # GitHub applies `paths` filters only to branch pushes, never to tag pushes, so
 # a single `push:` block with `branches`, `tags` and `paths` works: tags always
@@ -24,6 +25,11 @@ on:
       - 'scenes/**'
       - 'tests/screenshots.*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Version to publish, e.g. v0.1.0-test.1 (empty: only build)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -33,6 +39,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # The version being released; empty for an ordinary build.
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || '' }}
   GODOT_VERSION: "4.7.2"
   GODOT_RELEASE: "stable"
   # SHA-512 of the downloads, from SHA512-SUMS.txt of the Godot release.
@@ -197,13 +205,24 @@ jobs:
 
       # ---- All targets -------------------------------------------------------
       - name: Check the version of a release
-        if: github.ref_type == 'tag'
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are made from main: choose it under 'Use workflow from'"
+            exit 1
+          fi
           version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)"
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
-              || [[ "${GITHUB_REF_NAME#v}" != "$version" && "${GITHUB_REF_NAME#v}" != "$version"-* ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not fit version $version in project.godot"
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+              || [[ "${RELEASE_TAG#v}" != "$version" && "${RELEASE_TAG#v}" != "$version"-* ]]; then
+            echo "::error::Tag $RELEASE_TAG does not fit version $version in project.godot"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ] \
+              && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > /dev/null 2>&1; then
+            echo "::error::$RELEASE_TAG exists already: choose the next version"
             exit 1
           fi
 
@@ -243,8 +262,8 @@ jobs:
               echo "::error::Could not set version/code in export_presets.cfg"
               exit 1
             fi
-            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-              sed -i "s/^version\/name=.*/version\/name=\"${GITHUB_REF_NAME#v}\"/" export_presets.cfg
+            if [ -n "$RELEASE_TAG" ]; then
+              sed -i "s/^version\/name=.*/version\/name=\"${RELEASE_TAG#v}\"/" export_presets.cfg
             fi
             keystore="$RUNNER_TEMP/signing.keystore"
             umask_before="$(umask)"
@@ -260,7 +279,7 @@ jobs:
                 exit 1
               fi
             elif [ -z "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
-              if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              if [ -n "$RELEASE_TAG" ]; then
                 echo "::error::A release needs the permanent signing key, or players could not update: see docs/EXPORTING.md"
                 exit 1
               fi
@@ -376,7 +395,7 @@ jobs:
             | sed -n 's/^.*SHA256: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
           if [ "$signer" = "$ANDROID_CERT_SHA256" ]; then
             echo "::notice title=Bundle signer::permanent key"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ] || [ -z "$signer" ]; then
+          elif [ -n "$RELEASE_TAG" ] || [ -z "$signer" ]; then
             echo "::error::The bundle is not signed with the permanent key (${signer:-no signature})"
             exit 1
           else
@@ -423,13 +442,10 @@ jobs:
       # the other targets are zipped.
       - name: Package build
         id: package
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "$REF_TYPE" = "tag" ]; then
-            version="$REF_NAME"
+          if [ -n "$RELEASE_TAG" ]; then
+            version="$RELEASE_TAG"
           else
             version="${GITHUB_SHA:0:7}"
           fi
@@ -542,7 +558,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [export, screenshots]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -570,13 +586,13 @@ jobs:
           set -euo pipefail
           cd files
           for name in linux windows web; do
-            if [ ! -s "${EXPORT_NAME}-${name}-${GITHUB_REF_NAME}.zip" ]; then
-              echo "::error::Missing build: ${EXPORT_NAME}-${name}-${GITHUB_REF_NAME}.zip"
+            if [ ! -s "${EXPORT_NAME}-${name}-${RELEASE_TAG}.zip" ]; then
+              echo "::error::Missing build: ${EXPORT_NAME}-${name}-${RELEASE_TAG}.zip"
               exit 1
             fi
           done
-          if [ ! -s "${EXPORT_NAME}-android-${GITHUB_REF_NAME}.apk" ]; then
-            echo "::error::Missing build: ${EXPORT_NAME}-android-${GITHUB_REF_NAME}.apk"
+          if [ ! -s "${EXPORT_NAME}-android-${RELEASE_TAG}.apk" ]; then
+            echo "::error::Missing build: ${EXPORT_NAME}-android-${RELEASE_TAG}.apk"
             exit 1
           fi
           # A few pictures only: the others would give away the hidden characters.
@@ -590,15 +606,16 @@ jobs:
           done
           sha256sum ./*.zip ./*.apk | sed 's|\./||' > SHA256SUMS.txt
           files=(*.zip *.apk SHA256SUMS.txt "${screenshots[@]}")
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            flags=()
-            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            # Creates the tag on this very commit if it does not exist yet.
+            flags=(--target "$GITHUB_SHA")
+            if [[ "$RELEASE_TAG" == *-* ]]; then
               flags+=(--prerelease)
             fi
-            gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "Koi Jump ${GITHUB_REF_NAME#v}" \
+            gh release create "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+              --title "Koi Jump ${RELEASE_TAG#v}" \
               --notes-file ../.github/RELEASE_NOTES.md "${flags[@]}"
           fi
 
