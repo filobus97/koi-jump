@@ -1,7 +1,7 @@
 extends Node2D
 ## The painted koi (or another species, or the frog): five evolution stages,
-## drawn with the origin at the centre of
-## the carp's body, nose up. Used by player.gd and by the menus.
+## drawn with the origin at the centre of the body, nose up. Used by player.gd
+## and by the menus.
 ##
 ## The body is one texture on a small grid mesh; assets/art/koi/koi.gdshader
 ## bends it and flutters the fins, so nothing is rebuilt while it swims.

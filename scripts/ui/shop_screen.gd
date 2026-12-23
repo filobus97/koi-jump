@@ -113,6 +113,7 @@ func _build() -> void:
 	_scroll.follow_focus = true
 	# A small finger movement still counts as a tap, a larger one scrolls.
 	_scroll.scroll_deadzone = 12
+	_scroll.resized.connect(_show_selected_row, CONNECT_DEFERRED)
 	_content.add_child(_scroll)
 
 	var rows := VBoxContainer.new()
@@ -333,6 +334,12 @@ func _fit_list() -> void:
 			LIST_MIN_HEIGHT, LIST_MAX_HEIGHT)
 	if absf(height - _scroll.custom_minimum_size.y) >= 1.0:
 		_scroll.custom_minimum_size.y = height
+
+
+## The list changes height with the texts above it; keep the selected row in view.
+func _show_selected_row() -> void:
+	if visible:
+		_scroll.ensure_control_visible(_rows[_selected])
 
 
 ## Up and down walk through the list, the main button and Back.

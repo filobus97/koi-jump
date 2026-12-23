@@ -597,6 +597,11 @@ func _test_shop() -> void:
 		_check(blot.visible == (text_scale == 1.0), "a short reveal, none with reduced motion")
 		if not await _wait_until(func() -> bool: return not blot.visible, "the reveal to end"):
 			return
+		await _frames(4)
+		var list: Control = screen.find_child("Scroll", true, false)
+		var frog_row: Control = screen.find_child("Fish_frog", true, false)
+		_check(list.get_global_rect().grow(1.0).encloses(frog_row.get_global_rect()),
+				"the revealed row should stay in view at text size %.2f" % text_scale)
 		for i in KoiArt.STAGE_COUNT:
 			next.pressed.emit()
 		var stage_label: Label = screen.find_child("StageName", true, false)

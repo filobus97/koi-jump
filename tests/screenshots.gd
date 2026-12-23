@@ -323,9 +323,10 @@ func _shot_shop() -> void:
 		await get_tree().process_frame
 	await _capture("screenshot-28-shop-revealed.png")
 
+	# After the progress, which also resets the settings.
+	_set_shop_progress()
 	Settings.set_value(&"high_contrast", true)
 	Settings.set_value(&"text_scale", 1.3)
-	_set_shop_progress()
 	screen = await _open_shop()
 	_pick(screen, &"swordfish")
 	await _capture("screenshot-29-shop-high-contrast-large.png")
