@@ -142,7 +142,7 @@ export_presets.cfg   Export presets for all platforms
 scenes/              Scenes (game, player, platform, pickup, background, wildlife, ui/, effects/)
 scripts/             GDScript code (config.gd holds the gameplay constants)
 assets/              Painted art (assets/art/) and generated audio (assets/audio/)
-docs/                ARCHITECTURE.md, ACCESSIBILITY.md, BALANCE.md, EXPORTING.md, ROADMAP.md, TESTING.md, FIRST_COMMIT.md
+docs/                ARCHITECTURE.md, ACCESSIBILITY.md, BALANCE.md, EXPORTING.md, ROADMAP.md, TESTING.md, FIRST_COMMIT.md, google-play/
 tools/               Art generators (tools/art/) and generate_audio.py
 tests/               Headless smoke test and screenshot scene
 .github/             CI and release workflows
@@ -172,7 +172,8 @@ own sounds, replace the `.wav` files keeping their names (details in
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem, follow
-[SECURITY.md](SECURITY.md). Maintainers setting up the repository can follow
+[SECURITY.md](SECURITY.md). The game collects no data:
+[PRIVACY.md](PRIVACY.md). Maintainers setting up the repository can follow
 [docs/FIRST_COMMIT.md](docs/FIRST_COMMIT.md).
 
 Suggested GitHub topics: `godot`, `godot4`, `gdscript`, `endless-jumper`, `mobile-game`, `open-source`, `koi`.

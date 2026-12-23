@@ -281,7 +281,8 @@ and use a throwaway key.
    ```
 
    When creating the app in the Play Console, give Play App Signing **this same
-   key**: otherwise players with the APK from GitHub cannot update from Play.
+   key**: otherwise players with the APK from GitHub cannot update from Play. Texts,
+   pictures and forms: [google-play/README.md](google-play/README.md).
 
 ## iOS
 
