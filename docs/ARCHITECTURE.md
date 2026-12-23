@@ -112,14 +112,14 @@ Koi, Dragon Koi, Dragon); `FULL_GOLD_HEIGHT` is 500 m and
 
 ```gdscript
 enum Id { POND, RIVER, GORGE, SUMMIT, SKY, ORBIT, SOLAR, GALAXY, DEEP }
-enum Skin { WATER, MOUNTAIN, SKY, SPACE }    # platform look
+enum Look { WATER, MOUNTAIN, SKY, SPACE }    # platform look
 const NAMES: Array[String]                   # shown to the player, indexed by Id
 const START_HEIGHTS: Array[float]            # 0, 40, 130, 300, 500, 700, 950, 1300, 1750 m
 const BLEND_METERS := 25.0                   # cross-fade length before the next biome
 
 static func biome_at(height_m: float) -> int
 static func blend_at(height_m: float) -> float   # 0..1, how far the next biome has faded in
-static func skin_for(biome: int) -> int          # Skin for a biome
+static func skin_for(biome: int) -> int          # Look for a biome
 ```
 
 ### Autoload `GameState` (`scripts/autoload/game_state.gd`, extends `Node`)

@@ -10,7 +10,7 @@ extends RefCounted
 enum Id { POND, RIVER, GORGE, SUMMIT, SKY, ORBIT, SOLAR, GALAXY, DEEP }
 
 ## Look of the platforms. The behaviour of each platform kind never changes.
-enum Skin { WATER, MOUNTAIN, SKY, SPACE }
+enum Look { WATER, MOUNTAIN, SKY, SPACE }
 
 ## Names shown to the player, indexed by Id.
 const NAMES: Array[String] = [
@@ -52,12 +52,12 @@ static func blend_at(height_m: float) -> float:
 	return smoothstep(0.0, 1.0, clampf((height_m - fade_start) / BLEND_METERS, 0.0, 1.0))
 
 
-## Platform look (Skin) used in a biome.
+## Platform look (Look) used in a biome.
 static func skin_for(biome: int) -> int:
 	if biome <= Id.GORGE:
-		return Skin.WATER
+		return Look.WATER
 	if biome == Id.SUMMIT:
-		return Skin.MOUNTAIN
+		return Look.MOUNTAIN
 	if biome == Id.SKY:
-		return Skin.SKY
-	return Skin.SPACE
+		return Look.SKY
+	return Look.SPACE

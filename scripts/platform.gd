@@ -27,7 +27,7 @@ const OTHER_DIP := 2.5
 ## Duration of the crumble animation, seconds.
 const CRUMBLE_TIME := 0.5
 
-## Texture names, indexed by Biomes.Skin and by Kind.
+## Texture names, indexed by Biomes.Look and by Kind.
 const SKIN_NAMES: Array[String] = ["water", "mountain", "sky", "space"]
 const KIND_NAMES: Array[String] = ["rock", "lily", "log", "crumble", "wet"]
 const ROCK_VARIANTS := 3
@@ -50,7 +50,7 @@ var active := true
 
 # --- Private state -----------------------------------------------------------
 
-var _skin: int = Biomes.Skin.WATER
+var _skin: int = Biomes.Look.WATER
 var _seed := 0
 var _dir := 1.0
 var _speed := 0.0

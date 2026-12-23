@@ -98,37 +98,37 @@ func _process(_delta: float) -> void:
 
 
 func _run() -> void:
-	_test_scripts_load()
-	if not _failed:
-		await _test_scenes_instantiate()
-	if not _failed:
-		_test_game_state()
-	if not _failed:
-		_test_settings()
-	if not _failed:
-		_test_progress()
-	if not _failed:
-		await _test_screens()
-	if not _failed:
-		await _test_hud()
-	if not _failed:
-		await _test_gameplay()
-	if not _failed:
-		_test_tilt()
-	if not _failed:
-		await _test_touch_and_back()
-	if not _failed:
-		await _test_control_modes()
-	if not _failed:
-		await _test_game_speed_and_abandon()
-	if not _failed:
-		await _test_marker_and_biomes()
-	if not _failed:
-		await _test_slippery_hint()
-	if not _failed:
-		await _test_game_over_entry()
-	if not _failed:
-		await _test_pause_settings()
+	# Every stage runs, so that one report shows all problems.
+	var stages: Array[Callable] = [
+		_test_scripts_load,
+		_test_scenes_instantiate,
+		_test_game_state,
+		_test_settings,
+		_test_progress,
+		_test_screens,
+		_test_hud,
+		_test_gameplay,
+		_test_tilt,
+		_test_touch_and_back,
+		_test_control_modes,
+		_test_game_speed_and_abandon,
+		_test_marker_and_biomes,
+		_test_slippery_hint,
+		_test_game_over_entry,
+		_test_pause_settings,
+	]
+	var failed_stages: int = 0
+	for stage in stages:
+		_failed = false
+		await stage.call()
+		get_tree().paused = false
+		if _failed:
+			failed_stages += 1
+			# A stage that stopped early may have left its scene behind.
+			for child in get_children():
+				child.queue_free()
+			await _frames(2)
+	_failed = failed_stages > 0
 	_finish()
 
 
@@ -390,8 +390,6 @@ func _test_screens() -> void:
 			Progress.add_leaderboard_entry("ABC", 9000 + i, 1800, 4)
 		for path in OVERLAY_SCENES:
 			await _test_screen(path, text_scale)
-			if _failed:
-				return
 	_fresh_state()
 
 
@@ -430,8 +428,20 @@ func _check_panel_fits(node: Node, what: String) -> void:
 	if panel == null:
 		_fail(what + ": no panel found")
 		return
-	_check(panel.size.x <= SCREEN_SIZE.x + 0.5 and panel.size.y <= SCREEN_SIZE.y + 0.5,
-			"%s: the panel is %s, too big for 720x1280" % [what, panel.size])
+	if panel.size.x > SCREEN_SIZE.x + 0.5 or panel.size.y > SCREEN_SIZE.y + 0.5:
+		_fail("%s: the panel is %s, too big for 720x1280" % [what, panel.size])
+		_print_sizes(panel, 1)
+
+
+## Lists the visible controls below `node`, to show which one is too big.
+func _print_sizes(node: Node, depth: int) -> void:
+	for child in node.get_children():
+		var control := child as Control
+		if control == null or not control.visible or depth > 6:
+			continue
+		print("%s%s %s %s, minimum %s" % ["  ".repeat(depth), control.get_class(), control.name,
+				control.size, control.get_combined_minimum_size()])
+		_print_sizes(control, depth + 1)
 
 
 # --- HUD ----------------------------------------------------------------------------
@@ -1206,8 +1216,7 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _fail(message: String) -> void:
-	if not _failed:
-		print("SMOKE TEST FAILED: " + message)
+	print("SMOKE TEST FAILED: " + message)
 	_failed = true
 
 
