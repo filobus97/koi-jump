@@ -77,6 +77,21 @@ static func is_secret(id: StringName) -> bool:
 	return SECRETS.has(id)
 
 
+## The order of the Fish Pond: everyone owned first, then those still for sale
+## (cheap to dear, so the mystery last), then the locked secrets. Both halves
+## keep the catalogue order.
+static func pond_order(owned: Array[StringName]) -> Array[StringName]:
+	var first: Array[StringName] = []
+	var rest: Array[StringName] = []
+	for id in shop_ids():
+		if owned.has(id):
+			first.append(id)
+		else:
+			rest.append(id)
+	first.append_array(rest)
+	return first
+
+
 ## The last entry of the catalogue.
 static func mystery_id() -> StringName:
 	return ORDER[ORDER.size() - 1]

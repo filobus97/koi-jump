@@ -1,6 +1,7 @@
 extends "res://scripts/ui/overlay_screen.gd"
 ## The Fish Pond: a preview of the selected swimmer in all five stages, the
-## catalogue from cheap to dear, and one button to buy or swim. Golden scales
+## catalogue (owned first, then from cheap to dear), and one button to buy or
+## swim. Golden scales
 ## only. The mystery character stays hidden until it is bought; a secret one is
 ## not for sale and shows as "???" until it is owned.
 
@@ -46,6 +47,9 @@ var _description: Label = null
 var _buy_button: Button = null
 var _scroll: ScrollContainer = null
 var _rows: Dictionary = {}   # id -> Button
+var _row_box: VBoxContainer = null
+## True until the list has been laid out again after rows changed places.
+var _reordered := false
 var _reveal: Tween = null
 
 
@@ -123,6 +127,8 @@ func _build() -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 8)
 	_scroll.add_child(rows)
+	_row_box = rows
+	rows.sort_children.connect(_on_rows_sorted, CONNECT_DEFERRED)
 	var group := ButtonGroup.new()
 	for id in Species.shop_ids():
 		var row := Button.new()
@@ -212,6 +218,7 @@ func _is_locked_secret(id: StringName) -> bool:
 
 func _update() -> void:
 	_balance.text = "You have %s" % _scales_text(Progress.balance())
+	_order_rows()
 
 	for id: StringName in _rows:
 		var row: Button = _rows[id]
@@ -347,6 +354,22 @@ func _fit_list() -> void:
 		_scroll.custom_minimum_size.y = height
 
 
+## Moving a row keeps its focus; only the focus links need to follow.
+func _order_rows() -> void:
+	var ids: Array[StringName] = Species.pond_order(Progress.owned_fish())
+	for i in ids.size():
+		var row: Button = _rows[ids[i]]
+		if row.get_index() != i:
+			_row_box.move_child(row, i)
+			_reordered = true
+
+
+func _on_rows_sorted() -> void:
+	if _reordered:
+		_reordered = false
+		_show_selected_row()
+
+
 ## The list changes height with the texts above it; keep the selected row in view.
 func _show_selected_row() -> void:
 	if visible:
@@ -356,7 +379,7 @@ func _show_selected_row() -> void:
 ## Up and down walk through the list, the main button and Back.
 func _link_focus() -> void:
 	var list: Array[Button] = []
-	for id in Species.shop_ids():
+	for id in Species.pond_order(Progress.owned_fish()):
 		list.append(_rows[id])
 	var selected: Button = _rows[_selected]
 	var top: Control = _previous_button if _previous_button.visible else _buy_button

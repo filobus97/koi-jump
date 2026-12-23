@@ -206,6 +206,18 @@ and never send them to anyone** (no issue, chat or email).
    install the next one the release workflow builds. Later builds update over
    it and keep your records.
 
+The build fails if the APK is signed with any other key than the one whose
+public fingerprint is in `ANDROID_CERT_SHA256` in `release.yml`. In a fork, put
+the fingerprint of your own key there (`keytool -list -keystore koijump.keystore`
+shows it; write it in lower case without colons).
+
+**Progress and updates.** Records, scales, fish and settings live in the app's
+private storage, not in the APK, so an update keeps them; uninstalling erases
+them. On Linux they are in `~/.local/share/godot/app_userdata/Koi Jump`, which
+any later build uses too. Devices do not share progress. To keep it that way,
+never change `package/unique_name` in `export_presets.cfg` or `config/name` in
+`project.godot`.
+
 The workflow also uses the run number as the Android version code, so a newer
 build counts as an update. A tagged release fails without the key, so players
 never get a version they cannot update. With only one of the two secrets set, the Android

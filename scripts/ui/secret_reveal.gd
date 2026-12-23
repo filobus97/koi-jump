@@ -1,6 +1,7 @@
 extends "res://scripts/ui/overlay_screen.gd"
-## The small reveal of a hidden swimmer, shown in the main menu once it has been
-## unlocked. "Swim as ..." equips it; "Close", Back and Esc just close. The
+## The small reveal of a hidden swimmer, shown (in the main menu or over the
+## results) once it has been unlocked. "Swim as ..." equips it; "Close", Back
+## and Esc just close. The
 ## owner creates it only then, so nothing of the character is loaded before.
 
 const Species := preload("res://scripts/species.gd")
@@ -16,16 +17,19 @@ const FADE_IN := 0.3
 
 var _id: StringName = Species.DEFAULT
 var _headline := ""
+var _reason := ""
 var _art_area: Control = null
 var _art: Node2D = null
 var _swim_button: Button = null
 var _shown_at := 0
 
 
-## Which swimmer to show under which title; set before the node is added.
-func setup(id: StringName, headline: String) -> void:
+## Which swimmer to show, under which title and why it came; set before the node
+## is added.
+func setup(id: StringName, headline: String, reason: String) -> void:
 	_id = id
 	_headline = headline
+	_reason = reason
 
 
 func _ready() -> void:
@@ -50,7 +54,7 @@ func _ready() -> void:
 
 	var message := Label.new()
 	message.name = "Message"
-	message.text = "It now swims in your Fish Pond."
+	message.text = _reason + " It now swims in your Fish Pond."
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.custom_minimum_size = Vector2(PANEL_WIDTH - 100.0, 0)
@@ -65,6 +69,23 @@ func _ready() -> void:
 	_content.add_child(_swim_button)
 	_close_button.name = "CloseButton"
 	_close_button.text = "Close"
+	_keep_focus()
+
+
+## The focus moves between the two buttons only, never to what lies behind.
+func _keep_focus() -> void:
+	for button: Button in [_swim_button, _close_button]:
+		var own: NodePath = button.get_path_to(button)
+		button.focus_neighbor_left = own
+		button.focus_neighbor_right = own
+		var other: Button = _close_button if button == _swim_button else _swim_button
+		var path: NodePath = button.get_path_to(other)
+		button.focus_next = path
+		button.focus_previous = path
+	_swim_button.focus_neighbor_top = _swim_button.get_path_to(_swim_button)
+	_swim_button.focus_neighbor_bottom = _swim_button.get_path_to(_close_button)
+	_close_button.focus_neighbor_top = _close_button.get_path_to(_swim_button)
+	_close_button.focus_neighbor_bottom = _close_button.get_path_to(_close_button)
 
 
 func is_armed() -> bool:

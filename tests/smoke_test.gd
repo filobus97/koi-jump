@@ -137,6 +137,7 @@ func _run() -> void:
 		_test_fish_save,
 		_test_shop,
 		_test_main_menu,
+		_test_pond_order,
 		_test_secret_shop,
 		_test_secret_bass,
 		_test_secret_sole,
@@ -976,6 +977,57 @@ func _test_main_menu() -> void:
 	_fresh_state()
 
 
+# --- Fish Pond order ----------------------------------------------------------------
+
+## Owned first, then for sale, then the locked secrets; kept right while open.
+func _test_pond_order() -> void:
+	print("[smoke] Fish Pond order")
+	_fresh_state()
+	_check(Species.pond_order(Progress.owned_fish()) == Species.shop_ids(),
+			"a new player sees the catalogue order")
+	Progress.unlock_secret(&"bass")
+	GameState.total_scales = Species.price_of(&"salmon") + Species.price_of(&"tuna")
+	var screen: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
+	add_child(screen)
+	screen.call("open")
+	await _frames(4)
+	_check_row_order(screen, &"kohaku", &"bass")
+	_press_row(screen, &"tuna")
+	var buy: Button = screen.find_child("BuyButton", true, false)
+	buy.grab_focus()
+	buy.pressed.emit()
+	if not await _arm():
+		return
+	buy.pressed.emit()
+	await _frames(4)
+	_check(Progress.is_owned(&"tuna"), "the tuna should be bought")
+	_check_row_order(screen, &"kohaku", &"tuna")
+	var row: Button = screen.find_child("Fish_tuna", true, false)
+	var list: Control = screen.find_child("Scroll", true, false)
+	_check(row.button_pressed and list.get_global_rect().grow(1.0).encloses(row.get_global_rect()),
+			"the bought row should stay selected and in view")
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	_check(focus != null and screen.is_ancestor_of(focus), "the focus was lost")
+	screen.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
+## The rows follow Species.pond_order(), starting with `first` and then
+## `second`, and the focus links follow the rows.
+func _check_row_order(screen: Node, first: StringName, second: StringName) -> void:
+	var ids: Array[StringName] = Species.pond_order(Progress.owned_fish())
+	var rows: Node = screen.find_child("Rows", true, false)
+	_check(rows.get_child(0).name == "Fish_%s" % first and rows.get_child(1).name == "Fish_%s" % second,
+			"wrong rows on top: %s" % [ids])
+	for i in ids.size():
+		var row: Button = rows.get_child(i)
+		_check(row.name == "Fish_%s" % ids[i], "row %d is %s" % [i, row.name])
+		if i + 1 < ids.size():
+			_check(row.get_node(row.focus_neighbor_bottom) == rows.get_child(i + 1),
+					"the focus order is off at row %d" % i)
+
+
 # --- Hidden swimmers ----------------------------------------------------------------
 
 ## Not for sale, and "???" in the Fish Pond with nothing of them shown or loaded.
@@ -1069,6 +1121,8 @@ func _test_secret_bass() -> void:
 	_check(reveal.call("is_open") and Progress.equipped_fish() != &"bass",
 			"early input must not close or confirm the reveal")
 	_check(reveal.find_child("Art", true, false).get("_variant") == &"bass", "no picture of the bass")
+	_check((reveal.find_child("Message", true, false) as Label).text.contains("ten times"),
+			"the reveal should say why")
 	_check(get_viewport().gui_get_focus_owner() == swim, "the reveal should take the focus")
 	_check_panel_fits(reveal.find_child("Panel", true, false), "the reveal at text size 1.3")
 	reminder.offer()
@@ -1117,7 +1171,7 @@ func _test_secret_sole() -> void:
 			return
 		_check(Progress.leaderboard().size() == 1, "the entry should be on the board")
 		_check(not Progress.is_owned(&"sole"), "only a confirmed LOL unlocks the sole")
-		_check(over.get_node("%SecretHolder").get_child_count() == 0, "nothing should be said")
+		_check(over.get_node_or_null("SecretReveal") == null, "nothing should be said")
 		await _end_game()
 	Progress.load_data()
 	_check(not Progress.is_owned(&"sole"), "loading a board must unlock nothing")
@@ -1125,6 +1179,9 @@ func _test_secret_sole() -> void:
 	# LOL, also as the prefilled last name, with many achievements at once.
 	_fresh_state()
 	Settings.set_value(&"text_scale", 1.3)
+	Settings.set_value(&"high_contrast", true)
+	# A break is due, so that the reminder would like to appear too.
+	GameState.break_clock.played = BreakClock.REMIND_SEC + 30.0
 	for i in Progress.BOARD_SIZE - 1:
 		Progress.add_leaderboard_entry("ABC", i + 1, 0)
 	Progress.last_name = "LOL"
@@ -1147,15 +1204,51 @@ func _test_secret_sole() -> void:
 	await _frames(4)
 	_check(Progress.is_owned(&"sole") and Progress.balance() >= balance,
 			"LOL should unlock the sole and cost nothing")
-	var holder: Control = game_over.get_node("%SecretHolder")
-	_check(holder.get_child_count() == 1 and holder.is_visible_in_tree(),
-			"the results should say who was found")
-	_check((holder.find_child("Art", true, false) as Node2D).get("_variant") == &"sole",
+	var reveal: CanvasLayer = game_over.get_node_or_null("SecretReveal")
+	_check(reveal != null and reveal.call("is_open"), "the reveal should open over the results")
+	if _failed:
+		return
+	_check((reveal.find_child("Art", true, false) as Node2D).get("_variant") == &"sole",
 			"no picture of the sole")
-	_check(str(Progress.leaderboard()[0]["name"]) == "LOL", "the entry stays on the board")
-	_check_results_fit(game_over, "results with the sole and many achievements")
+	_check((reveal.find_child("Message", true, false) as Label).text.contains("LOL"),
+			"the reveal should say why")
+	_check_panel_fits(reveal.find_child("Panel", true, false), "the sole reveal at text size 1.3")
+	var swim: Button = reveal.find_child("SwimButton", true, false)
+	var close: Button = reveal.find_child("CloseButton", true, false)
+	_check(get_viewport().gui_get_focus_owner() == swim, "the reveal should take the focus")
+	for button: Button in [swim, close]:
+		for path: NodePath in [button.focus_neighbor_top, button.focus_neighbor_bottom,
+				button.focus_neighbor_left, button.focus_neighbor_right, button.focus_next]:
+			_check(button.get_node(path) in [swim, close], "the focus can leave the reveal")
+
+	# Early input does nothing, and back never leaves the results.
+	close.pressed.emit()
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_action(&"ui_cancel", true)
+	_action(&"ui_cancel", false)
+	await _frames(3)
+	_check(reveal.call("is_open") and game_over.visible, "early input closed something")
+	var reminder: BreakReminder = game_over.get_node("BreakReminder")
+	await get_tree().create_timer(BreakReminder.SHOW_DELAY + 0.3).timeout
+	_check(not reminder.is_open(), "the break reminder must not cover the reveal")
+	# Leaving the app now loses nothing.
+	game_over.notification(NOTIFICATION_APPLICATION_PAUSED)
 	Progress.load_data()
-	_check(Progress.is_owned(&"sole"), "the sole was not saved")
+	_check(Progress.is_owned(&"sole") and str(Progress.leaderboard()[0]["name"]) == "LOL",
+			"the sole or the entry was not saved")
+	if not await _wait_until(func() -> bool: return reveal.call("is_armed"), "the reveal to arm"):
+		return
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	_check(game_over.get_node_or_null("SecretReveal") == null and game_over.visible,
+			"back should close the reveal only")
+	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
+			"Try Again should have the focus after the reveal")
+	_check((game_over.get_node("%Unlocked") as Node).get_child_count() >= unlocked,
+			"the achievements should all be listed")
+	_check_results_fit(game_over, "results after the reveal")
+	if not await _wait_until(func() -> bool: return reminder.is_open(), "the reminder after the reveal"):
+		return
 	await _end_game()
 
 	# Owned already: nothing more happens.
@@ -1164,7 +1257,7 @@ func _test_secret_sole() -> void:
 	game_over = _game.get_node("GameOver")
 	if not await _confirm_name(game_over):
 		return
-	_check(game_over.get_node("%SecretHolder").get_child_count() == 0, "the sole was found twice")
+	_check(game_over.get_node_or_null("SecretReveal") == null, "the sole was found twice")
 	await _end_game()
 	_fresh_state()
 

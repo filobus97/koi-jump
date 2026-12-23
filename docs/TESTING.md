@@ -59,7 +59,8 @@ everything except tilt steering works there.
 
 **Fish Pond**
 
-- [ ] The list runs from cheap to dear. Every row says its price, "Owned" or
+- [ ] The list shows what is owned first, then the rest from cheap to dear, then
+      the locked "???" rows; it re-sorts on buying. Every row says its price, "Owned" or
       "Swimming".
 - [ ] The arrows show all five stages of the selected fish before buying.
 - [ ] Buying needs two taps; a quick double tap does not buy. Too few scales:
@@ -68,8 +69,8 @@ everything except tilt steering works there.
       then appears with a short reveal (none with reduced motion).
 - [ ] Secrets: ten quick presses of the menu Sound button give the bass (fewer,
       or a pause over 2 s, do not); its bounce sounds lower. Confirming the
-      initials LOL after a top five run gives the sole, shown on the results
-      screen. Before that their Fish Pond rows read "???".
+      initials LOL after a top five run gives the sole. Both open a reveal that
+      says why; over the results, Back closes only the reveal. Before that their Fish Pond rows read "???".
 - [ ] Landing line (Settings, off at first): sits under the fish, does not tilt or
       grow, and switches at once from the pause menu.
 - [ ] The next run, the banner, game over and leaderboard use the chosen fish.

@@ -237,7 +237,8 @@ and is not used by any screen.
 `ORDER` lists the ids from cheap to dear (prices must strictly rise) and
 `ENTRIES` holds name, short name, price and description. Static helpers:
 `name_of`, `short_name_of`, `price_of`, `description_of`, `stage_name(id, stage)`,
-`article_for(word)`, `mystery_id()` and `is_mystery(id, owned)`.
+`article_for(word)`, `mystery_id()`, `is_mystery(id, owned)` and
+`pond_order(owned)` (the Fish Pond rows: owned, for sale, locked secrets).
 
 The **last** entry of `ORDER` is the mystery character: until it is owned, the
 shop shows no name, picture, description or stages. To add one, append it with a
@@ -475,6 +476,9 @@ the record is above 20 m. Decoration only.
   `leaderboard_screen.tscn` (`static func build_table(entries, highlight, detailed)`),
   `achievements_screen.tscn` and `settings_screen.tscn`, are `CanvasLayer`s at
   layer 30 with `process_mode = ALWAYS`.
+- `scripts/ui/secret_reveal.gd` – overlay (created in code) that shows a found
+  secret and why, over the main menu or the results:
+  `setup(id, headline, reason)`, then `open()`.
 - `scripts/ui/name_entry.gd` – `VBoxContainer` for three initials:
   `setup(initial)`, `initials()` and `signal confirmed(initials)`.
 - `scripts/ui/medal.gd` – `TextureRect`: `show_medal(icon, locked)`.

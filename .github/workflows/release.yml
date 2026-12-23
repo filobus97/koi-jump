@@ -40,6 +40,8 @@ env:
   GODOT_EDITOR_SHA512: "fd52bb4ba8acc30ca5accd1c566d470ad7282f891ccc0995dfafabcf92bcf76280ce182bf9d80ebd885f3ed2165d01e1fc3f2928436b15498dfbd98656c2a45a"
   GODOT_TEMPLATES_SHA512: "476366caf0fd45a8f24136cf9cf1dc0bc2b96f7c82d53e5f82200b55aefd07b286d283fd6f1ce29e0de70648c5a51d3b12f96c6d4fafd4e8c4878ecda6406d6a"
   EXPORT_NAME: koi-jump
+  # Fingerprint of the permanent Android signing certificate (public, no secret).
+  ANDROID_CERT_SHA256: "cb3fc959210138ae527896b7db15937827749a4fc791c624c7a237200334adf2"
 
 jobs:
   export:
@@ -286,9 +288,16 @@ jobs:
           set -euo pipefail
           certs="$("$BUILD_TOOLS/apksigner" verify --print-certs "$OUTPUT")"
           echo "$certs"
-          # The fingerprint is public. Updates only install if it never changes.
-          signer="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")"
-          echo "::notice title=APK signer::${signer:-unknown}"
+          # Installed copies only accept updates signed with this very key.
+          signer="$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "$certs" | sort -u)"
+          if grep -q "certificate DN: CN=Android Debug" <<< "$certs"; then
+            echo "::notice title=APK signer::throwaway key"
+          elif [ "$signer" = "$ANDROID_CERT_SHA256" ]; then
+            echo "::notice title=APK signer::permanent key $signer"
+          else
+            echo "::error::Signed with another key ($signer): installed copies could not update. See docs/EXPORTING.md"
+            exit 1
+          fi
           aapt="$BUILD_TOOLS/aapt"
           [ -x "$aapt" ] || aapt="$BUILD_TOOLS/aapt2"
           badging="$("$aapt" dump badging "$OUTPUT")"

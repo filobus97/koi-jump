@@ -469,9 +469,18 @@ func _pick(screen: Node, id: StringName) -> void:
 
 ## The hidden swimmers: locked in the Fish Pond, the reveal, and in a run.
 func _shot_secrets() -> void:
+	# Owned and locked mixed: bought fish and the bass on top, the sole last.
 	await _clear()
 	_fresh_state()
+	_set_shop_progress()
+	Progress.unlock_secret(&"bass")
 	var screen: Node = await _open_shop()
+	_pick(screen, &"bass")
+	await _capture("screenshot-52-shop-order.png")
+
+	await _clear()
+	_fresh_state()
+	screen = await _open_shop()
 	_pick(screen, &"sole")
 	await _capture("screenshot-43-shop-secret.png")
 
@@ -535,7 +544,11 @@ func _shot_secret_results() -> void:
 	while Time.get_ticks_msec() < armed_at:
 		await get_tree().process_frame
 	(entry.get("ok_button") as Button).pressed.emit()
-	await _frames(5)
+	# The reveal fades its picture in.
+	await _frames(40)
+	if game_over.get_node_or_null("SecretReveal") == null:
+		_fail("the sole reveal did not appear")
+		return
 	await _capture("screenshot-47-game-over-secret.png")
 	_fresh_state()
 

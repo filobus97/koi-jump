@@ -5,18 +5,15 @@ extends CanvasLayer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Species := preload("res://scripts/species.gd")
-const KoiArt := preload("res://scripts/koi_art.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
 const Leaderboard := preload("res://scripts/ui/leaderboard_screen.gd")
 const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
 const Prize := preload("res://scripts/ui/prize.gd")
 const Medal := preload("res://scripts/ui/medal.gd")
+const SecretReveal := preload("res://scripts/ui/secret_reveal.gd")
 
 ## Initials that bring someone silly along.
 const SILLY_NAME := "LOL"
-const SILLY_TEXT := "Someone silly is on the board!\nA sole now swims in your Fish Pond."
-## Room for the small picture of the sole.
-const SILLY_ART := Vector2(80.0, 100.0)
 ## Achievement rows in view before the list scrolls.
 const ROWS_IN_VIEW := 3
 ## Size of the small medal of a row, before the text size setting.
@@ -29,7 +26,6 @@ const MEDAL_SIZE := Vector2(44.0, 50.0)
 @onready var _scales_label: Label = %ScalesLabel
 @onready var _stage_label: Label = %StageLabel
 @onready var _best_label: Label = %BestLabel
-@onready var _secret_holder: VBoxContainer = %SecretHolder
 @onready var _achievements: VBoxContainer = %Achievements
 @onready var _header: HBoxContainer = %AchievementsHeader
 @onready var _scroll: ScrollContainer = %AchievementsScroll
@@ -47,6 +43,7 @@ var _total: Control = null
 ## The name entry while a leaderboard place is waiting for initials.
 var _entry: NameEntry = null
 var _reminder: BreakReminder = null
+var _reveal: SecretReveal = null
 
 
 func _ready() -> void:
@@ -62,8 +59,8 @@ func _ready() -> void:
 	_reminder = BreakReminder.new()
 	_reminder.name = "BreakReminder"
 	add_child(_reminder)
-	# Never over the initials entry.
-	_reminder.can_show = func() -> bool: return visible and _entry == null
+	# Never over the initials entry or the reveal.
+	_reminder.can_show = func() -> bool: return visible and _entry == null and _reveal == null
 	_reminder.break_chosen.connect(GameState.go_to_menu)
 	_reminder.closed.connect(_on_reminder_closed)
 
@@ -128,41 +125,30 @@ func _save_entry() -> int:
 
 ## Only the player's own OK counts, not a name saved while the app is left.
 func _on_player_confirmed(initials: String) -> void:
-	if initials == SILLY_NAME and Progress.unlock_secret(&"sole"):
-		_show_sole()
+	var found: bool = initials == SILLY_NAME and Progress.unlock_secret(&"sole")
 	_on_name_confirmed(initials)
+	if found:
+		_show_reveal()
 
 
-## A small picture and two lines; nothing of the sole is loaded before this.
-func _show_sole() -> void:
-	var row := HBoxContainer.new()
-	row.name = "Discovery"
-	row.add_theme_constant_override("separation", 12)
-	_secret_holder.add_child(row)
-	_secret_holder.visible = true
-	var area := Control.new()
-	area.custom_minimum_size = SILLY_ART
-	area.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(area)
-	var art: Node2D = KoiArt.new()
-	art.name = "Art"
-	art.set("auto_advance", false)
-	art.call("set_variant", &"sole")
-	area.add_child(art)
-	var body: StringName = &"sole" if KoiArt.BODIES.has(&"sole") else &"koi"
-	var rect: Rect2 = KoiArt.BODIES[body]["rects"][0]
-	var fit: float = minf(SILLY_ART.x / rect.size.x, SILLY_ART.y / rect.size.y)
-	art.scale = Vector2(fit, fit)
-	art.position = SILLY_ART * 0.5 - rect.get_center() * fit
-	var label := Label.new()
-	label.name = "Text"
-	label.theme_type_variation = &"SmallLabel"
-	label.text = SILLY_TEXT
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = 480.0
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(label)
+## Over the results, which are complete underneath; nothing of the sole is
+## loaded before this.
+func _show_reveal() -> void:
+	_reveal = SecretReveal.new()
+	_reveal.name = "SecretReveal"
+	_reveal.setup(&"sole", "Someone silly is on the board!",
+			"You signed as %s, and a sole came to see who is so silly." % SILLY_NAME)
+	add_child(_reveal)
+	_reveal.closed.connect(_on_reveal_closed)
+	_reveal.open()
+	AudioManager.play_sfx(&"evolve")
+
+
+func _on_reveal_closed() -> void:
+	_reveal.queue_free()
+	_reveal = null
+	_restart_button.grab_focus()
+	_reminder.offer()
 
 
 func _on_name_confirmed(_initials: String) -> void:

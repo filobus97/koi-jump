@@ -426,7 +426,8 @@ func _reset_sound_count() -> void:
 func _show_reveal() -> void:
 	_reveal = SecretReveal.new()
 	_reveal.name = "SecretReveal"
-	_reveal.setup(&"bass", "You dropped the bass!")
+	_reveal.setup(&"bass", "You dropped the bass!",
+			"You pressed the sound button ten times in a row.")
 	add_child(_reveal)
 	_reveal.closed.connect(_on_reveal_closed)
 	_reveal.open()
