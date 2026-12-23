@@ -3063,7 +3063,8 @@ func _check_credits(settings: Node, scene: Node) -> void:
 	for label: Label in credits.find_child("List", true, false).get_children():
 		texts.append(label.text)
 	var all: String = "\n".join(texts)
-	for wanted: String in ["Godot Engine contributors", "FreeType", "Open Sans", "Open Font License"]:
+	for wanted: String in ["Godot Engine contributors", "FreeType", "Open Sans", "Open Font License",
+			"GNU GENERAL PUBLIC LICENSE", "Attribution-ShareAlike 4.0", "github.com/filobus97/koi-jump"]:
 		_check(all.contains(wanted), "the credits lack " + wanted)
 	_check_panel_fits(credits.find_child("Panel", true, false), "credits")
 	scene.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)

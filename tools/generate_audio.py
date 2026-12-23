@@ -16,8 +16,8 @@ reproduces identical files.
 Usage:
     python3 tools/generate_audio.py            # from any directory
 
-The generated audio is original work and is dedicated to the public domain
-under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+The generated audio is original work, licensed under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/).
 """
 
 import argparse
@@ -547,7 +547,7 @@ def make_layers():
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate Koi Jump audio (CC0).")
+    parser = argparse.ArgumentParser(description="Generate Koi Jump audio (CC BY-SA 4.0).")
     parser.add_argument("--no-music", action="store_true", help="skip the (slower) music tracks")
     args = parser.parse_args()
 

@@ -9,7 +9,7 @@ and every kind of contribution is welcome.
   happened, your platform and the Godot version.
 - **Gameplay tuning.** Feel-based changes (jump height, difficulty curve,
   evolution pacing) are very welcome. Explain the reasoning in your pull request.
-- **Art.** Original or permissively licensed art, see [ASSETS.md](ASSETS.md).
+- **Art.** Original or freely licensed art, see [ASSETS.md](ASSETS.md).
 - **Audio.** Sound effects and music, see [ASSETS.md](ASSETS.md).
 - **Translations.** Help make the game available in more languages.
 - **Platform testing.** Run the game on Android and iOS devices (and any
@@ -75,8 +75,8 @@ We follow the [GDScript style guide](https://docs.godotengine.org/en/stable/tuto
 
 ## Assets
 
-Read [ASSETS.md](ASSETS.md) first. Only original work, CC0 and CC-BY (3.0 or
-4.0) assets are accepted. Every new asset needs a row in the credits tables.
+Read [ASSETS.md](ASSETS.md) first. Only original work and assets under CC0,
+CC BY (3.0 or 4.0) or CC BY-SA 4.0 are accepted. Every new asset needs a row in the credits tables.
 
 ## Files to commit and files never to commit
 
@@ -87,8 +87,10 @@ Read [ASSETS.md](ASSETS.md) first. Only original work, CC0 and CC-BY (3.0 or
 
 ## Licensing of contributions
 
-- Code is contributed under the **MIT License** ([LICENSE](LICENSE)).
-- Assets are contributed under the licence stated in [ASSETS.md](ASSETS.md).
+- Code is contributed under the **GNU GPL, version 3 or later**
+  ([LICENSE](LICENSE)).
+- Original assets are contributed under **CC BY-SA 4.0**
+  ([assets/LICENSE](assets/LICENSE)).
 - By contributing, you confirm that you have the right to submit your work
   under these licences.
 

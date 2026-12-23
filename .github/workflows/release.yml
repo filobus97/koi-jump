@@ -388,6 +388,19 @@ jobs:
             exit 1
           fi
 
+      # The GPL wants its text in every copy; the Credits screen reads it.
+      - name: Check licence texts
+        if: startsWith(matrix.name, 'android')
+        run: |
+          set -euo pipefail
+          files="$(unzip -Z1 "$OUTPUT")"
+          for name in assets/LICENSE assets/assets/LICENSE; do
+            if ! grep -qE "(^|/)$name\$" <<< "$files"; then
+              echo "::error::$name is missing in the app"
+              exit 1
+            fi
+          done
+
       # Google Play refuses 64-bit libraries that need 4 KB memory pages.
       - name: Check 16 KB memory pages
         if: startsWith(matrix.name, 'android')
@@ -428,6 +441,7 @@ jobs:
             cp "$OUTPUT" "$asset"
           else
             cp LICENSE ASSETS.md "$(dirname "$OUTPUT")/"
+            cp assets/LICENSE "$(dirname "$OUTPUT")/LICENSE-ASSETS"
             asset="${EXPORT_NAME}-${TARGET}-${version}.zip"
             (cd "$(dirname "$OUTPUT")" && zip -r "$GITHUB_WORKSPACE/$asset" .)
           fi

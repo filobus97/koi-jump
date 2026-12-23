@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paints the Koi Jump backdrop as ink-wash SVG files (original work, CC0).
+"""Paints the Koi Jump backdrop as ink-wash SVG files (original work, CC BY-SA 4.0).
 
     python3 tools/art/background/make_art.py <svg dir>
     node tools/render_art.js <svg dir> <png dir> --scale 2

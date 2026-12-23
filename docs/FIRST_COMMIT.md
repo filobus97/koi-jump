@@ -13,7 +13,7 @@ time.
 - [ ] `.godot/` is **not** staged (check with `git status`).
 - [ ] No keystores or credentials are staged (`*.keystore`, `*.jks`,
       `export_credentials.cfg`).
-- [ ] `LICENSE` (MIT) is present.
+- [ ] `LICENSE` (GPL 3) and `assets/LICENSE` (CC BY-SA 4.0) are present.
 - [ ] `ASSETS.md` lists every asset with its licence.
 - [ ] `README.md` renders correctly on GitHub.
 - [ ] `export_presets.cfg` is present (CI needs it).

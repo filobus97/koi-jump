@@ -2,6 +2,7 @@ extends "res://scripts/ui/overlay_screen.gd"
 ## Credits and the licence notices of the game, the font and the engine. The
 ## texts are long, so they are added over a few frames. Freed by its opener.
 
+const SOURCE_URL := "https://github.com/filobus97/koi-jump"
 const CHARS_PER_FRAME := 2500
 const SCROLL_STEP := 200
 ## Open Sans is built into the engine but missing from its list of components.
@@ -87,8 +88,12 @@ func _add_some() -> void:
 func _texts() -> Array[Array]:
 	var out: Array[Array] = []
 	out.append(["Koi Jump", &"HeaderLabel"])
-	for text: String in ["Code: MIT licence.",
-			"Art, music and sounds: CC0 1.0, by the Koi Jump contributors.",
+	for text: String in ["Copyright (C) 2026 Koi Jump contributors",
+			"Code: free software under the GNU General Public License, version 3 or "
+			+ "later. It comes without any warranty.",
+			"Art, music and sounds: Creative Commons BY-SA 4.0 "
+			+ "(https://creativecommons.org/licenses/by-sa/4.0/).",
+			"Source: " + SOURCE_URL,
 			"Made with Godot Engine.", FONT_NOTICE]:
 		out.append([text, &"SmallLabel"])
 
@@ -110,6 +115,9 @@ func _texts() -> Array[Array]:
 		out.append(["\n".join(lines), &"SmallLabel"])
 
 	out.append(["Licence texts", &"HeaderLabel"])
+	# The game's own licences; the presets include these two files.
+	for path: String in ["res://LICENSE", "res://assets/LICENSE"]:
+		_paragraphs(out, FileAccess.get_file_as_string(path))
 	var full: Dictionary = Engine.get_license_info()
 	var names: Array = full.keys()
 	names.sort()

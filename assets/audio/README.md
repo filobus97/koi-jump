@@ -1,8 +1,8 @@
 # Audio
 
 Every sound here is original. They are generated procedurally by
-[`tools/generate_audio.py`](../../tools/generate_audio.py) and dedicated to the
-public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+[`tools/generate_audio.py`](../../tools/generate_audio.py) and licensed
+under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 | File | Used for |
 |---|---|
@@ -51,7 +51,7 @@ re-running reproduces identical files.
 ## Replace a sound
 
 Drop a recorded file in with the **same file name** (`.wav` recommended). Only
-use original, CC0 or CC-BY audio, and record the author and licence in
+use original, CC0, CC BY or CC BY-SA 4.0 audio, and record the author and licence in
 [`ASSETS.md`](../../ASSETS.md).
 
 Godot creates `.import` files next to the audio the first time the project is

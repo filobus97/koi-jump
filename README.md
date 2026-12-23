@@ -3,7 +3,7 @@
 **A koi leaps up an endless waterfall and becomes a dragon.** An open-source endless vertical jumper made with Godot 4.
 
 [![CI](https://github.com/filobus97/koi-jump/actions/workflows/ci.yml/badge.svg)](https://github.com/filobus97/koi-jump/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-green.svg)](LICENSE)
 [![Godot 4.7+](https://img.shields.io/badge/Godot-4.7%2B-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/)
 
 ## The legend
@@ -152,7 +152,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how everything fits togethe
 
 ## Art and audio
 
-Everything is original and released under CC0 (see [ASSETS.md](ASSETS.md)). The
+Everything is original and released under CC BY-SA 4.0 (see [ASSETS.md](ASSETS.md)). The
 art is painted in an ink-wash style: scripts in `tools/art/<area>/` write SVG
 sources, and `tools/render_art.js` renders them to images (see
 [assets/art/README.md](assets/art/README.md)). All sound effects and music are
@@ -188,6 +188,15 @@ contributions are very welcome. Planned work is listed in
 
 ## Licence
 
-Code: [MIT](LICENSE). Assets: CC0 unless noted otherwise in [ASSETS.md](ASSETS.md).
+Copyright (C) 2026 Koi Jump contributors
+
+- **Code:** free software under the [GNU General Public License](LICENSE), version 3
+  or (at your option) any later version. It comes without any warranty.
+- **Art, music and sounds:** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+  ([text](assets/LICENSE)), unless noted otherwise in [ASSETS.md](ASSETS.md).
+
+You may change, share and even sell the game, if you credit it and pass on the
+source and the same rights.
+
 The licence notices of the engine, its components and the font are in the game
 under Settings, About, Credits.

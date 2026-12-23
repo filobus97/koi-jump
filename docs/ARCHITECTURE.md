@@ -43,7 +43,7 @@ scripts/                 .gd scripts, mirroring scenes/
   autoload/progress.gd       Autoload "Progress": achievements, top five, hints, owned fish
   autoload/audio_manager.gd  Autoload "AudioManager": music and sound effects
 assets/art/              Painted art, one folder per area (see assets/art/README.md)
-assets/audio/            Generated CC0 sound effects and music (.wav)
+assets/audio/            Generated sound effects and music (.wav)
 tools/                   Not part of the Godot project (tools/.gdignore)
   art/<area>/            Python scripts that write the SVG sources of the art
   render_art.js          Renders SVG to PNG or WebP (Node.js and Playwright)

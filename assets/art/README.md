@@ -3,7 +3,7 @@
 The pictures in these folders are painted textures in an ink-wash style. They
 are made from SVG sources that the Python scripts in `tools/art/<area>/` write,
 and rendered to PNG or WebP by `tools/render_art.js`. Everything is original
-work, dedicated to the public domain under CC0 1.0.
+work, licensed under CC BY-SA 4.0.
 
 | Area | Source script(s) in `tools/art/<area>/` | Shows |
 |---|---|---|
@@ -38,5 +38,5 @@ You need Python 3, Node.js and Playwright with Chromium.
    source script says which.
 4. Commit the sources and the rendered images together.
 
-Only original, CC0 or CC-BY art is accepted, and it must be listed in
+Only original, CC0, CC BY or CC BY-SA 4.0 art is accepted, and it must be listed in
 [`ASSETS.md`](../../ASSETS.md).
