@@ -82,8 +82,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_started_at = Time.get_ticks_msec()
 	_backup_saves()
+	_use_normal_font_scale()
 	_fresh_state()
 	_run.call_deferred()
+
+
+## Without a window the engine scales fonts for a tiny screen and rounds their
+## heights up a lot, which would make every panel look too big.
+func _use_normal_font_scale() -> void:
+	var server: TextServer = TextServerManager.get_primary_interface()
+	print("[smoke] font oversampling was %.3f" % server.font_get_global_oversampling())
+	server.font_set_global_oversampling(1.0)
 
 
 func _exit_tree() -> void:

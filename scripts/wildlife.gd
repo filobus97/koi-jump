@@ -33,7 +33,7 @@ const RARE_CHANCE := 0.45
 
 ## Keys (all but id, biome, tex and move are optional):
 ## move  glide, dart, hop, leap, stand, ufo, abduct
-## from  edge (enters from a side), side, edge_stuck (touches a side), top,
+## from  edge (enters from a side), side, river (the water in the river painting), edge_stuck (touches a side), top,
 ##       bottom, any
 ## vx/vy speed range, px/s (vx points where the creature looks)
 ## wave  swaying: x, y in px; freq in rad/s; spin in rad/s; tilt: rocking, rad
@@ -60,8 +60,8 @@ const SPECIES: Array[Dictionary] = [
 		"vx": [22.0, 30.0], "wave": Vector2(0, 8), "freq": 0.8, "fps": 1.2, "par": 0.3, "a": 0.75,
 		"y": [0.5, 0.85], "rare": true},
 	# Salmon River
-	{"id": &"salmon", "biome": 1, "tex": ["salmon_0", "salmon_1"], "move": "leap", "from": "side",
-		"fps": 7.0, "par": 0.3, "y": [0.4, 0.85], "every": [1.8, 4.0], "max": 2, "a": 0.85,
+	{"id": &"salmon", "biome": 1, "tex": ["salmon_0", "salmon_1"], "move": "leap", "from": "river",
+		"fps": 7.0, "par": 0.3, "y": [0.84, 0.97], "every": [1.8, 4.0], "max": 2, "a": 0.85,
 		"size": [0.85, 1.1], "lively": true},
 	{"id": &"kingfisher", "biome": 1, "tex": ["kingfisher_0", "kingfisher_1"], "move": "glide",
 		"from": "edge", "vx": [230.0, 300.0], "vy": [-15.0, 25.0], "wave": Vector2(0, 10),
@@ -429,6 +429,9 @@ func _place(actor: Actor, present: bool) -> void:
 		"side":
 			var inset: float = randf_range(minf(half.x, 60.0), SIDE_ZONE)
 			x = inset if actor.dir > 0.0 else width - inset
+		"river":
+			# The leap is about 180 px long and centred on the water.
+			x = width * 0.43 - actor.dir * randf_range(70.0, 100.0)
 		"edge_stuck":
 			x = half.x - 6.0 if actor.dir > 0.0 else width - half.x + 6.0
 		"top":
