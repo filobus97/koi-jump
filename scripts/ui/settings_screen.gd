@@ -136,11 +136,20 @@ func _add_sound() -> void:
 
 func _add_about() -> void:
 	_section("About")
-	_hint("Version %s" % ProjectSettings.get_setting("application/config/version", "?"))
 	_credits_button = _button(_list, Button.new(), "Credits")
 	_credits_button.name = "CreditsButton"
 	_credits_button.pressed.connect(_on_credits_pressed)
 	_focus_rows.append([_credits_button])
+	var version := _hint(_version_text())
+	version.name = "VersionLabel"
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## The release workflow adds the build number; it is missing in the editor.
+func _version_text() -> String:
+	var text: String = "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
+	var build: String = str(ProjectSettings.get_setting("application/config/build", ""))
+	return text if build.is_empty() else "%s (build %s)" % [text, build]
 
 
 func _on_credits_pressed() -> void:

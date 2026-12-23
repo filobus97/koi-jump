@@ -3048,6 +3048,11 @@ func _test_credits() -> void:
 ## Opens the credits from open settings and closes them with the back button.
 func _check_credits(settings: Node, scene: Node) -> void:
 	var button: Button = settings.find_child("CreditsButton", true, false)
+	var version: Label = settings.find_child("VersionLabel", true, false)
+	_check(version.text.begins_with("Version %s" % ProjectSettings.get_setting(
+			"application/config/version")), "the settings should show the version")
+	_check(version.get_index() == version.get_parent().get_child_count() - 1,
+			"the version should be the last line of the settings")
 	button.pressed.emit()
 	var credits: Node = settings.get_node_or_null("Credits")
 	_check(credits != null and credits.is_open(), "the credits should open")
