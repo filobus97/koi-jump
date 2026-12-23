@@ -71,9 +71,9 @@ func _build() -> void:
 	_list.add_theme_constant_override("separation", 12)
 	pad.add_child(_list)
 
+	_add_sound()
 	_add_controls()
 	_add_comfort()
-	_add_sound()
 
 	var reset := _button(_content, Button.new(), "Reset to defaults")
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -96,8 +96,6 @@ func _add_controls() -> void:
 		if line.size() == grid.columns:
 			_focus_rows.append(line)
 			line = []
-		if mode == 0:
-			_first = button
 	_control_hint = _hint("")
 	_refreshers.append(func() -> void: _control_hint.text = CONTROL_HINTS[Settings.control_mode])
 	_stepper(&"tilt_sensitivity", "Tilt sensitivity", 0.1,
@@ -120,6 +118,7 @@ func _add_comfort() -> void:
 func _add_sound() -> void:
 	_section("Sound")
 	var sound := _switch_row("All sound")
+	_first = sound
 	sound.pressed.connect(func() -> void:
 		GameState.toggle_sound()
 		AudioManager.play_sfx(&"click"))

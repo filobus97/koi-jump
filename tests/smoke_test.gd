@@ -326,6 +326,10 @@ func _test_settings() -> void:
 		_check(AudioServer.get_bus_index(bus) >= 0, "missing audio bus: " + bus)
 	Settings.set_value(&"music_volume", 0.0)
 	_check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "volume 0 should mute Music")
+	_check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "music volume must not change the effects")
+	Settings.set_value(&"sfx_volume", 0.5)
+	_check(is_equal_approx(Settings.music_volume, 0.0), "effects volume must not change the music")
+	Settings.set_value(&"sfx_volume", 1.0)
 	Settings.set_value(&"music_volume", 1.0)
 	_check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "Music should be audible again")
 
