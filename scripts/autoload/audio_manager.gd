@@ -103,7 +103,9 @@ func _process(delta: float) -> void:
 	for i in _layers.size():
 		var target: float = _layer_target(i)
 		var gain: float = _layer_gains[i]
-		if is_equal_approx(gain, target):
+		# Exact on purpose: a rounding rest above zero would keep its slot for ever
+		# and block the next layer. move_toward ends exactly on the target.
+		if gain == target:
 			continue
 		done = false
 		# A new layer waits until one of the old ones has faded out.
