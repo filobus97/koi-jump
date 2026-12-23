@@ -647,7 +647,7 @@ func _shot_results_achievements() -> void:
 	_fresh_state()
 
 
-## Ordinary and shining scales round the koi in the river.
+## The three looks of a golden scale, side by side round the koi in the river.
 func _shot_scales() -> void:
 	await _clear()
 	_fresh_state()
@@ -655,35 +655,38 @@ func _shot_scales() -> void:
 	var game: Node = _start_game_at(height_m)
 	await _play(game, PLAY_FRAMES)
 	var player: Node2D = game.get_player()
-	var generator: Node = game.get_node("LevelGenerator")
+	var pickups: Node2D = game.get_node("World/Pickups")
 	var value: int = Config.SCALE_VALUES[Biomes.Id.RIVER]
-	generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
-			player.position + Vector2(-90.0, -170.0), value, false)
-	generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
-			player.position + Vector2(130.0, -230.0), value * Config.SHINING_FACTOR, true)
+	for look: int in PickupScript.Look.values():
+		_add_pickup(pickups, PickupScript.Kind.GOLD_SCALE,
+				player.position + Vector2(140.0 * float(look - 1), -210.0),
+				value * _look_factor(look), look)
 	_hide_news(game)
 	await _freeze(game)
 	await _capture("screenshot-41-scales.png")
 	_fresh_state()
 
 
-## The ordinary and the shining scale of every place, with their values.
+## The plain, triple and shining scale of every place, with their values.
 func _shot_scale_places() -> void:
 	await _clear()
 	var stage: Node2D = _new_stage()
-	var packed: PackedScene = load(PICKUP_SCENE)
 	for biome in Biomes.NAMES.size():
 		var y: float = -540.0 + 132.0 * float(biome)
-		var value: int = Config.SCALE_VALUES[biome]
-		_add_label(stage, Biomes.NAMES[biome], Vector2(160.0, y - 16.0))
-		for shining in [false, true]:
-			var worth: int = value * Config.SHINING_FACTOR if shining else value
-			var x: float = 520.0 if shining else 340.0
-			var pickup: Node2D = packed.instantiate()
-			stage.add_child(pickup)
-			pickup.setup(PickupScript.Kind.GOLD_SCALE, Vector2(x, y), worth, shining)
+		_add_label(stage, Biomes.NAMES[biome], Vector2(110.0, y - 16.0))
+		for look: int in PickupScript.Look.values():
+			var worth: int = Config.SCALE_VALUES[biome] * _look_factor(look)
+			var x: float = 250.0 + 170.0 * float(look)
+			_add_pickup(stage, PickupScript.Kind.GOLD_SCALE, Vector2(x, y), worth, look)
 			_add_label(stage, "+%d" % worth, Vector2(x + 75.0, y - 16.0))
 	await _capture("screenshot-42-scale-places.png")
+
+
+## How many ordinary scales of its place a look is worth.
+func _look_factor(look: int) -> int:
+	if look == PickupScript.Look.SHINING:
+		return Config.SHINING_FACTOR
+	return Config.TRIPLE_FACTOR if look == PickupScript.Look.TRIPLE else 1
 
 
 # --- Sample data ---------------------------------------------------------------
@@ -851,11 +854,12 @@ func _add_platform(stage: Node2D, kind: int, at: Vector2, biome: int) -> void:
 	platform.setup(kind, at, 0.0, biome)
 
 
-func _add_pickup(stage: Node2D, kind: int, at: Vector2) -> void:
+func _add_pickup(stage: Node2D, kind: int, at: Vector2, value: int = 1,
+		look: int = PickupScript.Look.PLAIN) -> void:
 	var packed: PackedScene = load(PICKUP_SCENE)
 	var pickup: Node2D = packed.instantiate()
 	stage.add_child(pickup)
-	pickup.setup(kind, at)
+	pickup.setup(kind, at, value, look)
 
 
 ## A small caption whose top centre is at `at`.

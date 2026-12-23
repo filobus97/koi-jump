@@ -16,7 +16,7 @@ INK = "#1d1a19"
 # x0, y0, width, height
 RECTS = {"lotus": (-38, -46, 76, 74), "charm": (-28, -32, 56, 68), "scale": (-26, -26, 52, 52),
          "sparkle": (-10, -10, 20, 20), "halo": (-40, -40, 80, 80),
-         "scale_rich": (-38, -30, 76, 60), "scale_ornate": (-34, -34, 68, 68),
+         "scale_triple": (-38, -30, 76, 60),
          "scale_shine": (-30, -30, 60, 60), "rays": (-50, -50, 100, 100)}
 
 DEFS = """<defs>
@@ -139,23 +139,10 @@ def small_scale(x, y, size, fill):
     return '<g transform="translate(%s %s) scale(%s)">%s</g>' % (x, y, size, body)
 
 
-def scale_rich():
-    """Worth more: a little pyramid of three scales, one behind and two in front."""
+def scale_triple():
+    """The rare triple: a little pyramid of three scales, one behind and two in front."""
     return (small_scale(0, -11, 0.68, "#e3a836") + small_scale(-13, 8, 0.7, "url(#gold)")
             + small_scale(13, 8, 0.7, "url(#gold)"))
-
-
-def scale_ornate():
-    """Worth most: a golden scale on a scalloped red seal."""
-    pts = [(math.cos(k * math.tau / 10 - math.pi / 2), math.sin(k * math.tau / 10 - math.pi / 2)) for k in range(11)]
-    d = "M%.1f %.1f " % (pts[0][0] * 26, pts[0][1] * 26)
-    for a, b in zip(pts, pts[1:]):
-        mx, my = a[0] + b[0], a[1] + b[1]
-        n = math.hypot(mx, my)
-        d += "Q%.1f %.1f %.1f %.1f " % (mx / n * 35, my / n * 35, b[0] * 26, b[1] * 26)
-    medal = shape(d + "Z", "url(#red)", 2.4, "#3d0b08")
-    medal += '<circle r="23" fill="none" stroke="#f8d972" stroke-width="2.6"/>'
-    return medal + small_scale(0, 0, 0.82, "url(#gold)")
 
 
 def scale_shine():
@@ -213,7 +200,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     files = {}
     for name, body in (("lotus", lotus()), ("charm", charm()), ("scale", gold_scale()),
-                       ("scale_rich", scale_rich()), ("scale_ornate", scale_ornate()),
+                       ("scale_triple", scale_triple()),
                        ("scale_shine", scale_shine())):
         files[name] = document(name, body, "rim")
         files[name + "_hc"] = document(name, body, "hc")

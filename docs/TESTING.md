@@ -150,7 +150,7 @@ wide), all nine biomes, the news line, the wet rock hint, pause, settings
 game over, the HUD at three heights, the evolution meter, the break reminder,
 all platforms and pickups, the evolution stages, tall and wide
 windows, the Fish Pond, play as other fish and every fish in every stage, the secrets, the landing line, results with many
-achievements, ordinary and shining scales, and the scales of every place. It needs a renderer, so do not use `--headless`; on a server run it
+achievements, ordinary, triple and shining scales, and the scales of every place. It needs a renderer, so do not use `--headless`; on a server run it
 under xvfb with a large virtual screen. The files go to `$SCREENSHOT_DIR`
 (default `user://screenshots`), and it prints `SCREENSHOTS DONE` on success:
 

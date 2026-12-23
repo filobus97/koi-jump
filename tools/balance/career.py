@@ -1,6 +1,6 @@
 """A month of play: 20 minutes a day, drawn from the run bank (bank.py).
 
-    python3 -B career.py              tables for the three player profiles
+    python3 -B career.py              tables for the player profiles
     python3 -B career.py sensitivity  half / twice the scales and run length
     python3 -B career.py days         day by day, one regular player
 
@@ -25,7 +25,11 @@ PROFILES = {
     # Places like the owner's first run (927 m): between regular and skilled.
     "owner": (0.8, 0.95, 2.5),
     "skilled": (0.5, 1.00, 2.5),
+    "collector": (0.8, 0.95, 2.5),
 }
+## Scales picked up, as a multiple of the bot's. ASSUMED from one data point: the
+## owner gained 573 in one 482 m run, about twice what the bots take there.
+COLLECTS = {"collector": 1.9}
 
 
 def array(name, text):
@@ -86,7 +90,7 @@ def career(rules, profile, seed, scale_factor=1.0, time_factor=1.0, days=DAYS, s
             for k in r:
                 if k != "scale":
                     r[k] = r[k] * time_factor
-            r["scale"] = r["scale"] * scale_factor * time_factor
+            r["scale"] = r["scale"] * scale_factor * time_factor * COLLECTS.get(profile, 1.0)
             r["scale"] = int(r["scale"] + rng.random())
             runs += 1
             left -= r["t"] + MENU

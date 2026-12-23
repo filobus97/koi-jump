@@ -1,6 +1,7 @@
 """Greed against height, and scale income by place.
 
-    python3 -B greed.py [runs]      (about two minutes on three cores)
+    python3 -B greed.py [runs]      (about a minute on three cores; more runs, less noise)
+    python3 -B greed.py offer [metres] [levels]   scales on offer below a height
 
 The same runs (same seeds) are played by bots that ignore shining scales and by
 bots that go for every one.
@@ -22,7 +23,14 @@ def middle(values):
 
 
 if __name__ == "__main__":
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 1500
+    if len(sys.argv) > 1 and sys.argv[1] == "offer":
+        height = float(sys.argv[2]) if len(sys.argv) > 2 else 482.0
+        levels = int(sys.argv[3]) if len(sys.argv) > 3 else 400
+        found = sorted(sim.offer(height, seed) for seed in range(levels))
+        print("on offer below %d m, %d levels: median %d, p90 %d, max %d" % (
+            height, levels, middle(found), found[len(found) * 9 // 10], found[-1]))
+        sys.exit()
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 200
     jobs = [(s, t, count) for s in (0.0, 0.5, 0.8, 1.0) for t in (0.0, 1.0)]
     with Pool(3) as pool:
         data = pool.map(play, jobs, chunksize=1)

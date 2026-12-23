@@ -41,8 +41,8 @@ const CHARM_MIN_SPACING := 60.0
 
 ## Pickup chances per safe platform. Scales are common low down and rarer (but
 ## worth more, Config.SCALE_VALUES) higher up.
-const SCALE_CHANCE_LOW := 0.36
-const SCALE_CHANCE_HIGH := 0.15
+const SCALE_CHANCE_LOW := 0.28
+const SCALE_CHANCE_HIGH := 0.12
 ## Height (metres) from which the chance stays at SCALE_CHANCE_HIGH.
 const SCALE_THIN_HEIGHT := 1550.0
 ## After this many platforms in a row without a scale, the next one gets one.
@@ -52,11 +52,16 @@ const LOTUS_CHANCE := 0.06
 const CHARM_CHANCE := 0.015
 const INTRO_SCALE_CHANCE := 0.2
 
+## Triple scales: one every TRIPLE_GAP metres (random in that range), the first
+## one above TRIPLE_MIN_HEIGHT. It takes the place of a single ordinary scale.
+const TRIPLE_MIN_HEIGHT := 100.0
+const TRIPLE_GAP := Vector2(200.0, 300.0)
+
 ## Shining scales: one every SHINING_GAP metres (random in that range), the first
 ## one above SHINING_MIN_HEIGHT. Each floats beside a static platform, away from
 ## the next one, close enough to fetch and still land on the same platform again.
 const SHINING_MIN_HEIGHT := 60.0
-const SHINING_GAP := Vector2(70.0, 140.0)
+const SHINING_GAP := Vector2(130.0, 240.0)
 ## Sideways distance from that platform and height above it, pixels.
 const SHINING_OFFSET := Vector2(170.0, 230.0)
 const SHINING_RISE := Vector2(160.0, 230.0)
@@ -78,6 +83,7 @@ var _count: int = 0               # safe platforms placed since reset()
 var _last_charm_height: float = -1000.0
 var _dry: int = 0                 # platforms since the last scale
 var _next_shining: float = 0.0    # height (m) from which the next one may appear
+var _next_triple: float = 0.0     # the same for the next triple scale
 var _perch_y: float = 0.0         # y of the last platform a shining scale can hang by
 var _has_perch: bool = false      # true if the platform just below is such a one
 
@@ -112,6 +118,7 @@ func reset(start_position: Vector2) -> void:
 	_last_charm_height = -1000.0
 	_dry = 0
 	_next_shining = SHINING_MIN_HEIGHT + _rng.randf() * SHINING_GAP.y
+	_next_triple = TRIPLE_MIN_HEIGHT + _rng.randf() * (TRIPLE_GAP.y - TRIPLE_GAP.x)
 	_has_perch = false
 
 	# Guaranteed rock centred under the koi.
@@ -265,13 +272,16 @@ func _place_pickups(kind: int, x: float, y: float, height_m: float, intro: bool)
 			var base_y: float = y - _rng.randf_range(70.0, 90.0)
 			for i in 3:
 				_spawn_gold(Vector2(_clamp_x(x), base_y - 45.0 * i))
+		elif height_m >= _next_triple:
+			_next_triple = height_m + _rng.randf_range(TRIPLE_GAP.x, TRIPLE_GAP.y)
+			_spawn_scale_above(x, y, PickupScript.Look.TRIPLE)
 		else:
 			_spawn_scale_above(x, y)
 
 
-func _spawn_scale_above(x: float, y: float) -> void:
+func _spawn_scale_above(x: float, y: float, look: int = PickupScript.Look.PLAIN) -> void:
 	var sx: float = _clamp_x(x + _rng.randf_range(-30.0, 30.0))
-	_spawn_gold(Vector2(sx, y - _rng.randf_range(70.0, 120.0)))
+	_spawn_gold(Vector2(sx, y - _rng.randf_range(70.0, 120.0)), look)
 
 
 ## A shining scale beside the platform at (`x`, `y`), away from `next_x`.
@@ -281,16 +291,19 @@ func _spawn_shining(x: float, y: float, next_x: float) -> void:
 	if x + side * offset < 30.0 or x + side * offset > Config.WORLD_WIDTH - 30.0:
 		side = -side
 	_spawn_gold(Vector2(_clamp_x(x + side * offset),
-			y - _rng.randf_range(SHINING_RISE.x, SHINING_RISE.y)), true)
+			y - _rng.randf_range(SHINING_RISE.x, SHINING_RISE.y)), PickupScript.Look.SHINING)
 
 
-## A golden scale, worth what its place says (times SHINING_FACTOR if shining).
-func _spawn_gold(pos: Vector2, shining: bool = false) -> void:
+## A golden scale, worth what its place says, times TRIPLE_FACTOR or
+## SHINING_FACTOR for those looks.
+func _spawn_gold(pos: Vector2, look: int = PickupScript.Look.PLAIN) -> void:
 	var height_m: float = maxf(0.0, _start_y - pos.y) / Config.PIXELS_PER_METER
 	var value: int = Config.SCALE_VALUES[Biomes.biome_at(height_m)]
-	if shining:
+	if look == PickupScript.Look.TRIPLE:
+		value *= Config.TRIPLE_FACTOR
+	elif look == PickupScript.Look.SHINING:
 		value *= Config.SHINING_FACTOR
-	_spawn_pickup(PickupScript.Kind.GOLD_SCALE, pos, value, shining)
+	_spawn_pickup(PickupScript.Kind.GOLD_SCALE, pos, value, look)
 
 
 func _clamp_x(x: float) -> float:
@@ -313,14 +326,15 @@ func _spawn_platform(kind: int, pos: Vector2, diff: float) -> Node2D:
 	return p
 
 
-func _spawn_pickup(kind: int, pos: Vector2, value: int = 1, shining: bool = false) -> Node2D:
+func _spawn_pickup(kind: int, pos: Vector2, value: int = 1,
+		look: int = PickupScript.Look.PLAIN) -> Node2D:
 	var k: Node2D
 	if _pickup_pool.is_empty():
 		k = PickupScene.instantiate()
 		_pickup_parent.add_child(k)
 	else:
 		k = _pickup_pool.pop_back()
-	k.setup(kind, pos, value, shining)
+	k.setup(kind, pos, value, look)
 	pickups.append(k)
 	return k
 

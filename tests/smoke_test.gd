@@ -819,6 +819,20 @@ func _test_fish_save() -> void:
 			"wrong types should give the koi")
 	GameState.total_scales += 5
 	_check(Progress.balance() == 5, "spent must not exceed the scales collected")
+
+	# Prizes and prices may change between versions: a save that spent more than
+	# it now earns keeps its fish, shows 0 and counts new scales from there.
+	_fresh_state()
+	GameState.total_scales = 100
+	_write_text(Progress.SAVE_PATH, '{"version": 1, "unlocked": ["first_ripple"], "spent": 1650,'
+			+ ' "owned": ["ogon", "asagi"], "equipped": "asagi"}')
+	Progress.load_data()
+	_check(Progress.balance() == 0, "a balance must never go below zero")
+	_check(Progress.owned_fish() == [&"kohaku", &"ogon", &"asagi"]
+			and Progress.equipped_fish() == &"asagi", "a bought fish was lost")
+	_check(Progress.is_unlocked(&"first_ripple"), "an unlocked achievement was lost")
+	GameState.total_scales += 7
+	_check(Progress.balance() == 7, "new scales should count again")
 	_fresh_state()
 
 
@@ -1331,11 +1345,11 @@ func _test_scale_values() -> void:
 	var player: Node2D = _game.get_player()
 	var generator: Node = _game.get_node("LevelGenerator")
 	var ordinary: int = Config.SCALE_VALUES.back()
-	var shining: int = ordinary * Config.SHINING_FACTOR
 	var expected := 0
-	for value: int in [ordinary, shining]:
+	for look: int in [PickupScript.Look.PLAIN, PickupScript.Look.TRIPLE, PickupScript.Look.SHINING]:
+		var value: int = ordinary * _look_factor(look)
 		var pickup: Node2D = generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
-				player.position, value, value == shining)
+				player.position, value, look)
 		if not await _wait_until(func() -> bool: return not pickup.active, "the scale to be taken"):
 			return
 		expected += value
@@ -1349,8 +1363,16 @@ func _test_scale_values() -> void:
 	_fresh_state()
 
 
-## Climbs generated levels: values follow the place, shining scales are rare,
-## never near the start and in reach of a platform below; pooled nodes reset.
+## How many ordinary scales of its place a look is worth.
+func _look_factor(look: int) -> int:
+	if look == PickupScript.Look.SHINING:
+		return Config.SHINING_FACTOR
+	return Config.TRIPLE_FACTOR if look == PickupScript.Look.TRIPLE else 1
+
+
+## Climbs generated levels: values follow the place, triple and shining scales
+## are rare and never near the start, shining ones are in reach of a platform
+## below; pooled nodes reset.
 func _test_scale_generator() -> void:
 	print("[smoke] generated scales")
 	_check(Config.SCALE_VALUES.size() == Biomes.NAMES.size(), "one scale value per place")
@@ -1369,6 +1391,7 @@ func _test_scale_generator() -> void:
 		generator.reset(Vector2(Config.WORLD_WIDTH * 0.5, 0.0))
 		var seen: Dictionary = {}
 		var shining := 0
+		var triples: Array[float] = []
 		var climbed := 0.0
 		while climbed <= climb_m * Config.PIXELS_PER_METER and not _failed:
 			generator.update(-climbed - 640.0, -climbed + 640.0, climbed / Config.PIXELS_PER_METER)
@@ -1378,9 +1401,13 @@ func _test_scale_generator() -> void:
 				seen[pickup.position] = true
 				var height_m: float = maxf(0.0, -pickup.position.y) / Config.PIXELS_PER_METER
 				var wanted: int = Config.SCALE_VALUES[Biomes.biome_at(height_m)]
+				wanted *= _look_factor(pickup.look)
+				if pickup.look == PickupScript.Look.TRIPLE:
+					triples.append(height_m)
+					_check(height_m >= LevelGenerator.TRIPLE_MIN_HEIGHT,
+							"a triple scale at only %d m" % int(height_m))
 				if pickup.shining:
 					shining += 1
-					wanted *= Config.SHINING_FACTOR
 					_check(height_m >= LevelGenerator.SHINING_MIN_HEIGHT,
 							"a shining scale at only %d m" % int(height_m))
 					_check(_has_perch(generator, pickup), "a shining scale out of reach at %d m" % int(height_m))
@@ -1389,13 +1416,20 @@ func _test_scale_generator() -> void:
 			climbed += 640.0
 		var least: int = int(climb_m / (LevelGenerator.SHINING_GAP.y * 2.0))
 		_check(shining >= least, "only %d shining scales in %d m" % [shining, int(climb_m)])
+		triples.sort()
+		_check(triples.size() >= int(climb_m / (LevelGenerator.TRIPLE_GAP.y * 2.0)),
+				"only %d triple scales in %d m" % [triples.size(), int(climb_m)])
+		for i in range(1, triples.size()):
+			# A metre of slack: a scale floats at a random height above its platform.
+			_check(triples[i] - triples[i - 1] >= LevelGenerator.TRIPLE_GAP.x - 1.0,
+					"two triple scales only %d m apart" % int(triples[i] - triples[i - 1]))
 
 		var pooled: Node2D = generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
-				Vector2.ZERO, Config.SCALE_VALUES.back(), true)
+				Vector2.ZERO, Config.SCALE_VALUES.back(), PickupScript.Look.SHINING)
 		pooled.collect()
 		pooled.deactivate()
 		pooled.setup(PickupScript.Kind.GOLD_SCALE, Vector2.ZERO)
-		_check(pooled.value == 1 and not pooled.shining and pooled.active and pooled.visible
+		_check(pooled.value == 1 and pooled.look == PickupScript.Look.PLAIN and pooled.active and pooled.visible
 				and pooled.scale == Vector2.ONE and pooled.modulate == Color.WHITE,
 				"a pooled pickup was not reset")
 		generator.queue_free()

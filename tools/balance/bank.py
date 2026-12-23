@@ -26,7 +26,7 @@ def level(args):
 
 
 if __name__ == "__main__":
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 500
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     with Pool(3) as pool:
         data = pool.map(level, [(s, count) for s in LEVELS], chunksize=1)
     OUT.write_text(json.dumps({"keys": KEYS, "runs": data}, separators=(",", ":")))

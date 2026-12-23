@@ -6,9 +6,9 @@ extends Node2D
 ## charms and scales pop and disappear. Pickups are recycled by the level
 ## generator through `setup()` / `deactivate()`; they are never freed.
 ##
-## A scale's look tells its value by shape: one scale, a fan of three, or the fan
-## on a medallion. A shining scale has turning rays. Taking more than one scale
-## floats a "+N" from the spot.
+## A golden scale has one of three looks, chosen by the level generator: a single
+## scale, a rare pile of three, or the shining one with turning rays. Taking more
+## than one scale floats a "+N" from the spot.
 ##
 ## The pictures are Sprite2D children of `_art` (halo, rays, object, sparkle),
 ## moved in _process; textures come from tools/art/pickups/gen.py.
@@ -25,17 +25,16 @@ const CharmTex: Array[Texture2D] = [preload("res://assets/art/pickups/charm.webp
 		preload("res://assets/art/pickups/charm_hc.webp")]
 const RaysTex: Array[Texture2D] = [preload("res://assets/art/pickups/rays.webp"),
 		preload("res://assets/art/pickups/rays_hc.webp")]
-## Looks of a scale: plain, rich, ornate, shining; then the same in high contrast.
+## Indexed by Look: plain, triple, shining; then the same in high contrast.
 const ScaleTex: Array[Texture2D] = [preload("res://assets/art/pickups/scale.webp"),
-		preload("res://assets/art/pickups/scale_rich.webp"),
-		preload("res://assets/art/pickups/scale_ornate.webp"),
+		preload("res://assets/art/pickups/scale_triple.webp"),
 		preload("res://assets/art/pickups/scale_shine.webp"),
 		preload("res://assets/art/pickups/scale_hc.webp"),
-		preload("res://assets/art/pickups/scale_rich_hc.webp"),
-		preload("res://assets/art/pickups/scale_ornate_hc.webp"),
+		preload("res://assets/art/pickups/scale_triple_hc.webp"),
 		preload("res://assets/art/pickups/scale_shine_hc.webp")]
 
 enum Kind { LOTUS, WIND_CHARM, GOLD_SCALE }
+enum Look { PLAIN, TRIPLE, SHINING }
 
 ## Collision radius per kind, in pixels.
 const RADIUS_LOTUS := 30.0
@@ -43,12 +42,8 @@ const RADIUS_WIND_CHARM := 26.0
 const RADIUS_GOLD_SCALE := 20.0
 const RADIUS_SHINING := 26.0
 
-## Lowest value shown with the second and the third look of a scale.
-const RICH_VALUE := 3
-const ORNATE_VALUE := 9
-## Halo size of each look of a scale, plain to shining.
-const SCALE_HALOS: Array[float] = [0.75, 0.9, 1.05, 1.25]
-const SHINE_LOOK := 3
+## Halo size of each Look.
+const SCALE_HALOS: Array[float] = [0.75, 0.95, 1.25]
 ## Radians per second of the rays of a shining scale.
 const RAYS_SPEED := 0.6
 
@@ -78,9 +73,12 @@ const HALO_SCALES: Array[float] = [1.1, 0.95, 0.75]
 var kind: int = Kind.GOLD_SCALE
 var radius: float = RADIUS_GOLD_SCALE
 var active: bool = false
-## Golden scales this pickup is worth, and whether it is a shining one.
+## Golden scales this pickup is worth, and how a golden scale looks.
 var value: int = 1
-var shining: bool = false
+var look: int = Look.PLAIN
+var shining: bool:
+	get:
+		return look == Look.SHINING
 
 var _time: float = 0.0
 var _phase: float = 0.0
@@ -134,12 +132,12 @@ func _process(delta: float) -> void:
 
 
 ## (Re)initialise this pickup completely; used for fresh and pooled nodes.
-## `p_value` and `p_shining` only matter for golden scales.
-func setup(p_kind: int, p_position: Vector2, p_value: int = 1, p_shining: bool = false) -> void:
+## `p_value` and `p_look` only matter for golden scales.
+func setup(p_kind: int, p_position: Vector2, p_value: int = 1, p_look: int = Look.PLAIN) -> void:
 	_kill_tween()
 	kind = p_kind
 	value = maxi(p_value, 1) if kind == Kind.GOLD_SCALE else 1
-	shining = p_shining and kind == Kind.GOLD_SCALE
+	look = p_look if kind == Kind.GOLD_SCALE else Look.PLAIN
 	match kind:
 		Kind.LOTUS:
 			radius = RADIUS_LOTUS
@@ -224,15 +222,6 @@ func _kill_tween() -> void:
 
 # --- Art -----------------------------------------------------------------------
 
-## Which of the SCALE_NAMES this scale uses.
-func _scale_look() -> int:
-	if shining:
-		return SHINE_LOOK
-	if value >= ORNATE_VALUE:
-		return 2
-	return 1 if value >= RICH_VALUE else 0
-
-
 func _load_art() -> void:
 	var variant: int = 1 if _contrast else 0
 	var halo_size: float = HALO_SCALES[kind]
@@ -242,8 +231,8 @@ func _load_art() -> void:
 		Kind.WIND_CHARM:
 			_body.texture = CharmTex[variant]
 		_:
-			_body.texture = ScaleTex[variant * SCALE_HALOS.size() + _scale_look()]
-			halo_size = SCALE_HALOS[_scale_look()]
+			_body.texture = ScaleTex[variant * SCALE_HALOS.size() + look]
+			halo_size = SCALE_HALOS[look]
 	_body.offset = (ART_CENTRES[kind] - ART_PIVOTS[kind]) * TEXELS
 	_halo.scale = Vector2.ONE * (halo_size / TEXELS)
 	_rays.visible = shining

@@ -372,14 +372,15 @@ chosen by the biome at its height. The shape tells the kind in every skin.
 
 ```gdscript
 enum Kind { LOTUS, WIND_CHARM, GOLD_SCALE }
+enum Look { PLAIN, TRIPLE, SHINING }
 
 var kind: int
 var radius: float
 var active: bool
 var value: int               # golden scales it is worth (Config.SCALE_VALUES)
-var shining: bool            # worth SHINING_FACTOR times its place
+var look: int                # Look: a triple or shining one is worth more
 
-func setup(p_kind: int, p_position: Vector2, p_value: int = 1, p_shining: bool = false) -> void
+func setup(p_kind: int, p_position: Vector2, p_value: int = 1, p_look: int = Look.PLAIN) -> void
 func collect() -> void        # play the pickup animation; wind charms and scales then deactivate, lotus stays
 func deactivate() -> void
 ```

@@ -74,10 +74,13 @@ const MAX_DIFFICULTY_HEIGHT := 900.0
 
 ## What an ordinary golden scale is worth, by the place it lies in (index =
 ## Biomes.Id). Scales get rarer higher up (see level_generator.gd) but worth more.
-const SCALE_VALUES: Array[int] = [1, 2, 3, 5, 7, 10, 12, 16, 20]
+const SCALE_VALUES: Array[int] = [1, 1, 2, 4, 6, 9, 12, 16, 20]
 
 ## A shining scale is worth this many ordinary ones of its place.
 const SHINING_FACTOR := 5
+
+## A triple scale is worth this many ordinary ones of its place.
+const TRIPLE_FACTOR := 3
 
 # --- Files -------------------------------------------------------------------
 

@@ -51,6 +51,8 @@ VALUES = [int(v) for v in re.search(r"const SCALE_VALUES: Array\[int\] = \[(.*?)
 PLACES = [float(v) for v in re.search(r"const START_HEIGHTS: Array\[float\] = \[(.*?)\]",
                                       source("biomes.gd"), re.S).group(1).split(",") if v.strip()]
 SHINING = int(C["SHINING_FACTOR"])
+TRIPLE = int(C["TRIPLE_FACTOR"])
+TRIPLE_GAP = vector("TRIPLE_GAP", source("level_generator.gd"))
 SHINE_GAP = vector("SHINING_GAP", source("level_generator.gd"))
 SHINE_OFFSET = vector("SHINING_OFFSET", source("level_generator.gd"))
 SHINE_RISE = vector("SHINING_RISE", source("level_generator.gd"))
@@ -114,6 +116,7 @@ class Level:
         self.dry = 0
         self.next_shining = G["SHINING_MIN_HEIGHT"] + rng.random() * SHINE_GAP[1]
         self.perch_y = None
+        self.next_triple = G["TRIPLE_MIN_HEIGHT"] + rng.random() * (TRIPLE_GAP[1] - TRIPLE_GAP[0])
         self.count = 0
         self.last_kind = -1
         self.last_charm = -1000.0
@@ -209,8 +212,9 @@ class Level:
     def _pickup(self, kind, x, y, value=0, shining=False):
         self.pickups.append([kind, x, y, True, 0.0, value, shining])
 
-    def _gold(self, x, y, shining=False):
+    def _gold(self, x, y, shining=False, triple=False):
         value = VALUES[place_of(max(0.0, -y) / PPM)] * (SHINING if shining else 1)
+        value *= TRIPLE if triple else 1
         self._pickup(SCALE, x, y, value, shining)
 
     def _shining(self, x, y, next_x):
@@ -221,9 +225,9 @@ class Level:
         sx = min(max(x + side * offset, 30.0), WIDTH - 30.0)
         self._gold(sx, y - self.r.uniform(*SHINE_RISE), True)
 
-    def _scale_above(self, x, y):
+    def _scale_above(self, x, y, triple=False):
         sx = min(max(x + self.r.uniform(-30.0, 30.0), 30.0), WIDTH - 30.0)
-        self._gold(sx, y - self.r.uniform(70.0, 120.0))
+        self._gold(sx, y - self.r.uniform(70.0, 120.0), triple=triple)
 
     def _pickups(self, plat, x, y, h, intro):
         r = self.r
@@ -250,8 +254,25 @@ class Level:
                 base = y - r.uniform(70.0, 90.0)
                 for i in range(3):
                     self._gold(cx, base - 45.0 * i)
+            elif h >= self.next_triple:
+                self.next_triple = h + r.uniform(*TRIPLE_GAP)
+                self._scale_above(x, y, True)
             else:
                 self._scale_above(x, y)
+
+
+def offer(height_m, seed):
+    """Value of all the golden scales a level has below height_m (none taken)."""
+    level = Level(random.Random(seed))
+    seen = {}  # keeps recycled pickups alive, so ids stay unique
+    climbed = 0.0
+    while climbed <= (height_m + 20.0) * PPM:
+        level.update(-climbed - 640.0, -climbed + 640.0)
+        for k in level.pickups:
+            if k[0] == SCALE and -k[2] < height_m * PPM:
+                seen[id(k)] = k
+        climbed += 320.0
+    return sum(k[5] for k in seen.values())
 
 
 def reach(t, v0, accel):
