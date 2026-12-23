@@ -159,7 +159,10 @@ to GitHub as two repository secrets. **Never commit the key or its password,
 and never send them to anyone** (no issue, chat or email).
 
 1. **Get `keytool`.** It comes with Java (JDK 17). Install it, for example from
-   <https://adoptium.net>, and open a new terminal.
+   <https://adoptium.net>, and open a new terminal. Without a computer to
+   install it on, open the repository on GitHub, choose *Code → Codespaces →
+   Create codespace* and use the terminal there (follow the Linux commands;
+   download `koijump.keystore` from the file list, then delete the codespace).
 2. **Create the key.** Run this as one line. It asks for a password (at least 6
    characters; use a long one and save it in a password manager).
 
@@ -204,7 +207,8 @@ and never send them to anyone** (no issue, chat or email).
    it and keep your records.
 
 The workflow also uses the run number as the Android version code, so a newer
-build counts as an update. With only one of the two secrets set, the Android
+build counts as an update. A tagged release fails without the key, so players
+never get a version they cannot update. With only one of the two secrets set, the Android
 build fails on purpose. Pull requests from Dependabot cannot read the secrets
 and use a throwaway key.
 
@@ -317,8 +321,8 @@ iOS export only works on a **Mac with Xcode** installed.
 4. The **Release builds** workflow exports Linux, Windows and Web as
    `koi-jump-<platform>-<tag>.zip`, builds a test APK
    (`koi-jump-android-<tag>.apk`, signed with the
-   [permanent key](#permanent-signing-key) if it is set up, otherwise with a
-   throwaway key; its version code is the workflow run number) and takes
+   [permanent key](#permanent-signing-key), which a release requires; its
+   version code is the workflow run number) and takes
    `screenshot-*.png` pictures. It attaches all of them to a GitHub Release with
    generated notes, marked as a pre-release if the tag contains a hyphen. iOS,
    macOS and the ARM desktop presets are not built automatically; the workflow

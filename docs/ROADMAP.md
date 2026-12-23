@@ -173,11 +173,12 @@ hidden until bought, never better, only more expensive than everything before it
 entry at the end reveals the previous mystery.
 
 ## Suggested order
-1. Play-test this round; log scales per run.
-2. Best-height line, close-call feedback, hints.
-3. Smallest shop, then three goals (they feed it).
-4. Daily climb; F-Droid test build and store assets.
-5. Biome hazards one at a time, then music layers.
+1. Play-test this round; log run length and scales per run.
+2. Random surprises, then the first easter eggs.
+3. Best-height line, close-call feedback, hints.
+4. Three goals per run, then the daily climb.
+5. F-Droid test build and store assets.
+6. Biome hazards, one at a time.
 
 ## Sources
 1. Doodle Jump reviews: <https://www.pocketgamer.com/doodle-jump/review/>,
