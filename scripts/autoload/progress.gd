@@ -176,7 +176,7 @@ func _saved_value(def: Dictionary) -> int:
 	var stat: StringName = def["stat"]
 	# The shop counters follow what is owned, so they can never disagree with it.
 	if stat == &"fish_bought":
-		return owned_fish().size() - 1
+		return Species.ORDER.filter(is_owned).size() - 1
 	if stat == &"species_owned":
 		return Species.FIVE_FISH.filter(is_owned).size()
 	if stat == &"mystery_owned":
@@ -332,7 +332,7 @@ func spend(amount: int) -> bool:
 ## Owned fish in shop order. The koi is always there.
 func owned_fish() -> Array[StringName]:
 	var list: Array[StringName] = []
-	for id in Species.ORDER:
+	for id in Species.shop_ids():
 		if _owned.has(id):
 			list.append(id)
 	return list
@@ -349,7 +349,7 @@ func equipped_fish() -> StringName:
 ## Pay for a fish and own it, saved at once in one write. False (and nothing
 ## changes) if it is unknown, already owned or too expensive.
 func buy(id: StringName) -> bool:
-	if not Species.exists(id) or _owned.has(id):
+	if not Species.exists(id) or Species.is_secret(id) or _owned.has(id):
 		return false
 	var price: int = Species.price_of(id)
 	if price > balance():
@@ -362,6 +362,33 @@ func buy(id: StringName) -> bool:
 	for stat: StringName in [&"fish_bought", &"species_owned", &"mystery_owned"]:
 		_evaluate(stat)
 	return true
+
+
+## Own a hidden swimmer, free of charge and saved at once. False if `id` is not
+## one or is owned already.
+func unlock_secret(id: StringName) -> bool:
+	if not Species.is_secret(id) or _owned.has(id):
+		return false
+	_owned[id] = true
+	_dirty = true
+	save_if_dirty()
+	return true
+
+
+## Hides the secret swimmers again (progress was reset).
+func lock_secrets() -> void:
+	var was: StringName = _equipped
+	for id in Species.SECRETS:
+		_owned.erase(id)
+	for entry in _board:
+		if Species.is_secret(StringName(str(entry["fish"]))):
+			entry["fish"] = String(Species.DEFAULT)
+	if Species.is_secret(_equipped):
+		_equipped = Species.DEFAULT
+	_dirty = true
+	save_if_dirty()
+	if was != _equipped:
+		fish_changed.emit(_equipped)
 
 
 ## Swim as an owned fish. False if it is not owned.

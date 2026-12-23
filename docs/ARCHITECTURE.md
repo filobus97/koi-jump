@@ -155,7 +155,7 @@ func stage_name(for_stage: int = -1, fish: StringName = &"") -> String
 func set_sound_on(on: bool) -> void       # mutes the Master bus, saves, emits
 func toggle_sound() -> void
 func save_if_unsaved() -> void            # saves only if scales changed since the last save
-func reset_progress() -> void             # zeroes best height and total scales
+func reset_progress() -> void             # zeroes best height and total scales, locks secrets
 func go_to_game() -> void                 # unpause + change to scenes/game.tscn
 func go_to_menu() -> void                 # unpause + change to scenes/ui/main_menu.tscn
 ```
@@ -226,8 +226,10 @@ func equip(id: StringName) -> bool        # owned fish only
 `record()` accepts the counters listed in `STATS` in `scripts/achievements.gd`.
 The achievements are defined as rows in the same file, with a `reward` in golden
 scales. Prizes are derived from what is unlocked, never stored, and do not count
-as collected scales. The the three shop counters
-are read from the owned fish. `spend(amount)` takes scales without giving anything
+as collected scales. The three shop counters
+are read from the owned fish.
+Fish in `Species.SECRETS` are listed after `ORDER`, cannot be bought, count for
+no achievement and are added with `unlock_secret(id)`. `spend(amount)` takes scales without giving anything
 and is not used by any screen.
 
 ### Fish catalogue (`scripts/species.gd`)

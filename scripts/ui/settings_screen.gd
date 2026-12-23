@@ -107,6 +107,8 @@ func _add_comfort() -> void:
 	_section("Comfort and vision")
 	_stepper(&"game_speed", "Game speed", 0.1, "Slower speed gives more time to react.")
 	_toggle(&"high_contrast", "High contrast", "Stronger outlines and a calmer background.")
+	_toggle(&"landing_line", "Landing line",
+			"Shows the line under your fish that lands on platforms.")
 	_toggle(&"reduced_motion", "Reduced motion", "Less wobble, flashing and background movement.")
 	_label(_list, "Text size", &"")
 	for i in TEXT_SIZE_NAMES.size():

@@ -6,6 +6,7 @@ extends RefCounted
 ## To add an entry, append it to ORDER with a price above the last one. The last
 ## entry is always the mystery character, so the previous one then shows openly.
 ## A new mystery also goes into MYSTERY_IDS.
+## SECRETS are not for sale and are listed after ORDER.
 
 const Config := preload("res://scripts/config.gd")
 
@@ -15,6 +16,8 @@ const DEFAULT := &"kohaku"
 ## Shop order, cheapest first.
 const ORDER: Array[StringName] = [&"kohaku", &"ogon", &"asagi", &"showa", &"tancho",
 		&"salmon", &"puffer", &"tuna", &"swordfish", &"angler", &"frog"]
+## Hidden swimmers: unlocked, never bought. They count for no achievement.
+const SECRETS: Array[StringName] = [&"bass", &"sole"]
 ## The fish of the "own them all" achievement. Fixed: later entries do not count.
 const FIVE_FISH: Array[StringName] = [&"salmon", &"puffer", &"tuna", &"swordfish", &"angler"]
 ## Characters that are or were the mystery, for the secret achievement.
@@ -33,6 +36,8 @@ const ENTRIES := {
 	&"swordfish": ["Swordfish", "Swordfish", 12000, "A long bill that points the way."],
 	&"angler": ["Anglerfish", "Angler", 15000, "Brings a little lamp to the dark."],
 	&"frog": ["Frog", "Frog", 20000, "Not a fish, and proud to climb."],
+	&"bass": ["Bass", "Bass", 0, "Sings very, very low."],
+	&"sole": ["Sole", "Sole", 0, "Flat out the fastest. Not really."],
 }
 
 
@@ -59,6 +64,17 @@ static func price_of(id: StringName) -> int:
 
 static func description_of(id: StringName) -> String:
 	return ENTRIES[valid_id(id)][3]
+
+
+## Everyone, in the order the shop lists them.
+static func shop_ids() -> Array[StringName]:
+	var ids: Array[StringName] = ORDER.duplicate()
+	ids.append_array(SECRETS)
+	return ids
+
+
+static func is_secret(id: StringName) -> bool:
+	return SECRETS.has(id)
 
 
 ## The last entry of the catalogue.

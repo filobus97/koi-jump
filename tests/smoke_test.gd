@@ -72,7 +72,7 @@ const BOT_ATTEMPTS := 6
 const MAX_PLATFORM_NODES := 90
 ## Real-time limits. Physics frames are not used, as --fixed-fps and the game
 ## speed setting make simulated time differ from the clock.
-const WATCHDOG_MSEC := 150000
+const WATCHDOG_MSEC := 210000
 const WAIT_MSEC := 10000
 ## Design size that every overlay panel must fit.
 const SCREEN_SIZE := Vector2(720.0, 1280.0)
@@ -137,6 +137,10 @@ func _run() -> void:
 		_test_fish_save,
 		_test_shop,
 		_test_main_menu,
+		_test_secret_shop,
+		_test_secret_bass,
+		_test_secret_sole,
+		_test_landing_line,
 		_test_fish_in_run,
 		_test_hud,
 		_test_scale_values,
@@ -622,7 +626,7 @@ func _test_meter() -> void:
 	_check(meter.is_glinting(), "reaching a stage should glint")
 	meter.set_height(roundi(last * 0.5))
 	_check(absf(meter.progress - 0.5) < 0.01 and not meter.is_dragon(), "meter half way")
-	for fish: StringName in Species.ORDER:
+	for fish: StringName in Species.shop_ids():
 		meter.set_fish(fish)
 		await _frames(1)
 	meter.set_height(last + 100)
@@ -730,13 +734,14 @@ func _print_sizes(node: Node, depth: int) -> void:
 func _test_catalogue() -> void:
 	print("[smoke] fish catalogue")
 	_fresh_state()
-	_check(Species.ORDER.size() == Species.ENTRIES.size(), "every entry must be in the shop order")
+	_check(Species.ORDER.size() + Species.SECRETS.size() == Species.ENTRIES.size()
+			and Species.shop_ids().all(Species.exists), "every entry must be in the shop order")
 	_check(Species.ORDER[0] == Species.DEFAULT and Species.price_of(Species.DEFAULT) == 0,
 			"the koi comes first and is free")
 	for i in range(1, Species.ORDER.size()):
 		_check(Species.price_of(Species.ORDER[i]) > Species.price_of(Species.ORDER[i - 1]),
 				"prices must strictly rise, see %s" % Species.ORDER[i])
-	for id in Species.ORDER:
+	for id in Species.shop_ids():
 		_check(KoiArt.VARIANTS.has(id), "koi_art.gd cannot draw %s" % id)
 	var mysteries: Array[StringName] = []
 	for id in Species.ORDER:
@@ -957,6 +962,263 @@ func _test_main_menu() -> void:
 	_fresh_state()
 
 
+# --- Hidden swimmers ----------------------------------------------------------------
+
+## Not for sale, and "???" in the Fish Pond with nothing of them shown or loaded.
+func _test_secret_shop() -> void:
+	print("[smoke] hidden swimmers in the Fish Pond")
+	_fresh_state()
+	GameState.total_scales = 100000
+	var balance: int = Progress.balance()
+	var shop: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
+	add_child(shop)
+	shop.call("open")
+	await _frames(2)
+	var buy: Button = shop.find_child("BuyButton", true, false)
+	var art: Node2D = shop.find_child("Art", true, false)
+	for id: StringName in Species.SECRETS:
+		_check(not Progress.buy(id) and not Progress.equip(id), "%s can be bought" % id)
+		_press_row(shop, id)
+		await _frames(2)
+		var row: Button = shop.find_child("Fish_%s" % id, true, false)
+		_check(row.text == "???", "the locked row reads " + row.text)
+		_check(buy.disabled and buy.text == "Not for sale", "a secret has no price")
+		_check(art.get("_variant") != id and not art.visible, "%s was loaded" % id)
+		_check_name_hidden(shop, String(id))
+		buy.pressed.emit()
+		_check(not Progress.is_owned(id), "%s was bought" % id)
+	_check(Progress.balance() == balance, "the balance must not change")
+	_check(not Progress.unlock_secret(&"salmon"), "only secrets can be unlocked")
+	shop.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
+## Ten presses of the menu's sound button in a row.
+func _test_secret_bass() -> void:
+	print("[smoke] the sound button secret")
+	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+	Settings.set_value(&"high_contrast", true)
+	Settings.set_value(&"reduced_motion", true)
+	Settings.set_value(&"break_reminder", false)
+	# A break is due, so that the reminder would like to appear too.
+	GameState.break_clock.played = BreakClock.REMIND_SEC + 30.0
+	var menu: Control = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	await _frames(3)
+	var reminder: BreakReminder = menu.get_node("BreakReminder")
+	var sound: Button = menu.get_node("%SoundButton")
+	var balance: int = Progress.balance()
+	var bonus: int = Progress.achievement_bonus()
+
+	_press_times(sound, 9)
+	_check(not Progress.is_owned(&"bass") and not GameState.sound_on, "nine presses do nothing")
+	# A pause starts the count again.
+	menu.set("_sound_pressed_at", Time.get_ticks_msec() - 3000)
+	_press_times(sound, 9)
+	_check(not Progress.is_owned(&"bass"), "a pause should start the count again")
+	# So does another button.
+	(menu.get_node("%LeaderboardButton") as Button).pressed.emit()
+	await _frames(2)
+	menu.get_node("LeaderboardScreen").call("close")
+	_press_times(sound, 1)
+	_check(not Progress.is_owned(&"bass"), "another button should start the count again")
+
+	menu.set("_sound_pressed_at", Time.get_ticks_msec() - 3000)
+	var was_on: bool = GameState.sound_on
+	_press_times(sound, 9)
+	_check(menu.get_node_or_null("SecretReveal") == null, "revealed too early")
+	Settings.set_value(&"break_reminder", true)
+	_press_times(sound, 1)
+	var reveal: CanvasLayer = menu.get_node_or_null("SecretReveal")
+	_check(Progress.is_owned(&"bass") and reveal != null and reveal.call("is_open"),
+			"ten presses should unlock the bass")
+	if _failed:
+		return
+	_check(GameState.sound_on == was_on, "ten presses must leave the sound as it was")
+	_check(Progress.balance() == balance and Progress.achievement_bonus() == bonus,
+			"a secret must change no balance or achievement")
+	Progress.load_data()
+	_check(Progress.is_owned(&"bass") and not Progress.is_owned(&"sole")
+			and Progress.balance() == balance, "the bass was not saved")
+
+	# Early input is ignored.
+	var swim: Button = reveal.find_child("SwimButton", true, false)
+	var close: Button = reveal.find_child("CloseButton", true, false)
+	swim.pressed.emit()
+	close.pressed.emit()
+	_action(&"ui_cancel", true)
+	_action(&"ui_cancel", false)
+	reveal.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	_check(reveal.call("is_open") and Progress.equipped_fish() != &"bass",
+			"early input must not close or confirm the reveal")
+	_check(reveal.find_child("Art", true, false).get("_variant") == &"bass", "no picture of the bass")
+	_check(get_viewport().gui_get_focus_owner() == swim, "the reveal should take the focus")
+	_check_panel_fits(reveal.find_child("Panel", true, false), "the reveal at text size 1.3")
+	reminder.offer()
+	await get_tree().create_timer(BreakReminder.SHOW_DELAY + 0.3).timeout
+	_check(not reminder.is_open(), "the break reminder must not cover the reveal")
+	swim.pressed.emit()
+	await _frames(3)
+	_check(Progress.equipped_fish() == &"bass" and menu.get_node_or_null("SecretReveal") == null,
+			"Swim as the bass should equip and close")
+
+	Settings.set_value(&"break_reminder", false)
+	_press_times(sound, 10)
+	_check(menu.get_node_or_null("SecretReveal") == null, "an owned bass is not revealed again")
+	menu.queue_free()
+	await _frames(2)
+
+	GameState.reset_progress()
+	Progress.load_data()
+	_check(not Progress.is_owned(&"bass") and Progress.equipped_fish() == &"kohaku",
+			"resetting progress should hide the bass again")
+	_fresh_state()
+
+
+func _press_times(button: Button, count: int) -> void:
+	for i in count:
+		button.pressed.emit()
+
+
+## Confirming the initials LOL on the leaderboard.
+func _test_secret_sole() -> void:
+	print("[smoke] the silly name secret")
+	# Another name does nothing; leaving the app saves LOL but unlocks nothing.
+	for leave in [false, true]:
+		_fresh_state()
+		if leave:
+			Progress.last_name = "LOL"
+		if not await _lose_run(80, 0):
+			return
+		var over: CanvasLayer = _game.get_node("GameOver")
+		if leave:
+			over.notification(NOTIFICATION_APPLICATION_PAUSED)
+		elif not await _confirm_name(over):
+			return
+		_check(Progress.leaderboard().size() == 1, "the entry should be on the board")
+		_check(not Progress.is_owned(&"sole"), "only a confirmed LOL unlocks the sole")
+		_check(over.get_node("%SecretHolder").get_child_count() == 0, "nothing should be said")
+		await _end_game()
+	Progress.load_data()
+	_check(not Progress.is_owned(&"sole"), "loading a board must unlock nothing")
+
+	# LOL, also as the prefilled last name, with many achievements at once.
+	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+	for i in Progress.BOARD_SIZE - 1:
+		Progress.add_leaderboard_entry("ABC", i + 1, 0)
+	Progress.last_name = "LOL"
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_clear_level()
+	var unlocked := 0
+	for achievement in Progress.all_achievements():
+		if unlocked < 8 and not Progress.is_unlocked(achievement["id"]):
+			Progress.call("_unlock", achievement["id"])
+			unlocked += 1
+	GameState.set_height(9999.0)
+	_drop_koi()
+	var game_over: CanvasLayer = _game.get_node("GameOver")
+	if not await _wait_until(func() -> bool: return game_over.visible, "the game over panel"):
+		return
+	var balance: int = Progress.balance()
+	if not await _confirm_name(game_over):
+		return
+	await _frames(4)
+	_check(Progress.is_owned(&"sole") and Progress.balance() >= balance,
+			"LOL should unlock the sole and cost nothing")
+	var holder: Control = game_over.get_node("%SecretHolder")
+	_check(holder.get_child_count() == 1 and holder.is_visible_in_tree(),
+			"the results should say who was found")
+	_check((holder.find_child("Art", true, false) as Node2D).get("_variant") == &"sole",
+			"no picture of the sole")
+	_check(str(Progress.leaderboard()[0]["name"]) == "LOL", "the entry stays on the board")
+	_check_results_fit(game_over, "results with the sole and many achievements")
+	Progress.load_data()
+	_check(Progress.is_owned(&"sole"), "the sole was not saved")
+	await _end_game()
+
+	# Owned already: nothing more happens.
+	if not await _lose_run(10000, 0):
+		return
+	game_over = _game.get_node("GameOver")
+	if not await _confirm_name(game_over):
+		return
+	_check(game_over.get_node("%SecretHolder").get_child_count() == 0, "the sole was found twice")
+	await _end_game()
+	_fresh_state()
+
+
+## Presses OK on the name entry, once it listens.
+func _confirm_name(game_over: Node) -> bool:
+	var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
+	_check(entry != null, "expected the name entry")
+	if entry == null:
+		return false
+	var shown_at: int = entry.get("_shown_at")
+	if not await _wait_until(func() -> bool: return Time.get_ticks_msec() - shown_at >= 500,
+			"the name entry to arm"):
+		return false
+	(entry.get("ok_button") as Button).pressed.emit()
+	return true
+
+
+# --- Landing line -------------------------------------------------------------------
+
+## Off at first, saved, and exactly where the landing test looks.
+func _test_landing_line() -> void:
+	print("[smoke] landing line")
+	_fresh_state()
+	_check(not Settings.landing_line, "the landing line should be off at first")
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	var player: Node2D = _game.get_player()
+	var line: Node2D = player.get_node("LandingLine")
+	_check(not line.visible, "the line should be hidden when off")
+	Settings.set_value(&"landing_line", true)
+	_check(line.visible, "the line should show at once")
+	Settings.load_data()
+	_check(Settings.landing_line, "the setting was not saved")
+
+	var half: float = PlayerScript.LANDING_HALF_WIDTH
+	var bar: Rect2 = player.landing_line_rect()
+	_check(bar.position.x == -half and bar.end.x == half and bar.get_center().y == 0.0,
+			"the line is not as wide as the landing test: %s" % bar)
+	for id: StringName in Species.shop_ids():
+		player.get_node("Art").call("set_variant", id)
+		for stage in Config.EVOLUTION_HEIGHTS.size():
+			player.set_evolution(stage, 1.0)
+			player.call("_process", 0.1)
+			_check(line.global_position.is_equal_approx(
+					player.global_position + Vector2(0.0, PlayerScript.FEET_OFFSET))
+					and line.global_rotation == 0.0 and line.global_scale == Vector2.ONE
+					and player.landing_line_rect() == bar, "the line moved for %s" % id)
+
+	for inside in [true, false]:
+		_clear_level()
+		player.position.x = Config.WORLD_WIDTH * 0.5
+		player.velocity = Vector2(0.0, 100.0)
+		var platform: Node2D = _game.get_node("LevelGenerator").call("_spawn_platform",
+				PlatformScript.Kind.ROCK, Vector2(0.0, player.feet_y() + 20.0), 0.0)
+		var side: float = platform.half_width + half + (-1.0 if inside else 1.0)
+		platform.position.x = player.position.x + side
+		var top: float = platform.top_y()
+		var settled := func() -> bool: return player.velocity.y < 0.0 or player.feet_y() > top + 40.0
+		if not await _wait_until(settled, "the koi to reach the edge"):
+			return
+		_check((player.velocity.y < 0.0) == inside, "the edge of the line, inside: %s" % inside)
+
+	_drop_koi()
+	if not await _wait_until(func() -> bool: return _game.run_over, "the run to end"):
+		return
+	_check(not line.visible, "the line should go after the fall")
+	await _end_game()
+	_fresh_state()
+
+
 func _test_fish_in_run() -> void:
 	print("[smoke] swimming as the equipped fish")
 	_fresh_state()
@@ -1025,7 +1287,7 @@ func _test_hud() -> void:
 	var texts: Array[String] = [String(load(GAME_SCRIPT).SLIPPERY_HINT)]
 	for biome_name: String in Biomes.NAMES:
 		texts.append(biome_name)
-	for id: StringName in Species.ORDER:
+	for id: StringName in Species.shop_ids():
 		for stage in range(1, Config.EVOLUTION_HEIGHTS.size()):
 			var became: String = Species.stage_name(id, stage)
 			texts.append("Now %s %s!" % [Species.article_for(became), became])

@@ -14,6 +14,7 @@ apply at once and are saved in `user://settings.json`.
 | Invert tilt | On / off | Lying down, personal preference |
 | Game speed | 60% to 100% | Reaction time |
 | High contrast | On / off | Low vision, bright sunlight |
+| Landing line | On / off (off at first) | Judging where the fish lands, above all with the larger forms |
 | Reduced motion | On / off | Motion sickness, attention |
 | Text size | 100%, 115%, 130% | Low vision |
 | Music volume, effects volume, all sound | 0% to 100%, on / off | Hearing, sensory load |

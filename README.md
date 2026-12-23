@@ -52,14 +52,15 @@ calm pentatonic soundtrack.
   them interrupts a run.
 - **Results screen:** height, scales, every achievement unlocked in the run
   (medal, name, prize and total; the list scrolls) and the top five.
+- There are secrets.
 - **Leaderboard:** the best five heights on this device. A qualifying run asks
   for three-character initials.
 - **Break reminder:** after 20 minutes of play in one sitting, a friendly
   suggestion to pause at the next game over or menu. It can be switched off.
 - **Music** adds quiet layers as the koi climbs into the air and space.
 - **Accessibility options:** control mode (Auto, Tilt, Drag or on-screen
-  Buttons), tilt sensitivity and inversion, game speed, high contrast, reduced
-  motion, text size, music and effects volume, and vibration on phones. See
+  Buttons), tilt sensitivity and inversion, game speed, high contrast, a landing
+  line, reduced motion, text size, music and effects volume, and vibration on phones. See
   [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 - Endless, procedurally generated and always climbable; difficulty rises with
   height and is at its maximum at 900 m.

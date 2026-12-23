@@ -79,6 +79,11 @@ text = "Best: 0 m"
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="SecretHolder" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="Achievements" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 visible = false

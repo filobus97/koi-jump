@@ -83,6 +83,8 @@ const LOOKS := {
 	&"angler": [Color("6e5042"), Color("3d2d2a"), Color("8a6450"), [Vector3(0.1, 0.9, 0.6)]],
 	&"frog": [Color("8ab85a"), Color("3f7a3a"), Color("6a9a46"),
 			[Vector3(0.2, 0.4, 0.55), Vector3(0.55, 0.75, 0.65)]],
+	&"bass": [Color("8b9a40"), Color("34431c"), Color("d8ddb4"), [Vector3(0.05, 0.95, 0.38)]],
+	&"sole": [Color("b8925c"), Color("6e4a29"), Color("dcc292"), [Vector3(0.3, 0.66, 0.7)]],
 }
 
 ## 0..1 of the way to the last evolution.

@@ -1,7 +1,8 @@
 extends "res://scripts/ui/overlay_screen.gd"
 ## The Fish Pond: a preview of the selected swimmer in all five stages, the
 ## catalogue from cheap to dear, and one button to buy or swim. Golden scales
-## only. The mystery character stays hidden until it is bought.
+## only. The mystery character stays hidden until it is bought; a secret one is
+## not for sale and shows as "???" until it is owned.
 
 const Palette := preload("res://scripts/palette.gd")
 const Species := preload("res://scripts/species.gd")
@@ -123,7 +124,7 @@ func _build() -> void:
 	rows.add_theme_constant_override("separation", 8)
 	_scroll.add_child(rows)
 	var group := ButtonGroup.new()
-	for id in Species.ORDER:
+	for id in Species.shop_ids():
 		var row := Button.new()
 		row.name = "Fish_%s" % id
 		row.toggle_mode = true
@@ -202,7 +203,11 @@ func _refresh() -> void:
 
 
 func _is_hidden(id: StringName) -> bool:
-	return Species.is_mystery(id, Progress.owned_fish())
+	return Species.is_mystery(id, Progress.owned_fish()) or _is_locked_secret(id)
+
+
+func _is_locked_secret(id: StringName) -> bool:
+	return Species.is_secret(id) and not Progress.is_owned(id)
 
 
 func _update() -> void:
@@ -216,7 +221,7 @@ func _update() -> void:
 			state = "Swimming"
 		elif Progress.is_owned(id):
 			state = "Owned"
-		row.text = "%s - %s" % [shown_name, state]
+		row.text = "???" if _is_locked_secret(id) else "%s - %s" % [shown_name, state]
 		row.set_pressed_no_signal(id == _selected)
 
 	var hidden: bool = _is_hidden(_selected)
@@ -226,8 +231,10 @@ func _update() -> void:
 	_next_button.visible = not hidden
 	if hidden:
 		# Nothing of the character is loaded or written down.
-		_stage_label.text = "Mystery"
-		_description.text = "???"
+		var secret: bool = _is_locked_secret(_selected)
+		_stage_label.text = "???" if secret else "Mystery"
+		_description.text = " " if secret else "???"
+		(_blot.get_node("Mark") as Label).text = "???" if secret else "?"
 	else:
 		_art.call("set_variant", _selected)
 		_art.call("set_evolution", _stage, PREVIEW_GOLD[_stage])
@@ -244,7 +251,10 @@ func _update() -> void:
 func _update_buy_button() -> void:
 	var price: int = Species.price_of(_selected)
 	_buy_button.disabled = false
-	if Progress.equipped_fish() == _selected:
+	if _is_locked_secret(_selected):
+		_buy_button.text = "Not for sale"
+		_buy_button.disabled = true
+	elif Progress.equipped_fish() == _selected:
 		_buy_button.text = "Swimming now"
 		_buy_button.disabled = true
 	elif Progress.is_owned(_selected):
@@ -346,7 +356,7 @@ func _show_selected_row() -> void:
 ## Up and down walk through the list, the main button and Back.
 func _link_focus() -> void:
 	var list: Array[Button] = []
-	for id in Species.ORDER:
+	for id in Species.shop_ids():
 		list.append(_rows[id])
 	var selected: Button = _rows[_selected]
 	var top: Control = _previous_button if _previous_button.visible else _buy_button
@@ -382,6 +392,8 @@ func _on_stage_pressed(step: int) -> void:
 
 
 func _on_buy_pressed() -> void:
+	if _is_locked_secret(_selected):
+		return
 	if Progress.is_owned(_selected):
 		AudioManager.play_sfx(&"click")
 		Progress.equip(_selected)

@@ -239,11 +239,13 @@ func save_data() -> void:
 	_unsaved = false
 
 
-## Zeroes the persistent statistics (keeps the sound setting) and saves.
+## Zeroes the persistent statistics (keeps the sound setting), hides the secret
+## swimmers again and saves.
 func reset_progress() -> void:
 	best_height_m = 0
 	total_scales = 0
 	save_data()
+	Progress.lock_secrets()
 
 
 # --- Sound setting --------------------------------------------------------------

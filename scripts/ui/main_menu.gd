@@ -8,6 +8,12 @@ extends Control
 const Palette := preload("res://scripts/palette.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
+const SecretReveal := preload("res://scripts/ui/secret_reveal.gd")
+
+## This many presses of the sound button in a row, none further apart than the
+## gap, do something more.
+const SECRET_PRESSES := 10
+const SECRET_GAP_MSEC := 2000
 
 ## The painting's textures are loaded when the menu is built, not preloaded: the
 ## script stays cached during a run and would keep them in memory.
@@ -74,6 +80,9 @@ var _time: float = 0.0
 var _overlays: Dictionary = {}         # scene path -> instance
 var _opener: Button = null
 var _reminder: BreakReminder = null
+var _reveal: SecretReveal = null
+var _sound_presses := 0
+var _sound_pressed_at := 0
 
 # Autoloads are looked up by path so the menu still works without them.
 @onready var _settings: Node = get_node_or_null("/root/Settings")
@@ -117,6 +126,7 @@ func _add_reminder() -> void:
 	add_child(_reminder)
 	_reminder.can_show = func() -> bool: return not _is_overlay_open()
 	_reminder.closed.connect(_play_button.grab_focus)
+	_reminder.closed.connect(_reset_sound_count)
 	_reminder.offer()
 
 
@@ -385,6 +395,7 @@ func _on_sound_changed(_sound_on: bool) -> void:
 # --- Buttons and screens ------------------------------------------------------
 
 func _on_play_pressed() -> void:
+	_reset_sound_count()
 	AudioManager.play_sfx(&"click")
 	GameState.go_to_game()
 
@@ -392,9 +403,45 @@ func _on_play_pressed() -> void:
 func _on_sound_pressed() -> void:
 	AudioManager.play_sfx(&"click")
 	GameState.toggle_sound()
+	_count_sound_press()
+
+
+func _count_sound_press() -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _sound_pressed_at > SECRET_GAP_MSEC:
+		_sound_presses = 0
+	_sound_pressed_at = now
+	_sound_presses += 1
+	if _sound_presses < SECRET_PRESSES:
+		return
+	_reset_sound_count()
+	if _progress != null and bool(_progress.call(&"unlock_secret", &"bass")):
+		_show_reveal()
+
+
+func _reset_sound_count() -> void:
+	_sound_presses = 0
+
+
+func _show_reveal() -> void:
+	_reveal = SecretReveal.new()
+	_reveal.name = "SecretReveal"
+	_reveal.setup(&"bass", "You dropped the bass!")
+	add_child(_reveal)
+	_reveal.closed.connect(_on_reveal_closed)
+	_reveal.open()
+	AudioManager.play_sfx(&"evolve")
+
+
+func _on_reveal_closed() -> void:
+	_reveal.queue_free()
+	_reveal = null
+	_sound_button.grab_focus()
+	_reminder.offer()
 
 
 func _on_quit_pressed() -> void:
+	_reset_sound_count()
 	AudioManager.play_sfx(&"click")
 	get_tree().quit()
 
@@ -407,6 +454,7 @@ func _setup_screen_button(button: Button, path: String) -> void:
 func _open_screen(path: String, opener: Button) -> void:
 	if _is_overlay_open():
 		return
+	_reset_sound_count()
 	AudioManager.play_sfx(&"click")
 	if not _overlays.has(path):
 		var packed := load(path) as PackedScene
@@ -424,6 +472,8 @@ func _is_overlay_open() -> bool:
 	for screen: Node in _overlays.values():
 		if screen.call(&"is_open"):
 			return true
+	if _reveal != null and _reveal.is_open():
+		return true
 	return _reminder != null and _reminder.is_open()
 
 

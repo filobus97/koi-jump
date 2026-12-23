@@ -29,6 +29,7 @@ const DEFAULTS := {
 	&"reduced_motion": false,
 	&"text_scale": 1.0,
 	&"break_reminder": true,
+	&"landing_line": false,
 }
 ## Allowed range of the number settings.
 const RANGES := {
@@ -51,6 +52,7 @@ var high_contrast: bool = false
 var reduced_motion: bool = false
 var text_scale: float = 1.0
 var break_reminder: bool = true
+var landing_line: bool = false
 
 
 func _ready() -> void:

@@ -32,6 +32,8 @@ const WILDLIFE_SCENE := "res://scenes/wildlife.tscn"
 const MARKER_MIN_HEIGHT := 20
 ## Shown the first time the koi slips on a wet rock.
 const SLIPPERY_HINT := "Wet rock: steering is weak"
+## The bass bounces this much lower (only the sound).
+const BASS_PITCH := 0.6
 ## A shining scale sounds a musical fifth higher.
 const SHINING_PITCH := 1.5
 
@@ -173,7 +175,7 @@ func _test_pickups() -> bool:
 			if not falling or not player.alive:
 				continue
 			var dx: float = absf(player.position.x - pk.position.x)
-			if dx > radius + PlayerScript.HALF_WIDTH * 0.5:
+			if dx > radius + PlayerScript.LANDING_HALF_WIDTH:
 				continue
 			# Feet crossed the lotus top (swept test, with a little tolerance).
 			var top: float = pk.position.y - radius * 0.5
@@ -218,7 +220,7 @@ func _test_platforms() -> void:
 		if prev_feet > top + LAND_TOLERANCE or feet < top:
 			continue
 		var hw: float = pl.half_width
-		if absf(player.position.x - pl.position.x) > hw + PlayerScript.HALF_WIDTH * 0.5:
+		if absf(player.position.x - pl.position.x) > hw + PlayerScript.LANDING_HALF_WIDTH:
 			continue
 		if top < best_top:
 			best_top = top
@@ -232,7 +234,10 @@ func _test_platforms() -> void:
 	best.on_bounced(player)
 	_report_landing(kind)
 	_spawn_splash(Vector2(player.position.x, best_top))
-	AudioManager.play_sfx(&"bounce", -4.0, randf_range(0.92, 1.08))
+	var pitch: float = randf_range(0.92, 1.08)
+	if Progress.equipped_fish() == &"bass":
+		pitch *= BASS_PITCH
+	AudioManager.play_sfx(&"bounce", -4.0, pitch)
 
 
 # --- Progress and settings -----------------------------------------------------

@@ -152,6 +152,12 @@ func _run() -> void:
 	if not _failed:
 		await _shot_scale_places()
 	if not _failed:
+		await _shot_secrets()
+	if not _failed:
+		await _shot_secret_results()
+	if not _failed:
+		await _shot_landing_line()
+	if not _failed:
 		await _clear()
 	_finish()
 
@@ -461,6 +467,103 @@ func _pick(screen: Node, id: StringName) -> void:
 	row.grab_focus()
 
 
+## The hidden swimmers: locked in the Fish Pond, the reveal, and in a run.
+func _shot_secrets() -> void:
+	await _clear()
+	_fresh_state()
+	var screen: Node = await _open_shop()
+	_pick(screen, &"sole")
+	await _capture("screenshot-43-shop-secret.png")
+
+	await _clear()
+	var menu: Node = _add_scene(MENU_SCENE)
+	await _frames(3)
+	var sound: Button = menu.get_node("%SoundButton")
+	for i in 10:
+		sound.pressed.emit()
+	await _frames(20)
+	if menu.get_node_or_null("SecretReveal") == null:
+		_fail("the reveal did not appear")
+		return
+	await _capture("screenshot-44-secret-reveal.png")
+
+	var shots: Array[Array] = [[&"bass", "screenshot-45-game-bass.png"],
+			[&"sole", "screenshot-46-game-sole.png"]]
+	for shot in shots:
+		await _clear()
+		Progress.unlock_secret(shot[0])
+		Progress.equip(shot[0])
+		var game: Node = _start_game_at(_biome_height(Biomes.Id.RIVER))
+		await _play(game, PLAY_FRAMES)
+		await _freeze(game)
+		_hide_news(game)
+		await _capture(shot[1])
+	_fresh_state()
+
+
+## The results after confirming the silly initials.
+func _shot_secret_results() -> void:
+	await _clear()
+	_fresh_state()
+	_set_sample_records()
+	Progress.last_name = "LOL"
+	var game: Node = _start_game()
+	await _play(game, PLAY_FRAMES)
+	GameState.set_height(float(Config.EVOLUTION_HEIGHTS.back() + 10))
+	_hide_news(game)
+	var player: Node2D = game.get_player()
+	var camera: Camera2D = game.get_node("Camera2D")
+	player.input_enabled = false
+	player.position.y = camera.position.y + get_viewport().get_visible_rect().size.y * 0.5 + 300.0
+	player.velocity = Vector2(0.0, 600.0)
+	var game_over: CanvasLayer = game.get_node("GameOver")
+	var root: Control = game_over.get_node("Root")
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+	while not (game_over.visible and root.modulate.a >= 0.99):
+		await get_tree().process_frame
+		_close_pause(game)
+		if _finished:
+			return
+		if Time.get_ticks_msec() > deadline:
+			_fail("the game over panel did not appear")
+			return
+	var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
+	if entry == null:
+		_fail("no name entry for the silly initials")
+		return
+	var armed_at: int = Time.get_ticks_msec() + 600
+	while Time.get_ticks_msec() < armed_at:
+		await get_tree().process_frame
+	(entry.get("ok_button") as Button).pressed.emit()
+	await _frames(5)
+	await _capture("screenshot-47-game-over-secret.png")
+	_fresh_state()
+
+
+## The landing line on a light and a dark place, under a dragon and in high
+## contrast.
+func _shot_landing_line() -> void:
+	var shots: Array[Array] = [
+			[_biome_height(Biomes.Id.POND), false, "screenshot-48-landing-line-light.png"],
+			[_biome_height(Biomes.NAMES.size() - 1), false, "screenshot-49-landing-line-dark.png"],
+			[Config.EVOLUTION_HEIGHTS.back() + 40, false, "screenshot-50-landing-line-dragon.png"],
+			[_biome_height(Biomes.Id.RIVER), true, "screenshot-51-landing-line-high-contrast.png"]]
+	for shot in shots:
+		if _failed:
+			return
+		await _clear()
+		_fresh_state()
+		Settings.set_value(&"landing_line", true)
+		Settings.set_value(&"high_contrast", shot[1])
+		var game: Node = _start_game_at(shot[0])
+		await _play(game, PLAY_FRAMES)
+		await _freeze(game)
+		_hide_news(game)
+		await _capture(shot[2])
+	Settings.reset_to_defaults()
+	_fresh_state()
+
+
 ## A run as the salmon low down, and as a tuna's dragon higher up.
 func _shot_fish_game() -> void:
 	var shots: Array[Array] = [[&"salmon", _biome_height(Biomes.Id.RIVER), "screenshot-30-game-salmon.png"],
@@ -488,9 +591,10 @@ func _shot_fish_grid() -> void:
 	# The names take the left edge.
 	var names_width := 150.0
 	var column_width: float = (Config.WORLD_WIDTH - names_width) / float(KoiArt.STAGE_COUNT)
-	var row_height: float = 1240.0 / float(Species.ORDER.size())
-	for row in Species.ORDER.size():
-		var id: StringName = Species.ORDER[row]
+	var ids: Array[StringName] = Species.shop_ids()
+	var row_height: float = 1240.0 / float(ids.size())
+	for row in ids.size():
+		var id: StringName = ids[row]
 		var y: float = -620.0 + row_height * (float(row) + 0.5)
 		for column in KoiArt.STAGE_COUNT:
 			var art: Node2D = KoiArt.new()

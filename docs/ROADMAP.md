@@ -94,20 +94,23 @@ Not recommended: reversed controls (unpleasant, above all with tilt), shaking th
 2. One edge cover and one crossing for every place.
 3. Ink and wind. Two achievements.
 
-## Easter eggs (evaluated, not built)
+## Easter eggs (two hidden characters built, the rest evaluated)
 
 Small secrets that make the world feel alive. Rules: never needed for anything, never in the
 way of a run, no change to physics or difficulty, a still version with reduced motion, no
 internet. The web research behind this was thin (search summaries only, the pages could not be
 opened), so the ranking is mostly our own judgement.
 
+**Built:** two hidden characters in the Fish Pond, shown only as "???" and not for sale
+(owner's idea). They give no achievement and no scales. How to find them is deliberately not
+written here.
+
 | Order | Egg | How it is found | Delight | Effort | Reward |
 |---|---|---|---|---|---|
 | 1 | **Old friends:** characters you own sometimes swim by in the background | Noticing a familiar shape | 4 | S | none |
 | 2 | **The gate:** the first time you become a dragon, an old gate appears in the mist | Reaching dragon form | 4 | S | none |
-| 3 | **Someone is watching:** bounce 13 times on one lily pad and two eyes surface | Playing around | 4 | S | secret achievement |
-| 4 | **Moonlit pond:** in the evening the pond has a moon and fireflies | Playing after dark | 4 | M | none |
-| 5 | **The scroll:** a painted scroll drifts in deep space, far above the last place | A very high climb | 5 | M | secret achievement |
+| 3 | **Moonlit pond:** in the evening the pond has a moon and fireflies | Playing after dark | 4 | M | none |
+| 4 | **The scroll:** a painted scroll drifts in deep space, far above the last place | A very high climb | 5 | M | secret achievement |
 
 Good later: ten wraps in one run (secret achievement), a sleepy heron on an idle title screen,
 tapping the title koi so it swims a loop, a koi-shaped moon in the solar system.

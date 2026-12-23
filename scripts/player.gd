@@ -21,6 +21,17 @@ const Steering := preload("res://scripts/steering.gd")
 const HALF_WIDTH := 28.0
 ## The feet (tail) are at position.y + FEET_OFFSET.
 const FEET_OFFSET := 30.0
+## Half width of what lands on a platform: the landing tests of game.gd and the
+## optional landing line both use it.
+const LANDING_HALF_WIDTH := HALF_WIDTH * 0.5
+
+## The landing line: thickness, outline (and in high contrast), end ticks.
+const LINE_WIDTH := 4.0
+const LINE_EDGE := 2.0
+const LINE_EDGE_CONTRAST := 3.5
+const LINE_TICK := Vector2(3.0, 12.0)
+const LINE_COLOR := Color("fff2a8")
+const LINE_EDGE_COLOR := Color("17110d")
 
 # --- Tunables ----------------------------------------------------------------
 
@@ -45,12 +56,20 @@ var _slip_timer := 0.0
 var _charm_timer := 0.0
 var _art := KoiArt.new()
 var _steering: Node   # steering.gd, added in _ready
+## A child of its own, so the art never tilts or squashes it.
+var _line := Node2D.new()
 
 
 func _init() -> void:
 	_art.name = "Art"
 	_art.auto_advance = false
 	add_child(_art)
+	_line.name = "LandingLine"
+	_line.position = Vector2(0.0, FEET_OFFSET)
+	_line.z_index = 1
+	_line.visible = false
+	_line.draw.connect(_draw_line)
+	add_child(_line)
 
 
 func _ready() -> void:
@@ -59,6 +78,8 @@ func _ready() -> void:
 	add_child(_steering)
 	_art.set_variant(Progress.equipped_fish())
 	prev_feet_y = feet_y()
+	Settings.changed.connect(_on_setting_changed)
+	_update_line()
 
 
 # ==============================================================================
@@ -79,6 +100,7 @@ func reset(start_position: Vector2) -> void:
 	_art.reset()
 	_art.set_evolution(0, 0.0)
 	prev_feet_y = feet_y()
+	_update_line()
 
 
 ## One physics step: input, gravity, movement and horizontal wrap.
@@ -152,6 +174,7 @@ func die() -> void:
 	alive = false
 	_charm_timer = 0.0
 	_clear_input()
+	_update_line()
 
 
 # ==============================================================================
@@ -191,3 +214,35 @@ func _process(delta: float) -> void:
 		wrap_offset = -Config.WORLD_WIDTH
 	_art.set_wrap_offset(wrap_offset)
 	_art.advance(delta)
+
+
+# ==============================================================================
+# Landing line
+# ==============================================================================
+
+## The bright part of the line, around the middle of the feet.
+func landing_line_rect() -> Rect2:
+	return Rect2(-LANDING_HALF_WIDTH, -LINE_WIDTH * 0.5, LANDING_HALF_WIDTH * 2.0, LINE_WIDTH)
+
+
+func _on_setting_changed(key: StringName) -> void:
+	if key == &"landing_line" or key == &"high_contrast":
+		_update_line()
+
+
+func _update_line() -> void:
+	_line.visible = alive and Settings.landing_line
+	_line.queue_redraw()
+
+
+## Steady: a bar with a tick at each end, dark all round.
+func _draw_line() -> void:
+	var bar: Rect2 = landing_line_rect()
+	var tick := Rect2(bar.position.x, -LINE_TICK.y * 0.5, LINE_TICK.x, LINE_TICK.y)
+	var other := Rect2(bar.end.x - LINE_TICK.x, tick.position.y, LINE_TICK.x, LINE_TICK.y)
+	var contrast: bool = Settings.high_contrast
+	var edge: float = LINE_EDGE_CONTRAST if contrast else LINE_EDGE
+	for part: Rect2 in [bar, tick, other]:
+		_line.draw_rect(part.grow(edge), Color.BLACK if contrast else LINE_EDGE_COLOR)
+	for part: Rect2 in [bar, tick, other]:
+		_line.draw_rect(part, Color.WHITE if contrast else LINE_COLOR)

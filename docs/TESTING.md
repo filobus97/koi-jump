@@ -66,6 +66,12 @@ everything except tilt steering works there.
       the button is off and says how many are needed.
 - [ ] The last entry stays hidden (no name, picture or stages) until bought,
       then appears with a short reveal (none with reduced motion).
+- [ ] Secrets: ten quick presses of the menu Sound button give the bass (fewer,
+      or a pause over 2 s, do not); its bounce sounds lower. Confirming the
+      initials LOL after a top five run gives the sole, shown on the results
+      screen. Before that their Fish Pond rows read "???".
+- [ ] Landing line (Settings, off at first): sits under the fish, does not tilt or
+      grow, and switches at once from the pause menu.
 - [ ] The next run, the banner, game over and leaderboard use the chosen fish.
 
 **Menus and saving**
@@ -136,14 +142,14 @@ the Fish Pond (catalogue, buying, saving, damaged files and the run as a fish).
 
 It prints `SMOKE TEST PASSED` and exits with code 0 on success. Any
 `SCRIPT ERROR`, `Parse Error` or `Failed to load script` in the output also
-counts as a failure in CI. It fails by itself after 150 seconds.
+counts as a failure in CI. It fails by itself after 210 seconds.
 
 **Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu (also
 wide), all nine biomes, the news line, the wet rock hint, pause, settings
 (also high contrast with large text), achievements, leaderboard, name entry,
 game over, the HUD at three heights, the evolution meter, the break reminder,
 all platforms and pickups, the evolution stages, tall and wide
-windows, the Fish Pond, play as other fish and every fish in every stage, results with many
+windows, the Fish Pond, play as other fish and every fish in every stage, the secrets, the landing line, results with many
 achievements, ordinary and shining scales, and the scales of every place. It needs a renderer, so do not use `--headless`; on a server run it
 under xvfb with a large virtual screen. The files go to `$SCREENSHOT_DIR`
 (default `user://screenshots`), and it prints `SCREENSHOTS DONE` on success:

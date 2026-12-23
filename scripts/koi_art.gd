@@ -1,5 +1,5 @@
 extends Node2D
-## The painted koi (or another species, or the frog): five evolution stages,
+## The painted koi (or another species, the frog, sole or bass): five evolution stages,
 ## drawn with the origin at the centre of the body, nose up. Used by player.gd
 ## and by the menus.
 ##
@@ -22,7 +22,8 @@ const SPECIES_GOLD_PATH := "res://assets/art/koi/gold_%d_%s.webp"
 const STAGE_COUNT := 5
 ## Koi colours first, then the other species; the order is not the shop's.
 const VARIANTS: Array[StringName] = [&"kohaku", &"showa", &"asagi", &"ogon", &"tancho",
-		&"salmon", &"puffer", &"tuna", &"swordfish", &"angler", &"frog"]
+		&"salmon", &"puffer", &"tuna", &"swordfish", &"angler", &"frog",
+		&"sole", &"bass"]
 
 # --- Tunables ----------------------------------------------------------------
 
@@ -100,6 +101,26 @@ const BODIES: Dictionary = {
 			[-32.86, 63.0, 14.0, 30.0, 0.0, 1.0, 1.2, 0.0, 0.06, 24.0],
 			[-33.48, 64.0, 14.0, 30.0, 0.0, 1.0, 1.2, 0.0, 0.06, 24.0],
 			[-40.0, 83.0, 22.0, 40.0, 0.0, 1.6, 1.5, 0.0, 0.06, 33.0],
+		],
+	},
+	&"bass": {
+		"rects": [Rect2(-38, -46, 76, 100), Rect2(-42, -48, 84, 108), Rect2(-50, -50, 100, 114), Rect2(-54, -56, 108, 128), Rect2(-68, -82, 136, 262)],
+		"shapes": [
+			[-33.0, 60.0, 23.0, 16.0, 6.0, 3.0, 3.5, 0.0, 0.16, 19.0],
+			[-34.0, 62.0, 24.0, 21.0, 9.0, 3.5, 3.5, 0.0, 0.16, 20.0],
+			[-35.0, 64.0, 25.0, 23.0, 9.0, 3.5, 3.5, 0.0, 0.16, 21.0],
+			[-37.0, 72.0, 31.0, 26.0, 9.0, 3.5, 3.5, 0.0, 0.16, 22.0],
+			[-24.0, 162.0, 128.0, 40.0, 7.0, 17.0, 7.0, 1.0, 0.09, 20.0],
+		],
+	},
+	&"sole": {
+		"rects": [Rect2(-34, -40, 68, 88), Rect2(-38, -42, 76, 94), Rect2(-44, -46, 88, 102), Rect2(-48, -52, 96, 120), Rect2(-68, -82, 136, 262)],
+		"shapes": [
+			[-31.0, 56.0, 21.0, 14.0, 5.0, 2.6, 3.5, 0.0, 0.16, 17.0],
+			[-32.0, 58.0, 22.0, 18.0, 7.0, 3.0, 3.5, 0.0, 0.16, 18.0],
+			[-33.0, 60.0, 23.0, 20.0, 7.0, 3.0, 3.5, 0.0, 0.16, 19.0],
+			[-35.0, 68.0, 29.0, 24.0, 7.0, 3.0, 3.5, 0.0, 0.16, 20.0],
+			[-24.0, 154.0, 118.0, 40.0, 7.0, 16.0, 7.0, 1.0, 0.09, 20.0],
 		],
 	},
 }

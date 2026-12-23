@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Paints the other playable characters (salmon, puffer, tuna, swordfish, angler
-and frog) in the same ink-wash style as the koi, seen from above, nose up.
+"""Paints the other playable characters (salmon, puffer, tuna, swordfish, angler,
+frog, sole and bass) in the same ink-wash style as the koi, seen from above, nose up.
 
     python3 tools/art/koi/species.py <svg dir>
     node tools/render_art.js <svg dir> assets/art/koi --webp
@@ -38,6 +38,10 @@ RECTS = {
                (-68, -100, 136, 280)],
     "frog": [(-42, -40, 84, 92), (-44, -42, 88, 98), (-52, -44, 104, 102), (-54, -62, 108, 124),
              (-76, -84, 152, 174)],
+    "bass": [(-38, -46, 76, 100), (-42, -48, 84, 108), (-50, -50, 100, 114), (-54, -56, 108, 128),
+             (-68, -82, 136, 262)],
+    "sole": [(-34, -40, 68, 88), (-38, -42, 76, 94), (-44, -46, 88, 102), (-48, -52, 96, 120),
+             (-68, -82, 136, 262)],
 }
 
 # top, bottom, half width of the four carp-like stages.
@@ -47,6 +51,8 @@ DIMS = {
     "tuna": [(-36, 30, 18.5), (-37, 31, 19.0), (-38, 32, 19.5), (-40, 40, 20.0)],
     "swordfish": [(-33, 30, 11.5), (-34, 31, 12.0), (-35, 32, 12.5), (-37, 40, 13.0)],
     "angler": [(-31, 26, 23.0), (-32, 27, 23.5), (-33, 28, 24.0), (-35, 34, 24.0)],
+    "bass": [(-33, 27, 19.0), (-34, 28, 20.0), (-35, 29, 21.0), (-37, 35, 22.0)],
+    "sole": [(-31, 25, 17.0), (-32, 26, 18.0), (-33, 27, 19.0), (-35, 33, 20.0)],
 }
 FIN_GROWTH = [1.0, 1.32, 1.46, 1.55]
 
@@ -61,6 +67,11 @@ PROFILES = {
                   (0.7, 0.6), (0.84, 0.35), (0.94, 0.2), (1, 0.2)],
     "angler": [(0, 0), (0.02, 0.55), (0.07, 0.82), (0.18, 1.0), (0.3, 0.98), (0.45, 0.74), (0.62, 0.5),
                (0.8, 0.33), (0.92, 0.24), (1, 0.22)],
+    "bass": [(0, 0.2), (0.03, 0.55), (0.09, 0.76), (0.2, 0.94), (0.34, 1.0), (0.5, 0.92), (0.66, 0.68),
+             (0.8, 0.42), (0.92, 0.25), (1, 0.23)],
+    # A flat oval leaf.
+    "sole": [(0, 0), (0.03, 0.42), (0.12, 0.78), (0.28, 0.98), (0.45, 1.0), (0.62, 0.9), (0.76, 0.69),
+             (0.87, 0.44), (0.95, 0.27), (1, 0.22)],
 }
 
 # shade: edge of the body; flank; band; back: along the spine.
@@ -77,8 +88,19 @@ COLOURS = {
                    fin_tip="#3b2338", mane="#8a4f9a", limb="#5d4055"),
     "frog": dict(shade="#3f6b32", flank="#6fa83e", band="#8cc24a", back="#5f9a36", fin="#b7d870",
                  fin_tip="#7fae45", mane="#d9462f", limb="#77ae40"),
+    "sole": dict(shade="#8a6a42", flank="#b8925c", band="#c9a46c", back="#bd9660", fin="#dcc292",
+                 fin_tip="#8f6a40", mane="#c0602c", limb="#b8925c"),
+    "bass": dict(shade="#e9e4bd", flank="#b4b866", band="#8b9a40", back="#687a30", fin="#98a24e",
+                 fin_tip="#47561f", mane="#4f6b22", limb="#84943c"),
 }
+# The bass's side stripe, drawn as a sound wave: how loud it is, nose to tail.
+WAVE = (0.3, 0.65, 0.45, 1.0, 0.55, 0.85, 0.35, 0.95, 0.6, 0.4, 0.75, 0.3)
+WAVE_INK = "#1c2a12"
+# The sole's dark patches.
+SOLE_PATCH = "#6e4a29"
 FINLET = "#f6c21f"
+# Where along the body the tail starts to grow (0.85 if not named).
+STALK = {"puffer": 0.9, "tuna": 0.88, "sole": 0.87, "bass": 0.87}
 
 
 def width_of(name, t):
@@ -228,7 +250,8 @@ def skin(name, top, bottom, w, shape):
     rng = random.Random(len(name) * 97 + int(length))
     cid = Ids.new()
     stops = {"salmon": (0.1, 0.34, 0.6), "tuna": (0.08, 0.2, 0.38), "swordfish": (0.03, 0.16, 0.36),
-             "puffer": (0.06, 0.2, 0.42), "angler": (0.05, 0.2, 0.42)}[name]
+             "puffer": (0.06, 0.2, 0.42), "angler": (0.05, 0.2, 0.42), "sole": (0.08, 0.22, 0.42),
+             "bass": (0.1, 0.22, 0.42)}[name]
     gid, grad = gradient([(0.0, c["shade"]), (stops[0], c["flank"]), (stops[1], c["band"]), (stops[2], c["back"])],
                          -w, w)
     s = '<clipPath id="%s"><path d="%s"/></clipPath>' % (cid, shape) + grad
@@ -246,6 +269,15 @@ def skin(name, top, bottom, w, shape):
         for side in (-1, 1):
             s += brush([(side * width_of(name, t) * w * k, top + length * t) for t in (0.14, 0.3, 0.46, 0.62, 0.76)],
                        1.5, colour, 0.88, flt="blur1")
+    elif name == "bass":
+        s += dots(rng, 34, w * 0.85, top + length * 0.12, bottom - 4, 0.6, 1.4, "#3c4a1c", 0.55)
+        # The pale belly showing round the edge.
+        s += '<path d="%s" fill="none" stroke="#f4f0cc" stroke-width="6" filter="url(#blur1)"/>' % shape
+    elif name == "sole":
+        for x, t, r in ((0.45, 0.3, 5.2), (-0.35, 0.56, 5.8), (0.38, 0.68, 4.4), (-0.1, 0.84, 3.4), (0.52, 0.5, 2.8)):
+            s += blotch(x * w, top + length * t, r, r * 0.85, SOLE_PATCH, 0.9)
+        s += dots(rng, 40, w * 0.8, top + length * 0.1, bottom - 4, 0.5, 1.4, SOLE_PATCH, 0.85)
+        s += dots(rng, 22, w * 0.75, top + length * 0.15, bottom - 6, 0.5, 1.1, "#ecd9ae", 0.9)
     else:
         s += dots(rng, 12, w * 0.7, top + length * 0.1, bottom, 2.0, 4.4, "#22121f", 0.75)
         s += dots(rng, 30, w * 0.8, top + length * 0.1, bottom, 0.5, 1.2, "#b9929e", 0.75)
@@ -263,6 +295,99 @@ def skin(name, top, bottom, w, shape):
         s += "</g>"
     s += brush([(-w * 0.42, top + length * t) for t in (0.2, 0.32, 0.44, 0.56)], 3.0, "#ffffff", 0.5, flt="blur1")
     return s + "</g></g>"
+
+
+def fringe(width_at, y0, y1, reach, colour, tip):
+    """The soft fin that runs all round a flatfish: a scalloped band with fine rays,
+    painted below the body. width_at(y) is the body's half width."""
+    s = ""
+    n = 48
+    for side in (-1, 1):
+        outer, inner = [], []
+        scallops = max(int((y1 - y0) / 7.5), 3)
+        for i in range(n + 1):
+            u = i / n
+            y = y0 + (y1 - y0) * u
+            grow = reach * min(math.sin(math.pi * (u * 0.9 + 0.05)) * 1.7, 1.0)
+            bump = 1.0 - 0.16 * (1.0 - abs(math.sin(math.pi * u * scallops)))
+            outer.append((side * (width_at(y) + grow * bump), y + grow * 0.25))
+            inner.append((side * max(width_at(y) - 3.0, 0.0), y))
+        gid = Ids.new()
+        s += ('<linearGradient id="%s" gradientUnits="userSpaceOnUse" x1="0" y1="%s" x2="0" y2="%s">'
+              '<stop offset="0" stop-color="%s"/><stop offset="0.55" stop-color="%s"/><stop offset="1" stop-color="%s"/>'
+              '</linearGradient>' % (gid, f(y0), f(y1), colour, colour, tip))
+        s += '<path d="%s" fill="url(#%s)" filter="url(#ink)"/>' % (poly(outer + inner[::-1]), gid)
+        for i in range(3, n - 1, 3):
+            s += brush([inner[i], ((inner[i][0] + outer[i][0]) / 2, (inner[i][1] + outer[i][1]) / 2), outer[i]],
+                       0.8, INK, 0.42)
+        s += stroke(outer, [0.8, 1.5, 1.6, 1.5, 1.0])
+    return s
+
+
+def silly_eye(x, y, r, look_x, look_y):
+    """A bulging eye on a sandy socket; the pupil looks where (look_x, look_y) points."""
+    c = COLOURS["sole"]
+    s = '<circle cx="%s" cy="%s" r="%s" fill="%s" stroke="%s" stroke-width="1.7" filter="url(#ink)"/>' % (
+        f(x), f(y), f(r + 1.3), c["band"], INK)
+    s += '<circle cx="%s" cy="%s" r="%s" fill="#fffdf2" stroke="%s" stroke-width="1.2"/>' % (f(x), f(y), f(r), INK)
+    px, py = x + look_x * r * 0.42, y + look_y * r * 0.42
+    s += '<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (f(px), f(py), f(r * 0.46), INK)
+    s += '<circle cx="%s" cy="%s" r="%s" fill="#fff"/>' % (f(px - r * 0.15), f(py - r * 0.17), f(r * 0.16))
+    return s
+
+
+def silly_face(big, small, mouth, scale=1.0):
+    """Both eyes on one side, unequal and looking apart, and a crooked mouth.
+    big and small are (x, y, radius); mouth is where the mouth starts."""
+    x, y = mouth
+    k = scale
+    line = bez((x, y), (x + 2.5 * k, y + 4.0 * k), (x + 5.0 * k, y - 1.5 * k), (x + 9.0 * k, y + 4.5 * k), 12)
+    s = ('<path d="M%s %s q%s %s %s %s q%s %s %s %s Z" fill="#e4786a" stroke="%s" stroke-width="0.8"/>'
+         % (f(x + 4.4 * k), f(y + 1.5 * k), f(-0.6 * k), f(5.2 * k), f(2.6 * k), f(4.8 * k),
+            f(2.4 * k), f(-0.2 * k), f(1.2 * k), f(-3.6 * k), INK))
+    s += stroke(line, [1.0 * k, 2.0 * k, 1.8 * k, 0.9 * k], INK, 1.0)
+    s += silly_eye(big[0], big[1], big[2], -0.75, 0.65)
+    s += silly_eye(small[0], small[1], small[2], 0.8, -0.55)
+    return s
+
+
+def sound_wave(width_at, y0, y1, step):
+    """The bass's side stripes: one jagged line down each flank that swings in and
+    out like a recorded sound, loud and soft."""
+    s = ""
+    for side in (-1, 1):
+        points = []
+        count = int((y1 - y0) / (step * 0.5)) + 1
+        for i in range(count):
+            y = y0 + i * step * 0.5
+            half = width_at(y)
+            edge = min(1.0, (i + 1) / 3.0, (count - i) / 3.0)
+            swing = half * 0.38 * WAVE[(i // 2) % len(WAVE)] * edge
+            points.append((side * (half * 0.56 + (swing if i % 2 else -swing)), y))
+        s += ('<path d="M%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="round"/>'
+              % (" L".join("%s %s" % (f(x), f(y)) for x, y in points), WAVE_INK, f(step * 0.42)))
+    return s
+
+
+def low_note_mouth(y, rx, ry):
+    """A huge round mouth, wide open on a very low note."""
+    lip = [(math.cos(a) * rx, y + math.sin(a) * ry) for a in (math.tau * i / 24 for i in range(24))]
+    hole = [(x * 0.74, y + (py - y) * 0.66 + ry * 0.04) for x, py in lip]
+    s = '<path d="%s" fill="#c7c873" stroke="%s" stroke-width="2.2" filter="url(#ink)"/>' % (path(lip), INK)
+    s += '<path d="%s" fill="#3a0e16" stroke="%s" stroke-width="1.3" filter="url(#ink)"/>' % (path(hole), INK)
+    s += '<ellipse cx="0" cy="%s" rx="%s" ry="%s" fill="#dd6c6c" filter="url(#ink)"/>' % (
+        f(y + ry * 0.36), f(rx * 0.42), f(ry * 0.27))
+    s += brush([(0, y + ry * 0.2), (0, y + ry * 0.55)], 0.9, "#8c2f3a", 0.9)
+    return s + brush([(rx * k, y - ry * 0.86 + abs(k) * ry * 0.3) for k in (-0.6, -0.2, 0.2, 0.6)], 1.3, "#f4f0cc", 0.9,
+                     flt=None)
+
+
+def round_eye(x, y, r):
+    """A wide, round, surprised eye."""
+    s = '<circle cx="%s" cy="%s" r="%s" fill="#fffdf0" stroke="%s" stroke-width="1.6" filter="url(#ink)"/>' % (
+        f(x), f(y), f(r), INK)
+    s += '<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (f(x), f(y - r * 0.18), f(r * 0.48), INK)
+    return s + '<circle cx="%s" cy="%s" r="%s" fill="#fff"/>' % (f(x - r * 0.16), f(y - r * 0.36), f(r * 0.17))
 
 
 def fins_under(name, stage, top, bottom, w, grow):
@@ -289,6 +414,14 @@ def fins_under(name, stage, top, bottom, w, grow):
     elif name == "swordfish":
         for side in (-1, 1):
             s += sickle(side, at(0.34), wat(0.34) * 0.85, 17.0 * grow, 27.0 * grow, 8.0, c["fin"], tip)
+    elif name == "bass":
+        v = dict(fin=c["fin"], fin_tip=tip)
+        for side in (-1, 1):
+            s += fan((side * wat(0.46) * 0.82, at(0.46)), 90 - side * 62, 12.0 * grow ** 1.15, 34, v, 6)
+            s += fan((side * wat(0.68) * 0.75, at(0.68)), 90 - side * 40, 7.0 * grow, 24, v, 4)
+    elif name == "sole":
+        reach = (5.0, 6.5, 8.0, 9.0)[stage]
+        s += fringe(lambda y: wat((y - top) / length), top + length * 0.07, top + length * 0.95, reach, c["fin"], tip)
     else:
         v = dict(fin=c["fin"], fin_tip=tip)
         for side in (-1, 1):
@@ -302,7 +435,7 @@ def tail_of(name, stage, top, bottom, w):
     c = COLOURS[name]
     grow = FIN_GROWTH[stage]
     tip = GOLD_FIN if stage >= 1 else c["fin_tip"]
-    t0 = {"puffer": 0.9, "tuna": 0.88}.get(name, 0.85)
+    t0 = STALK.get(name, 0.85)
     stalk = edge_points(lambda t: width_of(name, t) * w, top, bottom, t0, 1.0, 6)
     kind, span, length, join = {
         "salmon": ("forked", 15.0 * grow ** 0.8, 23.0 * grow - 3, c["back"]),
@@ -310,6 +443,8 @@ def tail_of(name, stage, top, bottom, w):
         "tuna": ("lunate", 22.0 * grow ** 0.85, 19.0 * grow ** 1.1 - 2, c["back"]),
         "swordfish": ("lunate", 21.0 * grow ** 0.9, 22.0 * grow - 2, c["back"]),
         "angler": ("fan", 11.0 * grow ** 1.3, 18.0 * grow ** 1.3 - 6.5, c["back"]),
+        "sole": ("fan", 8.0 * grow, 13.0 * grow - 1, c["back"]),
+        "bass": ("forked", 13.0 * grow, 15.0 * grow, c["back"]),
     }[name]
     return joined_tail(stalk, kind, span, length, join, c["fin"], tip, (2.4, 1.8), 4 if kind == "lunate" else 6)
 
@@ -350,7 +485,13 @@ def carp(name, stage):
             for dy, dx in ((0, 13), (6, 10), (12, 7)):
                 s += flame(side * wat(0.26) * 0.8, at(0.26) + dy, side * dx, 14, 6.5, c["mane"])
 
-    if stage == 3:
+    if stage == 3 and name == "bass":
+        for side in (-1, 1):
+            s += side_antler(side, wat(0.28), 0.0, top + 14.0, 4.0)
+    elif stage == 3 and name == "sole":
+        for side in (-1, 1):
+            s += side_antler(side, wat(0.4), 0.0, top + 20.0, 4.0)
+    elif stage == 3:
         t_eye, x_eye, r_eye = {"salmon": (0.15, None, 2.8), "puffer": (0.19, 0.72, 6.4), "tuna": (0.15, None, 3.3),
                                "swordfish": (0.17, None, 3.4), "angler": (0.2, 0.42, 3.2)}[name]
         if x_eye is None:
@@ -360,15 +501,17 @@ def carp(name, stage):
     left, right = body_outline(name, top, bottom, w)
     shape = path(left + right[::-1])
     s += skin(name, top, bottom, w, shape)
-    if name != "puffer":
-        s += brush([(0, at(t)) for t in (0.4, 0.52, 0.64, 0.74, 0.84)], 1.5, INK, 0.45)
+    if name == "bass":
+        s += sound_wave(lambda y: wat((y - top) / length), at(0.42), at(0.86), 4.4)
+    if name not in ("puffer", "bass"):
+        s += brush([(0, at(t)) for t in (0.52 if name == "sole" else 0.4, 0.58, 0.66, 0.74, 0.84)], 1.5, INK, 0.45)
         hy = at(0.3)
-        for side in (-1, 1):
+        for side in (1,) if name == "sole" else (-1, 1):
             gill = wat(0.27)
             s += brush(bez((side * gill * 0.9, hy - 6), (side * gill * 0.75, hy + 2), (side * gill * 0.45, hy + 3),
                            (side * gill * 0.16, hy + 1), 10), 1.3, INK, 0.55)
     # Contour down to the tail: heavy on one side, lighter on the other.
-    stop = at({"puffer": 0.9, "tuna": 0.88}.get(name, 0.85)) + 0.3
+    stop = at(STALK.get(name, 0.85)) + 0.3
     upper = [p for p in right if p[1] < stop]
     if upper[0][0] > 0.01:
         upper.insert(0, (0.0, left[0][1]))
@@ -398,7 +541,16 @@ def carp(name, stage):
         eyes = (wat(0.17) * 0.8, at(0.17), 3.4, "#d5e6f6")
         s += bill(top + 4, 36.0 + 3.0 * stage, 3.4)
         s += spine_fin(at(0.27), at(0.66), 3.4 + 0.3 * stage, "#1f3f70")
-    else:
+    elif name == "bass":
+        eyes = None
+        # The spiny back fin.
+        s += spine_fin(at(0.36), at(0.74), 2.8, "#4a5a24", "#cdd489")
+        for i in range(4):
+            side = i % 2 * 2 - 1
+            s += spike(side * 1.0, at(0.4 + 0.085 * i), side * 0.6, 1.0, 5.6 - 0.5 * i, 2.6, "#b9c271")
+    elif name == "sole":
+        eyes = None
+    elif name == "angler":
         eyes = (w * 0.42, at(0.2), 3.2, "#d8e86a")
         # The wide mouth, open a little, full of teeth.
         jaw = bez((-w * 0.9, at(0.14)), (-w * 0.62, top - 2), (w * 0.62, top - 2), (w * 0.9, at(0.14)), 24)
@@ -416,15 +568,15 @@ def carp(name, stage):
     if stage >= 2:
         for side in (-1, 1):
             nose = {"salmon": (side * 3, top - 1), "puffer": (side * 6, top + 2), "tuna": (side * 4, top + 2.5),
-                    "swordfish": (side * 3, top + 1), "angler": (side * w * 0.86, at(0.12))}[name]
-            reach = {"puffer": 30.0, "angler": 18.0}.get(name, 27.0)
+                    "swordfish": (side * 3, top + 1), "angler": (side * w * 0.86, at(0.12)),
+                    "sole": (side * 4, top + 1.5), "bass": (side * w * 0.66, top + 1.0)}[name]
+            reach = {"puffer": 30.0, "angler": 18.0, "bass": 22.0}.get(name, 27.0)
             if stage >= 3:
                 s += barbel(side, nose, reach + 6, 2.0, "#f1d58a", 2.2)
             else:
                 s += barbel(side, nose, reach, 2.0, INK)
-    ex, ey, er, iris = eyes
     if stage == 3:
-        for i in range(6):
+        for i in range({"sole": 2, "bass": 6}.get(name, 0), 6):
             t = 0.42 + 0.09 * i
             size = 1.0 - 0.45 * i / 6
             sway = (i % 2 * 2 - 1) * 2.0 * size
@@ -432,8 +584,16 @@ def carp(name, stage):
                 continue
             s += flame(0, at(t) - 4, sway, 10 * size, 4.4 * size, c["mane"], 0.6)
             s += flame(0, at(t) - 3, 0, 4.5 * size, 1.6 * size, CREAM, 0.2)
-    for side in (-1, 1):
-        s += eye(side * ex, ey, er, iris)
+    if name == "bass":
+        s += low_note_mouth(top + 4.0, w * 0.78, 9.5)
+        for side in (-1, 1):
+            s += round_eye(side * w * 0.53, top + 19.0, 5.0 + 0.25 * stage)
+    elif name == "sole":
+        s += silly_face((-8.0, top + 18.0, 8.0), (-2.0, top + 6.2, 4.8), (3.6, top + 9.0))
+    else:
+        ex, ey, er, iris = eyes
+        for side in (-1, 1):
+            s += eye(side * ex, ey, er, iris)
     if name == "angler":
         start = (0, at(0.24))
         s += lantern(start, (-6, top - 14), (8 + stage, top - 18 - stage * 2.5), 4.6 + 0.3 * stage)
@@ -625,7 +785,7 @@ def frog_width(stage, y):
 # --- The dragons ----------------------------------------------------------------
 
 D_TOP = -26
-D_END = {"salmon": 138, "puffer": 108, "tuna": 138, "swordfish": 138, "angler": 138}
+D_END = {"salmon": 138, "puffer": 108, "tuna": 138, "swordfish": 138, "angler": 138, "sole": 130, "bass": 138}
 
 # Right half of each dragon's head, from the snout to the neck.
 HEADS = {
@@ -634,6 +794,8 @@ HEADS = {
     "tuna": [(0, -68), (6, -65), (12, -57), (17, -46), (17, -36), (13, -27), (8, -22), (0, -19)],
     "swordfish": [(0, -68), (4, -65), (9, -57), (14, -46), (14, -35), (11, -27), (7, -22), (0, -19)],
     "angler": [(0, -62), (12, -61), (20, -55), (23, -44), (19, -33), (12, -26), (8, -22), (0, -19)],
+    "bass": [(0, -62), (13, -61), (20.5, -54), (22.5, -43), (19, -33), (13, -26), (8, -22), (0, -19)],
+    "sole": [(0, -68), (10, -66), (18, -59), (21.5, -47), (19.5, -35), (13, -26), (8, -22), (0, -19)],
 }
 
 
@@ -645,7 +807,7 @@ def dragon_width(name, y):
         return base * 0.82 + 13.0 * math.exp(-((y - 16) / 30.0) ** 2)
     if name == "tuna":
         return base * (1.0 + 0.24 * math.exp(-((y - 8) / 34.0) ** 2)) * (1.0 - 0.18 * t * t)
-    return base * {"salmon": 0.97, "swordfish": 0.92, "angler": 1.04}[name]
+    return base * {"salmon": 0.97, "swordfish": 0.92, "angler": 1.04, "sole": 1.12, "bass": 1.12}[name]
 
 
 def dragon_tail(name):
@@ -659,6 +821,8 @@ def dragon_tail(name):
         "tuna": ("lunate", 32, 30, c["back"]),
         "swordfish": ("lunate", 30, 30, c["back"]),
         "angler": ("flame", 19, 36, c["back"]),
+        "sole": ("fan", 18, 28, c["back"]),
+        "bass": ("forked", 24, 34, c["back"]),
     }[name]
     tip = c["fin_tip"] if name in ("tuna", "swordfish") else c["mane"]
     return joined_tail(body, kind, span, length, join, c["fin"], tip, (2.5, 2.0), 4 if kind == "lunate" else 6)
@@ -679,8 +843,10 @@ def dragon(name):
     left = [(-width(y), y) for y in ys]
     right = [(width(y), y) for y in ys]
     shape = path(left + right[::-1])
+    if name == "sole":
+        s += fringe(width, D_TOP + 4, end - 10, 9.0, c["fin"], c["fin_tip"])
     y = D_TOP + 10
-    while y < end - 12:
+    while name != "sole" and y < end - 12:
         for side in (-1, 1):
             if any(abs(y - leg_y) <= 9 for leg_y, _ in pairs):
                 continue
@@ -719,6 +885,13 @@ def dragon(name):
         s += '<path d="%s" fill="none" stroke="#fdf6e0" stroke-width="9" filter="url(#blur1)"/>' % shape
     elif name == "angler":
         s += dots(rng, 70, 11, D_TOP, end, 0.6, 1.8, "#b9929e", 0.75)
+    elif name == "bass":
+        s += dots(rng, 80, 14, D_TOP, end, 0.6, 1.5, "#3c4a1c", 0.55)
+        s += '<path d="%s" fill="none" stroke="#f4f0cc" stroke-width="6" filter="url(#blur1)"/>' % shape
+    elif name == "sole":
+        for yy, x in ((0, 0.4), (24, -0.45), (46, 0.35), (70, -0.3), (92, 0.3)):
+            s += blotch(x * width(yy), yy, width(yy) * 0.42, width(yy) * 0.4, SOLE_PATCH, 0.9)
+        s += dots(rng, 70, 11, D_TOP, end, 0.6, 1.6, SOLE_PATCH, 0.85)
     else:
         for side in (-1, 1):
             s += brush([(side * width(y) * 0.66, y) for y in ys[1:-1]], 1.8, "#eaf2fb", 0.9, flt="blur1")
@@ -732,12 +905,18 @@ def dragon(name):
             s += shoulder(side, y, size, legs, width(y))
 
     # Spine: each species keeps its own.
+    if name == "bass":
+        s += sound_wave(width, D_TOP + 6, end - 18, 5.2)
+        s += spine_fin(-16, 44, 3.6, "#4a5a24", "#cdd489")
     if name == "swordfish":
         s += spine_fin(-18, 56, 6.5, "#1f3f70")
     y, i = (62 if name == "swordfish" else D_TOP + 14), 0
     while y < end - 8:
         size = 1.0 - 0.55 * (y - D_TOP) / (end - D_TOP)
-        if name == "puffer":
+        if name == "bass":
+            side = i % 2 * 2 - 1
+            s += spike(side * 1.2, y, side * 0.6, 1.0, 7.0 * size + 1.0, 3.2, "#b9c271")
+        elif name == "puffer":
             for x in (-7, 7) if i % 2 else (0,):
                 s += spike(x, y, 0.0, 1.0, 7.0 * size + 1.0, 4.0)
         else:
@@ -747,19 +926,19 @@ def dragon(name):
         i += 1
 
     # Mane swept back from the head.
-    spread = {"salmon": 0.9, "puffer": 1.12, "tuna": 1.0, "swordfish": 0.9, "angler": 1.08}[name]
+    spread = {"salmon": 0.9, "puffer": 1.12, "tuna": 1.0, "swordfish": 0.9, "angler": 1.08, "sole": 1.12, "bass": 1.1}[name]
     for side in (-1, 1):
         for bx, by, dx, dy, wd in ((13, -38, 21, 8, 10), (14, -31, 20, 19, 10), (10, -25, 14, 26, 10),
                                    (5, -22, 6, 27, 9)):
             s += flame(side * bx * spread, by, side * dx, dy, wd, mane, 1.1)
             s += flame(side * (bx - 1) * spread, by + 1, side * dx * 0.55, dy * 0.55, wd * 0.35, CREAM, 0.3)
     for side in (-1, 1):
-        nose = dict(salmon=(4, -62), puffer=(9, -57), tuna=(7, -61), swordfish=(5, -60), angler=(19, -50))[name]
+        nose = dict(salmon=(4, -62), puffer=(9, -57), tuna=(7, -61), swordfish=(5, -60), angler=(19, -50), sole=(8, -63), bass=(16, -58))[name]
         whisker = bez((side * nose[0], nose[1]), (side * 42, nose[1] - 12), (side * 60, -38), (side * 45, -12), 16)
         whisker += bez((side * 45, -12), (side * 36, 4), (side * 49, 14), (side * 56, 3), 10)[1:]
         s += brush(whisker, 4.2, INK, 0.9) + brush(whisker, 2.4, CREAM, 1.0)
     for side in (-1, 1):
-        s += antler(side, (side * 9, -40), 34)
+        s += antler(side, (side * (15 if name == "bass" else 9), -40), 34)
     if name == "swordfish":
         s += bill(-61, 50, 4.6)
 
@@ -773,7 +952,8 @@ def dragon(name):
     s += brush([(-x, y) for x, y in half_head], 2.8, INK, 0.95)
     s += brush(half_head, 2.2, INK, 0.9)
     ex, ey, er = dict(salmon=(9.0, -42, 4.0), puffer=(15.0, -46, 6.4), tuna=(10.5, -42, 4.3),
-                      swordfish=(9.0, -44, 4.4), angler=(10.0, -44, 3.8))[name]
+                      swordfish=(9.0, -44, 4.4), angler=(10.0, -44, 3.8), sole=(0.0, -44, 0.0),
+                      bass=(0.0, -44, 0.0))[name]
     if name == "salmon":
         gid = Ids.new()
         s += ('<linearGradient id="%s" gradientUnits="userSpaceOnUse" x1="0" y1="-81" x2="0" y2="-55">'
@@ -805,14 +985,21 @@ def dragon(name):
         for side in (-1, 1):
             s += brush(bez((side * 3, -63), (side * 10, -56), (side * 13, -48), (side * 14, -36), 10), 2.0,
                        "#e3e9ee", 0.9)
-    for side in (-1, 1):
+    for side in () if name in ("sole", "bass") else (-1, 1):
         s += brush(bez((side * (ex - er), ey - er - 1), (side * (ex - 1), ey - er - 4), (side * (ex + 3), ey - er - 3),
                        (side * (ex + er + 1.5), ey - 1), 10), 2.8, INK, 0.95)
         s += eye(side * ex, ey, er, "#ffe27a")
         s += brush([(side * ex, ey - 3), (side * ex, ey), (side * ex, ey + 3)], 1.3, INK, 1.0)
+    if name == "bass":
+        s += low_note_mouth(-61.0, 17.0, 11.0)
+        for side in (-1, 1):
+            s += round_eye(side * 11.5, -39.0, 6.4)
+    if name == "sole":
+        # A proud dragon, with a sole's face.
+        s += silly_face((-9.5, -40.0, 8.4), (-4.0, -56.0, 5.2), (4.0, -52.0), 1.25)
     if name == "angler":
         s += lantern((0, -38), (-8, -82), (11, -84), 6.2)
-    elif name != "puffer":
+    elif name not in ("puffer", "sole", "bass"):
         s += '<circle cx="0" cy="-50" r="3.0" fill="%s" stroke="%s" stroke-width="0.9"/>' % (mane, INK)
         s += '<circle cx="-0.9" cy="-51" r="1.0" fill="#fff"/>'
     return svg(RECTS[name][4], defs() + s)
@@ -829,7 +1016,7 @@ def gold(name, stage):
     elif stage < 4:
         top, bottom, w = DIMS[name][stage]
         width_at = lambda y: width_of(name, (y - top) / (bottom - top)) * w
-        y0, y1, step = top + (bottom - top) * 0.3, bottom - 3, 4.3
+        y0, y1, step = top + (bottom - top) * {"sole": 0.48, "bass": 0.4}.get(name, 0.3), bottom - 3, 4.3
     else:
         width_at = lambda y: dragon_width(name, y)
         y0, y1, step = D_TOP + 6, D_END[name] - 4, 4.4
@@ -838,8 +1025,9 @@ def gold(name, stage):
     while y < y1:
         x = -30.0 + (step * 0.55 if row % 2 else 0)
         while x <= 30:
-            spine = {"swordfish": 4.5, "tuna": 3.2, "salmon": 3.0}.get(name, 1.0)
-            if abs(x) < width_at(y) - 2.0 and abs(x) > spine:
+            spine = {"swordfish": 4.5, "tuna": 3.2, "salmon": 3.0, "bass": 2.0}.get(name, 1.0)
+            on_wave = name == "bass" and abs(abs(x) - width_at(y) * 0.56) < width_at(y) * 0.4 + 1.5
+            if abs(x) < width_at(y) - 2.0 and abs(x) > spine and not on_wave:
                 cells.append((x, y))
             x += step * 1.1
         y += step * 0.85
