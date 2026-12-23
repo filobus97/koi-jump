@@ -6,11 +6,11 @@ Godot project before.
 
 ## Prerequisites
 
-1. **Godot 4.3 or newer, standard build** (not the .NET/C# build). Download it
+1. **Godot 4.7 or newer, standard build** (not the .NET/C# build). Download it
    from <https://godotengine.org/download>.
 2. **Export templates** matching your editor version. In the editor open
    *Editor → Manage Export Templates…* and press *Download and Install*.
-   (Or download `Godot_v4.3-stable_export_templates.tpz` and use *Install from
+   (Or download `Godot_v4.7.2-stable_export_templates.tpz` and use *Install from
    File*.) Templates are about 1 GB because they contain every platform.
 3. The presets in [`export_presets.cfg`](../export_presets.cfg). They are
    already in the repository, so *Project → Export…* lists them right away.
@@ -228,11 +228,11 @@ and use a throwaway key.
 
 1. **Install the tools.** JDK 17 and the Android SDK. The easiest way is
    Android Studio (it installs the SDK; *SDK Manager* → install *Android SDK
-   Platform-Tools*, *Build-Tools 34.0.0*, *Command-line Tools*, *CMake* and
-   *NDK r23c* as Godot's docs require; check the current Godot "Exporting for
+   Platform-Tools*, *Build-Tools 36*, *Platform 36* and *Command-line Tools*;
+   check the current Godot "Exporting for
    Android" page if versions have moved on).
 2. **Editor settings.** *Editor → Editor Settings → Export → Android*: set
-   *Java SDK Path* (JDK 17) and *Android SDK Path*. Godot 4.3 creates a debug
+   *Java SDK Path* (JDK 17) and *Android SDK Path*. Godot creates a debug
    keystore automatically. If you prefer to make one yourself:
 
    ```bash
@@ -270,14 +270,18 @@ and use a throwaway key.
    Release* fields, or export them as environment variables
    `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER`
    and `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`.
-6. **Google Play (AAB).** Play requires an Android App Bundle, not an APK. In
-   the preset enable *Gradle Build → Use Gradle Build*, set *Export Format* to
-   *Export AAB* (`gradle_build/export_format`), and install the build template
-   once with *Project → Install Android Build Template…*. Then export to
-   `build/android/koi-jump.aab`. Play also needs a developer account, store
-   listing and privacy details; those are outside this guide. Google Play also
-   requires a newer target SDK than Godot 4.3 provides, so **upgrade the engine
-   before a store release**.
+6. **Google Play (AAB).** Play takes an Android App Bundle, not an APK. The
+   release workflow builds it with the preset **Android Play** and the same key:
+   download the artifact `android-play` of a run in the *Actions* tab. By hand:
+
+   ```bash
+   mkdir -p build/android-play
+   godot --headless --path . --install-android-build-template \
+     --export-release "Android Play" build/android-play/koi-jump.aab
+   ```
+
+   When creating the app in the Play Console, give Play App Signing **this same
+   key**: otherwise players with the APK from GitHub cannot update from Play.
 
 ## iOS
 

@@ -5,7 +5,7 @@ time.
 
 ## 1. Before the first commit
 
-- [ ] Godot 4.3 or newer is installed.
+- [ ] Godot 4.7 or newer is installed.
 - [ ] The project opens and runs with **F5** (main menu → Play → game over → Try Again).
 - [ ] The project has been opened once in the editor, so Godot generated the
       `.import` files next to the images in `assets/art/` and the `.wav` files.

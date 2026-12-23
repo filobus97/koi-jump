@@ -32,7 +32,7 @@ components it contains. The game shows their copyright notices and licence texts
 under Settings, About, Credits (read from the engine, plus the Open Sans notice,
 which the engine's component list does not name). They are also listed on
 <https://godotengine.org/license/> and in Godot's
-[COPYRIGHT.txt](https://github.com/godotengine/godot/blob/4.3-stable/COPYRIGHT.txt).
+[COPYRIGHT.txt](https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt).
 
 ## 3. Adding or replacing assets
 

@@ -72,9 +72,9 @@ The game has not been certified against any of them.
 
 ## Known gaps
 
-- **Screen readers:** Godot 4.3 does not expose the interface to TalkBack or
-  VoiceOver. Godot [4.5](https://godotengine.org/releases/4.5/) added screen
-  reader support; Android behaviour would still need testing after an upgrade.
+- **Screen readers:** not tested. The engine supports them since Godot
+  [4.5](https://godotengine.org/releases/4.5/), but the game's own drawings and
+  the climb itself are not described to TalkBack or VoiceOver.
 - The game does not read the phone's own "remove animations" or font size
   settings. Set the options in the game.
 - No key remapping (the system or adaptive controller software can remap).

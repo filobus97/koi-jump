@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/filobus97/koi-jump/actions/workflows/ci.yml/badge.svg)](https://github.com/filobus97/koi-jump/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Godot 4.3+](https://img.shields.io/badge/Godot-4.3%2B-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![Godot 4.7+](https://img.shields.io/badge/Godot-4.7%2B-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/)
 
 ## The legend
 
@@ -87,7 +87,7 @@ moves up, and falling below the screen ends the run.
 
 ## Run it in Godot
 
-1. Download Godot **4.3 or newer** (standard build) from <https://godotengine.org/download>.
+1. Download Godot **4.7 or newer** (standard build) from <https://godotengine.org/download>.
 2. Clone the repository:
 
    ```bash

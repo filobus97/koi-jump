@@ -13,11 +13,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.7.2"
   GODOT_RELEASE: "stable"
   # SHA-512 of the downloads, from SHA512-SUMS.txt of the Godot release.
   # Update them together with GODOT_VERSION and GODOT_RELEASE.
-  GODOT_EDITOR_SHA512: "fd52bb4ba8acc30ca5accd1c566d470ad7282f891ccc0995dfafabcf92bcf76280ce182bf9d80ebd885f3ed2165d01e1fc3f2928436b15498dfbd98656c2a45a"
+  GODOT_EDITOR_SHA512: "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
 
 jobs:
   smoke-test:

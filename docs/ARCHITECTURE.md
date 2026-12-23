@@ -3,7 +3,7 @@
 This document describes how the project is put together and the interfaces the
 scripts use to talk to each other. Read it before changing gameplay code.
 
-Engine: **Godot 4.3 or newer**, GDScript only, renderer `gl_compatibility`
+Engine: **Godot 4.7 or newer**, GDScript only, renderer `gl_compatibility`
 (works on old phones, desktop and Web).
 
 ## Folder layout

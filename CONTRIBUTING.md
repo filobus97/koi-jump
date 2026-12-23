@@ -17,7 +17,7 @@ and every kind of contribution is welcome.
 
 ## Getting set up
 
-1. Install **Godot 4.3 or newer**, the standard (non-.NET) build.
+1. Install **Godot 4.7 or newer**, the standard (non-.NET) build.
 2. Clone the repository and open `project.godot` in the Godot editor.
 3. Press **F5** to run the game.
 4. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing gameplay

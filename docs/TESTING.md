@@ -5,7 +5,7 @@ everything except tilt steering works there.
 
 ## 1. Run it
 
-1. Install Godot 4.3 or newer (standard build).
+1. Install Godot 4.7 or newer (standard build).
 2. `git clone https://github.com/filobus97/koi-jump.git`
 3. Open `project.godot` in the Godot project manager. The first import takes a
    few seconds.

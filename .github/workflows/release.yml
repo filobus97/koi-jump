@@ -33,15 +33,17 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.7.2"
   GODOT_RELEASE: "stable"
   # SHA-512 of the downloads, from SHA512-SUMS.txt of the Godot release.
   # Update them together with GODOT_VERSION and GODOT_RELEASE.
-  GODOT_EDITOR_SHA512: "fd52bb4ba8acc30ca5accd1c566d470ad7282f891ccc0995dfafabcf92bcf76280ce182bf9d80ebd885f3ed2165d01e1fc3f2928436b15498dfbd98656c2a45a"
-  GODOT_TEMPLATES_SHA512: "476366caf0fd45a8f24136cf9cf1dc0bc2b96f7c82d53e5f82200b55aefd07b286d283fd6f1ce29e0de70648c5a51d3b12f96c6d4fafd4e8c4878ecda6406d6a"
+  GODOT_EDITOR_SHA512: "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
+  GODOT_TEMPLATES_SHA512: "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079"
   EXPORT_NAME: koi-jump
   # Fingerprint of the permanent Android signing certificate (public, no secret).
   ANDROID_CERT_SHA256: "cb3fc959210138ae527896b7db15937827749a4fc791c624c7a237200334adf2"
+  # Lowest target SDK Google Play accepts for new apps and updates.
+  MIN_TARGET_SDK: "36"
 
 jobs:
   export:
@@ -64,6 +66,11 @@ jobs:
           - name: android
             preset: "Android"
             output: "build/android/koi-jump.apk"
+          # The bundle for Google Play: kept as a build artifact, not attached to
+          # releases, because phones cannot open it.
+          - name: android-play
+            preset: "Android Play"
+            output: "build/android-play/koi-jump.aab"
 
           # ---- More targets that work on this Ubuntu runner -----------------
           # Linux ARM64 and Windows ARM64: just uncomment the entries. The
@@ -122,8 +129,8 @@ jobs:
           echo "$HOME/godot" >> "$GITHUB_PATH"
 
       # The templates archive is about 1 GB, so the extracted directory is cached.
-      # Note: the directory name uses a DOT (4.3.stable) while the download URL
-      # uses a DASH (4.3-stable).
+      # Note: the directory name uses a DOT (4.7.2.stable) while the download URL
+      # uses a DASH (4.7.2-stable).
       - name: Cache export templates
         id: cache-templates
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -146,7 +153,7 @@ jobs:
 
       # ---- Android only: JDK, SDK, editor settings and signing key ----------
       - name: Set up JDK 17
-        if: matrix.name == 'android'
+        if: startsWith(matrix.name, 'android')
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -154,7 +161,7 @@ jobs:
 
       # Uses the Android SDK preinstalled on the runner.
       - name: Check Android SDK
-        if: matrix.name == 'android'
+        if: startsWith(matrix.name, 'android')
         run: |
           set -euo pipefail
           if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
@@ -175,7 +182,7 @@ jobs:
       # Godot reads the SDK and JDK locations from the editor settings, so the
       # file must exist before the editor runs for the first time (the import).
       - name: Tell Godot where the SDK and JDK are
-        if: matrix.name == 'android'
+        if: startsWith(matrix.name, 'android')
         run: |
           set -euo pipefail
           minor="$(echo "$GODOT_VERSION" | cut -d. -f1,2)"
@@ -219,11 +226,11 @@ jobs:
       # installed over older ones (this edits the runner's copy only).
       - name: Export ${{ matrix.preset }}
         env:
-          KEYSTORE_BASE64: ${{ matrix.name == 'android' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          KEYSTORE_PASSWORD: ${{ matrix.name == 'android' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEYSTORE_BASE64: ${{ startsWith(matrix.name, 'android') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ startsWith(matrix.name, 'android') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
         run: |
           set -euo pipefail
-          if [ "$TARGET" = "android" ]; then
+          if [[ "$TARGET" == android* ]]; then
             sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
             if ! grep -qx "version/code=${GITHUB_RUN_NUMBER}" export_presets.cfg; then
               echo "::error::Could not set version/code in export_presets.cfg"
@@ -271,10 +278,14 @@ jobs:
           fi
           unset KEYSTORE_BASE64 KEYSTORE_PASSWORD
           mkdir -p "$(dirname "$OUTPUT")"
-          godot --headless --path . --export-release "$PRESET" "$OUTPUT" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          options=()
+          if [ "$TARGET" = "android-play" ]; then
+            options+=(--install-android-build-template)
+          fi
+          godot --headless --path . "${options[@]}" --export-release "$PRESET" "$OUTPUT" 2>&1 | tee "$RUNNER_TEMP/export.log"
 
       - name: Delete signing key
-        if: always() && matrix.name == 'android'
+        if: always() && startsWith(matrix.name, 'android')
         run: rm -f "$RUNNER_TEMP/signing.keystore"
 
       # Godot can exit with 0 even when an export failed or the scripts are
@@ -334,6 +345,11 @@ jobs:
             echo "::error::APK is debuggable"
             exit 1
           fi
+          target="$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'$/\1/p" <<< "$badging")"
+          if [ "${target:-0}" -lt "$MIN_TARGET_SDK" ]; then
+            echo "::error::Target SDK is ${target:-unknown}, needed: $MIN_TARGET_SDK"
+            exit 1
+          fi
           abis="$(grep "^native-code:" <<< "$badging" || true)"
           if [[ "$abis" != *"'arm64-v8a'"* ]]; then
             echo "::error::APK has no arm64-v8a native code, it would not run on modern phones"
@@ -344,6 +360,44 @@ jobs:
               echo "::warning::APK has no $abi native code"
             fi
           done
+
+      - name: Verify Google Play bundle
+        if: matrix.name == 'android-play'
+        run: |
+          set -euo pipefail
+          signer="$(keytool -printcert -jarfile "$OUTPUT" \
+            | sed -n 's/^.*SHA256: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
+          if [ "$signer" = "$ANDROID_CERT_SHA256" ]; then
+            echo "::notice title=Bundle signer::permanent key"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ] || [ -z "$signer" ]; then
+            echo "::error::The bundle is not signed with the permanent key (${signer:-no signature})"
+            exit 1
+          else
+            echo "::warning title=Bundle signer::throwaway key"
+          fi
+          target="$(sed -n 's/^ *targetSdk *: *\([0-9]*\),.*/\1/p' android/build/config.gradle)"
+          if [ "${target:-0}" -lt "$MIN_TARGET_SDK" ]; then
+            echo "::error::Target SDK is ${target:-unknown}, needed: $MIN_TARGET_SDK"
+            exit 1
+          fi
+
+      # Google Play refuses 64-bit libraries that need 4 KB memory pages.
+      - name: Check 16 KB memory pages
+        if: startsWith(matrix.name, 'android')
+        run: |
+          set -euo pipefail
+          unzip -q "$OUTPUT" '*lib/*64*/*.so' -d "$RUNNER_TEMP/libs"
+          count=0
+          while IFS= read -r lib; do
+            count=$((count + 1))
+            smallest="$(readelf -lW "$lib" | awk '$1 == "LOAD" {print $NF}' | while read -r a; do echo $((a)); done | sort -n | head -n 1)"
+            echo "$smallest ${lib#"$RUNNER_TEMP/libs/"}"
+            if [ "${smallest:-0}" -lt 16384 ]; then
+              echo "::error::$(basename "$lib") is not built for 16 KB pages"
+              exit 1
+            fi
+          done < <(find "$RUNNER_TEMP/libs" -name '*.so')
+          [ "$count" -gt 0 ] || { echo "::error::No 64-bit libraries found"; exit 1; }
 
       # Android ships the bare .apk so it can be opened directly on a phone;
       # the other targets are zipped.
@@ -361,6 +415,9 @@ jobs:
           fi
           if [ "$TARGET" = "android" ]; then
             asset="${EXPORT_NAME}-${TARGET}-${version}.apk"
+            cp "$OUTPUT" "$asset"
+          elif [ "$TARGET" = "android-play" ]; then
+            asset="${EXPORT_NAME}-google-play-${version}.aab"
             cp "$OUTPUT" "$asset"
           else
             cp LICENSE ASSETS.md "$(dirname "$OUTPUT")/"
@@ -554,16 +611,6 @@ jobs:
   #         path: site
   #     - id: deployment
   #       uses: actions/deploy-pages@v4
-
-  # Android for Google Play
-  # -----------------------
-  # The `android` entry of the `export` matrix builds a sideloadable test APK.
-  # Google Play instead needs an AAB signed with a permanent release key (the
-  # secrets used by the export step can hold it) and a newer target SDK than
-  # Godot 4.3 provides, so upgrade the engine first. Then set gradle_build/use_gradle_build=true and the export format to AAB in the
-  # preset, and install the Android build template first (4.3 has no command for
-  # that: run Project -> Install Android Build Template once in the editor and
-  # commit the generated android/ folder). See docs/EXPORTING.md.
 
   # iOS
   # ---
