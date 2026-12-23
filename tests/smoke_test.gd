@@ -518,7 +518,7 @@ func _test_prizes() -> void:
 	add_child(screen)
 	screen.call("open")
 	await _frames(2)
-	var wanted: String = "Prize: +%d golden scales" % reward
+	var wanted: String = "Prize: +%d scales" % reward
 	var found := false
 	for label: Node in screen.find_children("Amount", "Label", true, false):
 		found = found or (label as Label).text == wanted

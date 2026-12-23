@@ -216,7 +216,7 @@ func _update() -> void:
 			state = "Swimming"
 		elif Progress.is_owned(id):
 			state = "Owned"
-		row.text = "%s  -  %s" % [shown_name, state]
+		row.text = "%s - %s" % [shown_name, state]
 		row.set_pressed_no_signal(id == _selected)
 
 	var hidden: bool = _is_hidden(_selected)

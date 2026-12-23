@@ -75,7 +75,7 @@ func _build_row(achievement: Dictionary) -> PanelContainer:
 	_text_line(text, "A secret. Keep climbing." if hidden else str(achievement["description"]), &"SmallLabel")
 	var reward: int = int(achievement["reward"])
 	if reward > 0:
-		text.add_child(Prize.line("Prize: +%d golden scales" % reward))
+		text.add_child(Prize.line("Prize: +%d scales" % reward))
 	# The state is written out, so it does not depend on colour.
 	if unlocked:
 		_text_line(text, "Unlocked", &"SmallLabel")
