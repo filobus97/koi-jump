@@ -27,10 +27,11 @@ const LANDING_HALF_WIDTH := HALF_WIDTH * 0.5
 
 ## The landing line: thickness, outline (and in high contrast), end ticks.
 const LINE_WIDTH := 4.0
-const LINE_EDGE := 2.0
-const LINE_EDGE_CONTRAST := 3.5
+const LINE_EDGE := 3.0
+const LINE_EDGE_CONTRAST := 4.0
 const LINE_TICK := Vector2(3.0, 12.0)
-const LINE_COLOR := Color("fff2a8")
+## Cyan: no swimmer, gold leaf or platform edge is this bright a blue.
+const LINE_COLOR := Color("5ff6ff")
 const LINE_EDGE_COLOR := Color("17110d")
 
 # --- Tunables ----------------------------------------------------------------
