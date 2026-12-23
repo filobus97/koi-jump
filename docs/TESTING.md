@@ -36,21 +36,25 @@ everything except tilt steering works there.
 
 - [ ] Lotus spring: big bounce.
 - [ ] Wind charm (rare): short flight.
-- [ ] Golden scale: the scale counter goes up.
+- [ ] Golden scale: the counter goes up by its value (1 low down, more higher
+      up). A shining scale lies off the path, is worth five times as much and
+      sounds higher.
 
 **Progress**
 
 - [ ] Evolution at 60 m, 180 m, 400 m and 700 m (Koi → Golden Koi → Whiskered Koi
-      → Dragon Koi → Dragon), with a banner and sound.
+      → Dragon Koi → Dragon), with a short line and sound.
       Tip: temporarily lower `EVOLUTION_HEIGHTS` in `scripts/config.gd`, for example
       to `[0, 10, 20, 30, 40]`, to see every stage within a minute. Revert it afterwards.
 - [ ] Biomes change at 40, 150, 400, 700, 900, 1100, 1350 and 1550 m
-      (`scripts/biomes.gd`), with a short message.
+      (`scripts/biomes.gd`), with a short line under the
+      stats that covers no platforms.
 - [ ] The HUD shows only the height, the scales and the evolution fish, which
       grows, glints at each stage and becomes an undulating dragon (still with
       reduced motion).
-- [ ] An achievement shows its prize, and the Fish Pond balance includes it. With
-      many at once, two are shown and the rest summed up.
+- [ ] No achievement notice appears during a run. The results screen lists all of
+      the run with prizes (the list scrolls by finger after three rows), and the
+      Fish Pond balance includes the prizes.
 - [ ] A line marks your best height (above 20 m).
 
 **Fish Pond**
@@ -125,8 +129,8 @@ godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn
 ```
 
 It covers scripts and scenes, height and evolution, settings, progress, old
-saves, prizes, the break reminder, the evolution meter, music places, the
-leaderboard, the menu screens, HUD messages, a bot that climbs, pause, game over
+saves, prizes, scale values and placement, the break reminder, the evolution meter, music places, the
+leaderboard, the menu screens, the HUD news line, a bot that climbs, pause, game over
 and name entry, every control mode, game speed, biomes and platform skins, and
 the Fish Pond (catalogue, buying, saving, damaged files and the run as a fish).
 
@@ -135,11 +139,12 @@ It prints `SMOKE TEST PASSED` and exits with code 0 on success. Any
 counts as a failure in CI. It fails by itself after 150 seconds.
 
 **Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu (also
-wide), all nine biomes, the evolution banner, the wet rock hint, pause, settings
+wide), all nine biomes, the news line, the wet rock hint, pause, settings
 (also high contrast with large text), achievements, leaderboard, name entry,
 game over, the HUD at three heights, the evolution meter, the break reminder,
 all platforms and pickups, the evolution stages, tall and wide
-windows, the Fish Pond, play as other fish and every fish in every stage. It needs a renderer, so do not use `--headless`; on a server run it
+windows, the Fish Pond, play as other fish and every fish in every stage, results with many
+achievements, ordinary and shining scales, and the scales of every place. It needs a renderer, so do not use `--headless`; on a server run it
 under xvfb with a large virtual screen. The files go to `$SCREENSHOT_DIR`
 (default `user://screenshots`), and it prints `SCREENSHOTS DONE` on success:
 

@@ -70,6 +70,15 @@ const EVOLUTION_NAMES: Array[String] = [
 const FULL_GOLD_HEIGHT := 700.0
 const MAX_DIFFICULTY_HEIGHT := 900.0
 
+# --- Golden scales -----------------------------------------------------------
+
+## What an ordinary golden scale is worth, by the place it lies in (index =
+## Biomes.Id). Scales get rarer higher up (see level_generator.gd) but worth more.
+const SCALE_VALUES: Array[int] = [1, 2, 3, 5, 7, 10, 12, 16, 20]
+
+## A shining scale is worth this many ordinary ones of its place.
+const SHINING_FACTOR := 5
+
 # --- Files -------------------------------------------------------------------
 
 ## Where the best height, golden scales and settings are stored.

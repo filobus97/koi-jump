@@ -11,7 +11,7 @@ work, dedicated to the public domain under CC0 1.0.
 | `wildlife` | `generate.py` (uses `pond_to_summit.py` and `sky_to_deep.py`) | animals and objects in the background |
 | `koi` | `gen.py` (koi colours), `species.py` (other Fish Pond characters) | koi and dragon stages, gold masks, effects |
 | `platforms` | `gen.py` | platforms, also high-contrast (`_hc`) versions |
-| `pickups` | `gen.py` | lotus, wind charm, golden scale, halo and sparkle |
+| `pickups` | `gen.py` | lotus, wind charm, golden scale (three looks by value, and the shining one with its rays), halo and sparkle |
 | `brand` | `make_icons.py`, `make_scene.py`, `make_title.py` (shared `brush.py` and `koi.py`) | app icon, main menu, title |
 | `ui` | `generate.py`, `meter_art.py` (evolution indicator) | panels, buttons, bars, switches, medal emblems |
 

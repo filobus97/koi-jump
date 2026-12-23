@@ -23,16 +23,16 @@ const MYSTERY_IDS: Array[StringName] = [&"frog"]
 ## id -> name, short name (used in stage names), price in golden scales, description.
 const ENTRIES := {
 	&"kohaku": ["Koi", "Koi", 0, "The red and white climber."],
-	&"ogon": ["Golden Ogon", "Koi", 60, "A koi of plain, warm gold."],
-	&"asagi": ["Blue Asagi", "Koi", 150, "Blue scales over a red belly."],
-	&"showa": ["Black Showa", "Koi", 300, "Ink black with red and white."],
-	&"tancho": ["Red-cap Tancho", "Koi", 500, "White, with one red sun."],
-	&"salmon": ["Salmon", "Salmon", 800, "Born to leap up waterfalls."],
-	&"puffer": ["Pufferfish", "Puffer", 1200, "Round, spiny and pleased."],
-	&"tuna": ["Tuna", "Tuna", 1700, "A sleek swimmer of open seas."],
-	&"swordfish": ["Swordfish", "Swordfish", 2300, "A long bill that points the way."],
-	&"angler": ["Anglerfish", "Angler", 3200, "Brings a little lamp to the dark."],
-	&"frog": ["Frog", "Frog", 5500, "Not a fish, and proud to climb."],
+	&"ogon": ["Golden Ogon", "Koi", 150, "A koi of plain, warm gold."],
+	&"asagi": ["Blue Asagi", "Koi", 1500, "Blue scales over a red belly."],
+	&"showa": ["Black Showa", "Koi", 3000, "Ink black with red and white."],
+	&"tancho": ["Red-cap Tancho", "Koi", 4500, "White, with one red sun."],
+	&"salmon": ["Salmon", "Salmon", 6000, "Born to leap up waterfalls."],
+	&"puffer": ["Pufferfish", "Puffer", 8000, "Round, spiny and pleased."],
+	&"tuna": ["Tuna", "Tuna", 10000, "A sleek swimmer of open seas."],
+	&"swordfish": ["Swordfish", "Swordfish", 12000, "A long bill that points the way."],
+	&"angler": ["Anglerfish", "Angler", 15000, "Brings a little lamp to the dark."],
+	&"frog": ["Frog", "Frog", 20000, "Not a fish, and proud to climb."],
 }
 
 

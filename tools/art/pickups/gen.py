@@ -15,7 +15,9 @@ SCALE = 3
 INK = "#1d1a19"
 # x0, y0, width, height
 RECTS = {"lotus": (-38, -46, 76, 74), "charm": (-28, -32, 56, 68), "scale": (-26, -26, 52, 52),
-         "sparkle": (-10, -10, 20, 20), "halo": (-40, -40, 80, 80)}
+         "sparkle": (-10, -10, 20, 20), "halo": (-40, -40, 80, 80),
+         "scale_rich": (-38, -30, 76, 60), "scale_ornate": (-34, -34, 68, 68),
+         "scale_shine": (-30, -30, 60, 60), "rays": (-50, -50, 100, 100)}
 
 DEFS = """<defs>
 <filter id="ink" x="-20%" y="-20%" width="140%" height="140%">
@@ -26,11 +28,11 @@ DEFS = """<defs>
   <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.3  0 0 0 0 0.15  0 0 0 0 0.1  0 0 0 1 -0.45" result="d"/>
   <feComposite in="d" in2="SourceAlpha" operator="in" result="c"/>
   <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="c"/></feMerge></filter>
-<filter id="rim" filterUnits="userSpaceOnUse" x="-50" y="-50" width="100" height="100">
+<filter id="rim" filterUnits="userSpaceOnUse" x="-55" y="-55" width="110" height="110">
   <feMorphology in="SourceAlpha" operator="dilate" radius="1.6" result="d"/>
   <feFlood flood-color="#fff8e4"/><feComposite in2="d" operator="in" result="c"/>
   <feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<filter id="hc" filterUnits="userSpaceOnUse" x="-50" y="-50" width="100" height="100">
+<filter id="hc" filterUnits="userSpaceOnUse" x="-55" y="-55" width="110" height="110">
   <feMorphology in="SourceAlpha" operator="dilate" radius="4" result="d2"/>
   <feFlood flood-color="#ffffff"/><feComposite in2="d2" operator="in" result="light"/>
   <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="d1"/>
@@ -45,6 +47,9 @@ DEFS = """<defs>
 <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
   <stop offset="0" stop-color="#fff0b0"/><stop offset="0.35" stop-color="#f4c94e"/>
   <stop offset="0.62" stop-color="#d9962c"/><stop offset="0.78" stop-color="#f8d972"/><stop offset="1" stop-color="#a5661a"/></linearGradient>
+<linearGradient id="whitegold" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#fff8cf"/>
+  <stop offset="0.7" stop-color="#ffe680"/><stop offset="1" stop-color="#f2bd3c"/></linearGradient>
 </defs>"""
 
 
@@ -115,6 +120,74 @@ def gold_scale():
     return s
 
 
+SCALE_D = ("M0 20 C-7 14 -19 6 -19 -3 C-19 -10 -15 -13 -11 -12 C-11 -18 -5 -20 0 -18 C5 -20 11 -18 11 -12 "
+           "C15 -13 19 -10 19 -3 C19 6 7 14 0 20 Z")
+
+
+# The same scallop with a whole round top and a blunt foot, so it is never read as a heart.
+ROUND_D = ("M0 19 C-5 19 -19 8 -19 -3 C-19 -10 -15 -13 -11 -12 C-10 -18 -6 -21 0 -21 C6 -21 10 -18 11 -12 "
+           "C15 -13 19 -10 19 -3 C19 8 5 19 0 19 Z")
+
+
+def small_scale(x, y, size, fill):
+    """One scale of the pile: a light gap, a dark outline and two growth arcs."""
+    body = '<path d="%s" fill="none" stroke="#fff6cc" stroke-width="7" stroke-linejoin="round"/>' % ROUND_D
+    body += shape(ROUND_D, fill, 3.0, "#3a1d04")
+    for r in (12.5, 6):
+        body += line("M%s 4 C%s %s %s %s %s 4" % (-r, -r, -r, r, -r, r), "#8a5410", 2.4)
+        body += line("M%s 6.5 C%s %s %s %s %s 6.5" % (1 - r, 1 - r, 2.5 - r, r - 1, 2.5 - r, r - 1), "#fff6cc", 1.6)
+    return '<g transform="translate(%s %s) scale(%s)">%s</g>' % (x, y, size, body)
+
+
+def scale_rich():
+    """Worth more: a little pyramid of three scales, one behind and two in front."""
+    return (small_scale(0, -11, 0.68, "#e3a836") + small_scale(-13, 8, 0.7, "url(#gold)")
+            + small_scale(13, 8, 0.7, "url(#gold)"))
+
+
+def scale_ornate():
+    """Worth most: a golden scale on a scalloped red seal."""
+    pts = [(math.cos(k * math.tau / 10 - math.pi / 2), math.sin(k * math.tau / 10 - math.pi / 2)) for k in range(11)]
+    d = "M%.1f %.1f " % (pts[0][0] * 26, pts[0][1] * 26)
+    for a, b in zip(pts, pts[1:]):
+        mx, my = a[0] + b[0], a[1] + b[1]
+        n = math.hypot(mx, my)
+        d += "Q%.1f %.1f %.1f %.1f " % (mx / n * 35, my / n * 35, b[0] * 26, b[1] * 26)
+    medal = shape(d + "Z", "url(#red)", 2.4, "#3d0b08")
+    medal += '<circle r="23" fill="none" stroke="#f8d972" stroke-width="2.6"/>'
+    return medal + small_scale(0, 0, 0.82, "url(#gold)")
+
+
+def scale_shine():
+    """The shining scale: the same scale, larger, white gold, with a whole round top."""
+    s = shape(ROUND_D, "url(#whitegold)", 2.4, "#6e3d0a")
+    for r in (14, 9, 4.5):
+        s += line("M%s 3 C%s %s %s %s %s 3" % (-r, -r, -r, r, -r, r), "#c8861c", 1.5)
+    for x in (-10, -4, 4, 10):
+        s += line("M0 16 Q%s 9 %s 4" % (x * 0.5, x), "#c8861c", 0.9, 0.8)
+    s += ('<circle cy="6" r="3" fill="#fffef8" stroke="#8a5410" stroke-width="1"/>'
+          '<path d="M-13 -6 C-12 -13 -7 -17 -1 -18" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>')
+    return '<g transform="scale(1.3)">%s</g>' % s
+
+
+def rays(edges=(("#fff8e4", 4.4),)):
+    """Painted rays of light behind the shining scale; turned by the game.
+
+    Their edges are strokes: a dilate filter would square off the slanted tips.
+    """
+    under, over = "", ""
+    for k in range(16):
+        long = k % 2 == 0
+        tip, half = (46, 7.5) if long else (36, 5)
+        d = "M16 %s Q28 %s %s 0 Q28 %s 16 %s Z" % (-half, -half * 0.35, tip, half * 0.35, half)
+        turn = '<g transform="rotate(%s)">%%s</g>' % (k * 22.5)
+        for color, width in edges:
+            under += turn % ('<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round"/>'
+                             % (d, color, width))
+        over += turn % shape(d, "#ffe27a" if long else "#fff6cc", 1.4, "#a5520e")
+    return under + over
+
+
 def sparkle():
     return ('<path d="M0 -9 C1 -2 2 -1 9 0 C2 1 1 2 0 9 C-1 2 -2 1 -9 0 C-2 -1 -1 -2 0 -9 Z" fill="#fffef2" '
             'stroke="#a5661a" stroke-width="0.9"/>')
@@ -139,9 +212,13 @@ def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     files = {}
-    for name, body in (("lotus", lotus()), ("charm", charm()), ("scale", gold_scale())):
+    for name, body in (("lotus", lotus()), ("charm", charm()), ("scale", gold_scale()),
+                       ("scale_rich", scale_rich()), ("scale_ornate", scale_ornate()),
+                       ("scale_shine", scale_shine())):
         files[name] = document(name, body, "rim")
         files[name + "_hc"] = document(name, body, "hc")
+    files["rays"] = document("rays", rays(), "")
+    files["rays_hc"] = document("rays", rays((("#ffffff", 8.4), ("#0c0a0a", 4.8))), "")
     files["sparkle"] = document("sparkle", sparkle(), "")
     files["halo"] = document("halo", halo(), "")
     for name, data in files.items():

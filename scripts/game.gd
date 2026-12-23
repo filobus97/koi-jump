@@ -31,7 +31,9 @@ const WILDLIFE_SCENE := "res://scenes/wildlife.tscn"
 ## The best-height line appears only for records above this (metres).
 const MARKER_MIN_HEIGHT := 20
 ## Shown the first time the koi slips on a wet rock.
-const SLIPPERY_HINT := "Slippery! Steering is weak for a moment"
+const SLIPPERY_HINT := "Wet rock: steering is weak"
+## A shining scale sounds a musical fifth higher.
+const SHINING_PITCH := 1.5
 
 @onready var background: CanvasLayer = $Background
 @onready var platforms_node: Node2D = $World/Platforms
@@ -191,9 +193,12 @@ func _test_pickups() -> bool:
 				AudioManager.play_sfx(&"charm")
 				Progress.record(&"charm")
 			else:
-				GameState.add_scales(1)
-				Progress.record(&"scale")
-				AudioManager.play_sfx(&"scale", 0.0, randf_range(0.95, 1.1))
+				# The counters count value, the number the player sees.
+				var value: int = pk.value
+				GameState.add_scales(value)
+				Progress.record(&"scale", value)
+				var pitch: float = SHINING_PITCH if pk.shining else randf_range(0.95, 1.1)
+				AudioManager.play_sfx(&"scale", 0.0, pitch)
 			pk.collect()
 	return lotus_fired
 

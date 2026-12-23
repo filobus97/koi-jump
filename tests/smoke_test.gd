@@ -23,6 +23,7 @@ const Steering := preload("res://scripts/steering.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Species := preload("res://scripts/species.gd")
+const LevelGenerator := preload("res://scripts/level_generator.gd")
 const KoiArt := preload("res://scripts/koi_art.gd")
 const BreakClock := preload("res://scripts/ui/break_clock.gd")
 const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
@@ -32,6 +33,7 @@ const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 const SHOP_SCENE := "res://scenes/ui/shop_screen.tscn"
 
 const GAME_SCENE := "res://scenes/game.tscn"
+const GAME_SCRIPT := "res://scripts/game.gd"
 const HUD_SCENE := "res://scenes/ui/hud.tscn"
 const PLATFORM_SCENE := "res://scenes/platform.tscn"
 ## Overlay screens with open(), close(), is_open() and `closed`.
@@ -137,6 +139,8 @@ func _run() -> void:
 		_test_main_menu,
 		_test_fish_in_run,
 		_test_hud,
+		_test_scale_values,
+		_test_scale_generator,
 		_test_gameplay,
 		_test_tilt,
 		_test_touch_and_back,
@@ -482,10 +486,6 @@ func _test_prizes() -> void:
 	_check(reward > 0, "first_ripple should have a prize")
 	_check(Progress.achievement_bonus() == 0 and Progress.balance() == 0, "a new player has nothing")
 
-	var packed: PackedScene = load(HUD_SCENE)
-	var hud: CanvasLayer = packed.instantiate()
-	add_child(hud)
-	await _frames(2)
 	var balances: Array[int] = []
 	var on_balance := func(value: int) -> void: balances.append(value)
 	Progress.balance_changed.connect(on_balance)
@@ -495,14 +495,8 @@ func _test_prizes() -> void:
 	_check(Progress.achievement_bonus() == reward and Progress.balance() == reward,
 			"the prize should be in the balance once")
 	_check(balances == [reward], "balance_changed should follow an unlock, got %s" % [balances])
-	_check(int((hud.get("_current") as Dictionary).get("prize", 0)) == reward,
-			"the unlock message should carry the prize")
-	var line: Label = hud.get_node("%MessageText").find_child("Amount", true, false)
-	_check(line != null and line.text == "+%d" % reward, "the unlock message should show the prize")
 	_check(GameState.total_scales == 0 and Progress.progress_of(&"scales_100") == 0,
 			"a prize is not a collected scale")
-	hud.queue_free()
-	await _frames(2)
 
 	# Derived, so loading again never pays again; spending it survives a reload.
 	Progress.save_data()
@@ -972,9 +966,9 @@ func _test_fish_in_run() -> void:
 			"stage names should follow the fish")
 	var hud: Node = _game.get_node("HUD")
 	GameState.set_height(float(Config.EVOLUTION_HEIGHTS[1]))
-	var current: Dictionary = hud.get("_current")
-	_check(str(current.get("text", "")) == "The salmon becomes a\nGolden Salmon!",
-			"the banner should name the salmon")
+	var line: Label = hud.get_node("%Line")
+	_check(line.visible and line.text == "Now a Golden Salmon!",
+			"the news line should name the salmon stage: " + line.text)
 	Progress.add_leaderboard_entry("FIN", 400, 3)
 	Progress.load_data()
 	_check(str(Progress.leaderboard()[0]["fish"]) == "salmon", "the board should remember the fish")
@@ -985,55 +979,176 @@ func _test_fish_in_run() -> void:
 # --- HUD ----------------------------------------------------------------------------
 
 func _test_hud() -> void:
-	print("[smoke] HUD messages")
+	print("[smoke] HUD news line")
 	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+	Settings.set_value(&"high_contrast", true)
 	GameState.start_run()
 	var packed: PackedScene = load(HUD_SCENE)
 	var hud: CanvasLayer = packed.instantiate()
 	add_child(hud)
 	await _frames(3)
 	var pause_button: Control = hud.get_node("%PauseButton")
+	var stats: Control = hud.get_node("%Stats")
+	var line: Label = hud.get_node("%Line")
 	_check(pause_button.size.x >= MIN_TARGET and pause_button.size.y >= MIN_TARGET,
 			"the pause button is only %s" % pause_button.size)
+	_check(not line.visible, "no news at the start")
 
-	hud.call("show_hint", &"first", "First hint")
-	hud.call("show_hint", &"first", "First hint")
-	_check(_hud_count(hud, &"first") == 1, "a hint on screen must not be queued again")
-	hud.call("show_hint", &"second", "Second hint")
-	hud.call("show_hint", &"second", "Second hint")
-	_check(_hud_count(hud, &"second") == 1, "a waiting hint must not be queued twice")
-
-	# A biome name, then an evolution banner that interrupts the hint.
+	# The newest news replaces the older one.
 	hud.call("show_biome", "Salmon River")
 	GameState.set_height(float(Config.EVOLUTION_HEIGHTS[1]))
-	var banner: Control = hud.get_node("%Banner")
-	var message: Control = hud.get_node("%Message")
-	var saw_banner := false
-	var saw_message := false
-	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC * 2
-	while not (hud.get("_current") as Dictionary).is_empty():
-		_check(not (banner.visible and message.visible), "banner and message are shown together")
-		saw_banner = saw_banner or banner.visible
-		saw_message = saw_message or message.visible
-		if _failed or Time.get_ticks_msec() > deadline:
+	_check(_hud_count(hud, &"evolution") == 1 and _hud_count(hud, &"biome Salmon River") == 0,
+			"newer news should replace older news")
+	# A hint replaces news at once, but is not cut: only the newest news waits.
+	hud.call("show_hint", &"first", "First hint")
+	hud.call("show_hint", &"first", "First hint")
+	_check(line.text == "First hint", "the hint should replace the news")
+	hud.call("show_biome", "Salmon River")
+	hud.call("show_biome", "Waterfall Gorge")
+	_check(line.text == "First hint", "a hint must not be cut")
+	_check(_hud_count(hud, &"biome Salmon River") == 0
+			and _hud_count(hud, &"biome Waterfall Gorge") == 1, "only the newest news should wait")
+	if not await _wait_until(func() -> bool: return line.text == "Waterfall Gorge",
+			"the waiting news after the hint"):
+		return
+	if not await _wait_until(func() -> bool: return not line.visible, "the news line to go"):
+		return
+	_check((hud.get("_current") as Dictionary).is_empty(), "the line should be empty")
+
+	# Every text stays short: two lines at most, left, clear of the pause
+	# button and the middle of the screen.
+	var texts: Array[String] = [String(load(GAME_SCRIPT).SLIPPERY_HINT)]
+	for biome_name: String in Biomes.NAMES:
+		texts.append(biome_name)
+	for id: StringName in Species.ORDER:
+		for stage in range(1, Config.EVOLUTION_HEIGHTS.size()):
+			var became: String = Species.stage_name(id, stage)
+			texts.append("Now %s %s!" % [Species.article_for(became), became])
+	for text in texts:
+		hud.call("_show", {"id": &"fit", "text": text, "time": 5.0, "hint": false})
+		await _frames(2)
+		var rect: Rect2 = line.get_global_rect()
+		_check(line.get_line_count() <= 2, "more than two lines: " + text)
+		_check(rect.size.x <= SCREEN_SIZE.x * 0.5 + 0.5 and rect.end.x < pause_button.global_position.x,
+				"the news line is too wide: " + text)
+		_check(rect.position.y >= stats.get_global_rect().end.y and rect.end.y < SCREEN_SIZE.y * 0.4,
+				"the news line is not under the stats: %s %s" % [text, rect])
+		if _failed:
 			break
-		await get_tree().process_frame
-	_check((hud.get("_current") as Dictionary).is_empty(), "the HUD messages never finished")
-	_check(saw_banner and saw_message, "both the banner and a message should have been shown")
 	hud.queue_free()
 	await _frames(2)
+	_fresh_state()
 
 
 ## How often a message id is on screen or waiting.
 func _hud_count(hud: Node, id: StringName) -> int:
 	var count := 0
-	var current: Dictionary = hud.get("_current")
-	if current.get("id", &"") == id:
-		count += 1
-	for item: Dictionary in hud.get("_queue"):
-		if item["id"] == id:
+	for message: Dictionary in [hud.get("_current"), hud.get("_next")]:
+		if message.get("id", &"") == id:
 			count += 1
 	return count
+
+
+# --- Golden scales ------------------------------------------------------------------
+
+## Collecting adds the pickup's value to the balance, the run and the total.
+func _test_scale_values() -> void:
+	print("[smoke] scale values")
+	_fresh_state()
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_clear_level()
+	var player: Node2D = _game.get_player()
+	var generator: Node = _game.get_node("LevelGenerator")
+	var ordinary: int = Config.SCALE_VALUES.back()
+	var shining: int = ordinary * Config.SHINING_FACTOR
+	var expected := 0
+	for value: int in [ordinary, shining]:
+		var pickup: Node2D = generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
+				player.position, value, value == shining)
+		if not await _wait_until(func() -> bool: return not pickup.active, "the scale to be taken"):
+			return
+		expected += value
+		var run: Dictionary = Progress.get("_run")
+		_check(GameState.scales == expected and GameState.total_scales == expected,
+				"a scale of %d was not counted once: %d" % [value, GameState.scales])
+		_check(int(run.get(&"scale", 0)) == expected, "the run counter should count value")
+		_check(Progress.balance() == expected + Progress.achievement_bonus(),
+				"the balance should count value once")
+	await _end_game()
+	_fresh_state()
+
+
+## Climbs generated levels: values follow the place, shining scales are rare,
+## never near the start and in reach of a platform below; pooled nodes reset.
+func _test_scale_generator() -> void:
+	print("[smoke] generated scales")
+	_check(Config.SCALE_VALUES.size() == Biomes.NAMES.size(), "one scale value per place")
+	for i in range(1, Config.SCALE_VALUES.size()):
+		_check(Config.SCALE_VALUES[i] >= Config.SCALE_VALUES[i - 1], "scale values must not fall")
+	var climb_m: float = Biomes.START_HEIGHTS.back() + 300.0
+	for level_seed in [1, 2, 3]:
+		var platforms := Node2D.new()
+		var pickups := Node2D.new()
+		var generator: Node = LevelGenerator.new()
+		add_child(platforms)
+		add_child(pickups)
+		add_child(generator)
+		generator.setup(platforms, pickups)
+		generator.set_seed(level_seed)
+		generator.reset(Vector2(Config.WORLD_WIDTH * 0.5, 0.0))
+		var seen: Dictionary = {}
+		var shining := 0
+		var climbed := 0.0
+		while climbed <= climb_m * Config.PIXELS_PER_METER and not _failed:
+			generator.update(-climbed - 640.0, -climbed + 640.0, climbed / Config.PIXELS_PER_METER)
+			for pickup in generator.pickups:
+				if pickup.kind != PickupScript.Kind.GOLD_SCALE or seen.has(pickup.position):
+					continue
+				seen[pickup.position] = true
+				var height_m: float = maxf(0.0, -pickup.position.y) / Config.PIXELS_PER_METER
+				var wanted: int = Config.SCALE_VALUES[Biomes.biome_at(height_m)]
+				if pickup.shining:
+					shining += 1
+					wanted *= Config.SHINING_FACTOR
+					_check(height_m >= LevelGenerator.SHINING_MIN_HEIGHT,
+							"a shining scale at only %d m" % int(height_m))
+					_check(_has_perch(generator, pickup), "a shining scale out of reach at %d m" % int(height_m))
+				_check(pickup.value == wanted,
+						"a scale at %d m is worth %d, not %d" % [int(height_m), pickup.value, wanted])
+			climbed += 640.0
+		var least: int = int(climb_m / (LevelGenerator.SHINING_GAP.y * 2.0))
+		_check(shining >= least, "only %d shining scales in %d m" % [shining, int(climb_m)])
+
+		var pooled: Node2D = generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
+				Vector2.ZERO, Config.SCALE_VALUES.back(), true)
+		pooled.collect()
+		pooled.deactivate()
+		pooled.setup(PickupScript.Kind.GOLD_SCALE, Vector2.ZERO)
+		_check(pooled.value == 1 and not pooled.shining and pooled.active and pooled.visible
+				and pooled.scale == Vector2.ONE and pooled.modulate == Color.WHITE,
+				"a pooled pickup was not reset")
+		generator.queue_free()
+		platforms.queue_free()
+		pickups.queue_free()
+		await _frames(2)
+
+
+## A still, dry platform below the pickup from whose jump it can be reached.
+func _has_perch(generator: Node, pickup: Node2D) -> bool:
+	var jump_time: float = Config.JUMP_VELOCITY / Config.GRAVITY
+	var apex: float = Config.JUMP_VELOCITY * jump_time * 0.5
+	for platform in generator.platforms:
+		if platform.kind != PlatformScript.Kind.ROCK and platform.kind != PlatformScript.Kind.LILY_PAD:
+			continue
+		var rise: float = platform.top_y() - pickup.position.y
+		var side: float = absf(platform.position.x - pickup.position.x)
+		side = minf(side, Config.WORLD_WIDTH - side)
+		if rise > 0.0 and rise <= apex + PlayerScript.FEET_OFFSET + pickup.radius \
+				and side <= platform.half_width + Config.MOVE_SPEED * jump_time:
+			return true
+	return false
 
 
 # --- Stage 4: play the real game ----------------------------------------------
@@ -1393,12 +1508,16 @@ func _test_marker_and_biomes() -> void:
 	for biome in range(1, Biomes.NAMES.size()):
 		var metres: float = Biomes.START_HEIGHTS[biome] + 5.0
 		_teleport(metres)
+		if not await _wait_until(func() -> bool: return GameState.height_m >= int(metres),
+				"the height to follow"):
+			return
+		await _physics_frames(1)
+		_check(_hud_count(hud, StringName("biome " + Biomes.NAMES[biome])) == 1,
+				Biomes.NAMES[biome] + " was not announced")
 		if not await _wait_until(func() -> bool: return not moods.is_empty() and moods.back() == biome,
 				"the background to reach " + Biomes.NAMES[biome]):
 			return
 		_check(GameState.height_m >= int(Biomes.START_HEIGHTS[biome]), "the height did not follow")
-		_check(_hud_count(hud, StringName("biome " + Biomes.NAMES[biome])) == 1,
-				Biomes.NAMES[biome] + " was not announced")
 		var start_y: float = generator.get("_start_y")
 		for platform in generator.platforms:
 			var height_m: float = maxf(0.0, start_y - platform.position.y) / Config.PIXELS_PER_METER
@@ -1445,9 +1564,7 @@ func _test_slippery_hint() -> void:
 	_check(_hud_count(hud, &"slippery") == 1, "the first wet rock should show the hint")
 	_check(Progress.has_seen_hint(&"slippery"), "the hint should be remembered")
 
-	(hud.get("_queue") as Array).clear()
-	hud.set("_current", {})
-	hud.call("_show_next")
+	hud.call("_show", {})
 	if not await _land_on(PlatformScript.Kind.WET_ROCK):
 		return
 	_check(_hud_count(hud, &"slippery") == 0, "the hint was shown twice")
@@ -1522,6 +1639,9 @@ func _test_game_over_entry() -> void:
 	_check(game_over.get_node("%EntryHolder").get_node_or_null("NameEntry") == null,
 			"a height of 0 must not ask for a name")
 	_check(game_over.get_node("%Buttons").visible, "the buttons should show at once")
+	_check(game_over.get_node("%Achievements").visible
+			== (game_over.get_node("%Unlocked").get_child_count() > 0),
+			"the achievement section should only show with achievements")
 	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
 			"Try Again should have the focus")
 	await _end_game()
@@ -1588,20 +1708,20 @@ func _test_game_over_prizes() -> void:
 		(entry.get("ok_button") as Button).pressed.emit()
 		await _frames(3)
 		var box: Node = game_over.get_node("%Unlocked")
-		var lines: int = box.get_child_count()
-		_check(lines >= 1 and lines <= 3, "expected one to three prize lines, got %d" % lines)
+		_check((game_over.get_node("%Achievements") as Control).visible and box.get_child_count() >= 1,
+				"the achievements should be listed")
 		var amounts: Array[Node] = box.find_children("Amount", "Label", true, false)
-		_check(not amounts.is_empty() and (amounts[0] as Label).text.begins_with("+"),
-				"the summary should show the prizes")
-		_check_panel_fits(panel, "game over with prizes at text size 1.3")
+		_check(amounts.size() == box.get_child_count() and (amounts[0] as Label).text.begins_with("+"),
+				"every achievement should show its prize")
+		_check_results_fit(game_over, "game over with prizes at text size 1.3")
 		await _end_game()
 	_fresh_state()
 
 
 # --- Many achievements at once ---------------------------------------------------
 
-## A first run can unlock many at once: short messages during the run, and a
-## game over panel that still fits.
+## A first run can unlock many at once: nothing about them during the run, and
+## a results screen that lists all of them, scrolls and still fits.
 func _test_many_achievements() -> void:
 	print("[smoke] many achievements at once")
 	const COUNT := 10
@@ -1617,51 +1737,87 @@ func _test_many_achievements() -> void:
 		await _frames(2)
 		_clear_level()
 		var hud: Node = _game.get_node("HUD")
-		(hud.get("_queue") as Array).clear()
-		hud.set("_current", {})
-		hud.call("_show_next")
-
-		var total := 0
-		var rest := 0
-		var unlocked := 0
+		var ids: Array[StringName] = []
+		var on_unlocked := func(id: StringName) -> void: ids.append(id)
+		Progress.achievement_unlocked.connect(on_unlocked)
 		for achievement in Progress.all_achievements():
-			if unlocked == COUNT or Progress.is_unlocked(achievement["id"]):
+			if ids.size() == COUNT or Progress.is_unlocked(achievement["id"]):
 				continue
 			Progress.call("_unlock", achievement["id"])
-			total += int(achievement["reward"])
-			if unlocked >= 2:
-				rest += int(achievement["reward"])
-			unlocked += 1
-		var messages: Array = [hud.get("_current")] + (hud.get("_queue") as Array)
-		_check(messages.size() == 3, "expected two messages and a summary, got %d" % messages.size())
-		var summary: Dictionary = messages.back()
-		_check(str(summary.get("text", "")) == "%d more achievements!" % (COUNT - 2)
-				and int(summary.get("prize", 0)) == rest, "the summary message is wrong: %s" % summary)
+		await _frames(3)
+		_check_quiet_hud(hud, ids)
 
 		GameState.set_height(9999.0 if qualifies else 10.0)
 		_drop_koi()
 		var game_over: CanvasLayer = _game.get_node("GameOver")
 		if not await _wait_until(func() -> bool: return game_over.visible, "the game over panel"):
 			return
+		var section: Control = game_over.get_node("%Achievements")
 		var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
 		_check((entry != null) == qualifies, "wrong name entry for the height")
 		if entry != null:
+			_check(not section.visible, "achievements must wait for the initials")
 			var shown_at: int = entry.get("_shown_at")
 			if not await _wait_until(func() -> bool: return Time.get_ticks_msec() - shown_at >= 500,
 					"the name entry to arm"):
 				return
 			(entry.get("ok_button") as Button).pressed.emit()
 		await _frames(4)
-		var box: Node = game_over.get_node("%Unlocked")
-		_check(box.get_child_count() == 3, "expected two achievements and one line for the rest")
-		var amounts: Array[Node] = box.find_children("Amount", "Label", true, false)
-		var last_text: String = (amounts.back() as Label).text
-		_check(last_text.begins_with("and ") and last_text.ends_with("in total"),
-				"the rest should be summed up: " + last_text)
-		_check_panel_fits(game_over.get_node("Root/Center/Panel"),
-				"game over with many achievements at text size 1.3")
+		Progress.achievement_unlocked.disconnect(on_unlocked)
+
+		var box: Control = game_over.get_node("%Unlocked")
+		_check(section.visible and box.get_child_count() == ids.size(),
+				"expected %d rows, got %d" % [ids.size(), box.get_child_count()])
+		var titles: Array[String] = []
+		for row: Node in box.get_children():
+			titles.append((row.get_node("Title") as Label).text)
+			_check((row as Control).mouse_filter == Control.MOUSE_FILTER_PASS,
+					"a row would block the drag that scrolls")
+		var total := 0
+		for achievement in Progress.all_achievements():
+			if ids.has(achievement["id"]):
+				total += int(achievement["reward"])
+				_check(titles.has(str(achievement["title"])), "missing: " + str(achievement["title"]))
+		var sum: Label = section.find_child("Total", true, false).find_child("Amount", true, false)
+		_check(sum != null and sum.text == "+%d" % total, "the total is wrong")
+
+		var scroll: ScrollContainer = game_over.get_node("%AchievementsScroll")
+		_check(box.size.y > scroll.size.y + 1.0, "ten rows should scroll")
+		_check(scroll.get_v_scroll_bar().visible, "the scrollbar should show")
+		var first_row: Control = box.get_child(0)
+		_check(scroll.size.y >= first_row.size.y, "not even one row is in view")
+		scroll.scroll_vertical = int(box.size.y)
+		await _frames(2)
+		var last: Control = box.get_child(box.get_child_count() - 1)
+		_check(last.get_global_rect().end.y <= scroll.get_global_rect().end.y + 1.0,
+				"the last row cannot be reached")
+		_check_results_fit(game_over, "game over with many achievements at text size 1.3")
 		await _end_game()
 	_fresh_state()
+
+
+## No HUD label mentions an achievement during a run.
+func _check_quiet_hud(hud: Node, ids: Array[StringName]) -> void:
+	var titles: Array[String] = []
+	for achievement in Progress.all_achievements():
+		if ids.has(achievement["id"]):
+			titles.append(str(achievement["title"]))
+	for node: Node in hud.find_children("*", "Label", true, false):
+		var label := node as Label
+		if not label.is_visible_in_tree():
+			continue
+		_check(not label.text.contains("chievement"), "the HUD shows: " + label.text)
+		for title in titles:
+			_check(not label.text.contains(title), "the HUD names an achievement: " + label.text)
+
+
+## The panel fits, and Try Again is on screen without scrolling.
+func _check_results_fit(game_over: Node, what: String) -> void:
+	_check_panel_fits(game_over.get_node("Root/Center/Panel"), what)
+	var button: Control = game_over.get_node("%RestartButton")
+	var rect: Rect2 = button.get_global_rect()
+	_check(button.is_visible_in_tree() and rect.position.y >= 0.0 and rect.end.y <= SCREEN_SIZE.y,
+			what + ": Try Again is off screen %s" % rect)
 
 
 # --- Break reminder on screen -----------------------------------------------------------
@@ -1916,10 +2072,6 @@ func _hold_koi(count: int) -> void:
 # --- Steering bot --------------------------------------------------------------
 
 func _physics_process(_delta: float) -> void:
-	if _game != null and _game.is_inside_tree():
-		var hud: Node = _game.get_node("HUD")
-		_check(not (hud.get_node("%Banner").visible and hud.get_node("%Message").visible),
-				"banner and message are shown together during play")
 	if not _bot_enabled or _game == null or _game.run_over:
 		return
 	var player: Node2D = _game.get_player()

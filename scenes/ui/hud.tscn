@@ -1,7 +1,6 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
-[ext_resource type="Script" path="res://scripts/ui/medal.gd" id="2_medal"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/icon_pause.png" id="3_pause"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/icon_scale.png" id="4_scale"]
 [ext_resource type="Script" path="res://scripts/ui/evolution_meter.gd" id="5_meter"]
@@ -37,31 +36,37 @@ theme_override_constants/margin_bottom = 24
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Stats" type="PanelContainer" parent="Root/Margin/TopBar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 0)
+[node name="Column" type="VBoxContainer" parent="Root/Margin/TopBar"]
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Stats" type="PanelContainer" parent="Root/Margin/TopBar/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
 theme_type_variation = &"Plaque"
 
-[node name="VBox" type="VBoxContainer" parent="Root/Margin/TopBar/Stats"]
+[node name="VBox" type="VBoxContainer" parent="Root/Margin/TopBar/Column/Stats"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="HeightLabel" type="Label" parent="Root/Margin/TopBar/Stats/VBox"]
+[node name="HeightLabel" type="Label" parent="Root/Margin/TopBar/Column/Stats/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"ScoreLabel"
 text = "0 m"
 
-[node name="ScaleRow" type="HBoxContainer" parent="Root/Margin/TopBar/Stats/VBox"]
+[node name="ScaleRow" type="HBoxContainer" parent="Root/Margin/TopBar/Column/Stats/VBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="ScaleIcon" type="TextureRect" parent="Root/Margin/TopBar/Stats/VBox/ScaleRow"]
+[node name="ScaleIcon" type="TextureRect" parent="Root/Margin/TopBar/Column/Stats/VBox/ScaleRow"]
 custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 size_flags_vertical = 4
@@ -70,18 +75,28 @@ texture = ExtResource("4_scale")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ScalesLabel" type="Label" parent="Root/Margin/TopBar/Stats/VBox/ScaleRow"]
+[node name="ScalesLabel" type="Label" parent="Root/Margin/TopBar/Column/Stats/VBox/ScaleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"SmallLabel"
 text = "0"
 
-[node name="Meter" type="Control" parent="Root/Margin/TopBar/Stats/VBox"]
+[node name="Meter" type="Control" parent="Root/Margin/TopBar/Column/Stats/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(240, 64)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("5_meter")
+
+[node name="Line" type="Label" parent="Root/Margin/TopBar/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_type_variation = &"SmallLabel"
+text = "Now a Golden Koi!"
+autowrap_mode = 3
 
 [node name="Spacer" type="Control" parent="Root/Margin/TopBar"]
 layout_mode = 2
@@ -99,61 +114,3 @@ theme_type_variation = &"HudButton"
 icon = ExtResource("3_pause")
 icon_alignment = 1
 expand_icon = true
-
-[node name="BannerHolder" type="VBoxContainer" parent="Root"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_top = 270.0
-offset_bottom = 430.0
-grow_horizontal = 2
-mouse_filter = 2
-
-[node name="Banner" type="Label" parent="Root/BannerHolder"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(600, 0)
-layout_mode = 2
-size_flags_horizontal = 4
-mouse_filter = 2
-theme_type_variation = &"HeaderLabel"
-text = "The koi becomes a Golden Koi!"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="Message" type="PanelContainer" parent="Root/BannerHolder"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(600, 0)
-layout_mode = 2
-size_flags_horizontal = 4
-mouse_filter = 2
-theme_type_variation = &"Plaque"
-
-[node name="HBox" type="HBoxContainer" parent="Root/BannerHolder/Message"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 14
-
-[node name="MessageMedal" type="TextureRect" parent="Root/BannerHolder/Message/HBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(84, 96)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-script = ExtResource("2_medal")
-
-[node name="MessageText" type="VBoxContainer" parent="Root/BannerHolder/Message/HBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="MessageLabel" type="Label" parent="Root/BannerHolder/Message/HBox/MessageText"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-text = "Hint"
-horizontal_alignment = 1
-autowrap_mode = 3

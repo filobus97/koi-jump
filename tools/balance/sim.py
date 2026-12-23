@@ -16,6 +16,11 @@ def source(name):
     return (ROOT / "scripts" / name).read_text()
 
 
+def vector(name, text):
+    x, y = re.search(r"const %s := Vector2\(([\d.]+), ([\d.]+)\)" % name, text).groups()
+    return float(x), float(y)
+
+
 def constants(name):
     """Plain number constants of a GDScript file."""
     found = re.findall(r"^const (\w+) := (-?[\d.]+)\s*$", source(name), re.M)
@@ -41,6 +46,14 @@ CHARM_SPEED = C["CHARM_SPEED"]
 MAX_GAP = C["MAX_SAFE_GAP"]
 PPM = C["PIXELS_PER_METER"]
 MAX_DIFF_H = C["MAX_DIFFICULTY_HEIGHT"]
+VALUES = [int(v) for v in re.search(r"const SCALE_VALUES: Array\[int\] = \[(.*?)\]",
+                                    source("config.gd")).group(1).split(",")]
+PLACES = [float(v) for v in re.search(r"const START_HEIGHTS: Array\[float\] = \[(.*?)\]",
+                                      source("biomes.gd"), re.S).group(1).split(",") if v.strip()]
+SHINING = int(C["SHINING_FACTOR"])
+SHINE_GAP = vector("SHINING_GAP", source("level_generator.gd"))
+SHINE_OFFSET = vector("SHINING_OFFSET", source("level_generator.gd"))
+SHINE_RISE = vector("SHINING_RISE", source("level_generator.gd"))
 TERMINAL = P["TERMINAL_FALL_SPEED"]
 FEET = P["FEET_OFFSET"]
 HALF = P["HALF_WIDTH"]
@@ -62,6 +75,14 @@ SKILLS = {
     1.0: (0.12, 18.0, 0.012, 0.95, 0.70),
 }
 PERFECT = (0.0, 0.0, 0.0, 1.0, 0.3)
+
+
+## Share of the shining scales a player tries to fetch. ASSUMED.
+TEMPT = 0.6
+
+
+def place_of(height_m):
+    return max(i for i, start in enumerate(PLACES) if height_m >= start)
 
 
 def skill_params(s):
@@ -89,7 +110,10 @@ class Level:
     def __init__(self, rng):
         self.r = rng
         self.platforms = []
-        self.pickups = []  # [kind, x, y, active, cooldown]
+        self.pickups = []  # [kind, x, y, active, cooldown, value, shining]
+        self.dry = 0
+        self.next_shining = G["SHINING_MIN_HEIGHT"] + rng.random() * SHINE_GAP[1]
+        self.perch_y = None
         self.count = 0
         self.last_kind = -1
         self.last_charm = -1000.0
@@ -123,7 +147,13 @@ class Level:
         kind = self._kind(d, h, intro)
         x = self._x_away(self.last_x)
         plat = self._platform(kind, x, y, d)
+        if self.perch_y is not None and h >= self.next_shining:
+            self._shining(self.last_x, self.perch_y, x)
+            self.next_shining = h + r.uniform(*SHINE_GAP)
+        count = len(self.pickups)
         self._pickups(plat, x, y, h, intro)
+        lotus = len(self.pickups) > count and self.pickups[-1][0] == LOTUS
+        self.perch_y = y if not intro and kind in (ROCK, LILY) and not lotus else None
         gap = self._gap(d)
         if not intro and h > G["CRUMBLE_MIN_HEIGHT"] and gap >= 110.0 \
                 and r.random() < 0.08 + 0.27 * d:
@@ -176,12 +206,24 @@ class Level:
         self.platforms.append(p)
         return p
 
-    def _pickup(self, kind, x, y):
-        self.pickups.append([kind, x, y, True, 0.0])
+    def _pickup(self, kind, x, y, value=0, shining=False):
+        self.pickups.append([kind, x, y, True, 0.0, value, shining])
+
+    def _gold(self, x, y, shining=False):
+        value = VALUES[place_of(max(0.0, -y) / PPM)] * (SHINING if shining else 1)
+        self._pickup(SCALE, x, y, value, shining)
+
+    def _shining(self, x, y, next_x):
+        offset = self.r.uniform(*SHINE_OFFSET)
+        side = -1.0 if next_x > x else 1.0
+        if not 30.0 <= x + side * offset <= WIDTH - 30.0:
+            side = -side
+        sx = min(max(x + side * offset, 30.0), WIDTH - 30.0)
+        self._gold(sx, y - self.r.uniform(*SHINE_RISE), True)
 
     def _scale_above(self, x, y):
         sx = min(max(x + self.r.uniform(-30.0, 30.0), 30.0), WIDTH - 30.0)
-        self._pickup(SCALE, sx, y - self.r.uniform(70.0, 120.0))
+        self._gold(sx, y - self.r.uniform(70.0, 120.0))
 
     def _pickups(self, plat, x, y, h, intro):
         r = self.r
@@ -199,11 +241,15 @@ class Level:
             self._pickup(LOTUS, x + r.uniform(-25.0, 25.0), y - 18.0)
             plat.lotus = True
             return
-        if r.random() < G["SCALE_CHANCE"]:
+        self.dry += 1
+        low, high = G["SCALE_CHANCE_LOW"], G["SCALE_CHANCE_HIGH"]
+        chance = low + (high - low) * min(max(h / G["SCALE_THIN_HEIGHT"], 0.0), 1.0)
+        if r.random() < chance or self.dry >= G["SCALE_MAX_DRY"]:
+            self.dry = 0
             if r.random() < G["SCALE_LINE_CHANCE"]:
                 base = y - r.uniform(70.0, 90.0)
                 for i in range(3):
-                    self._pickup(SCALE, cx, base - 45.0 * i)
+                    self._gold(cx, base - 45.0 * i)
             else:
                 self._scale_above(x, y)
 
@@ -229,7 +275,10 @@ def wrap_delta(a, b):
 
 
 class Bot:
-    def __init__(self, params, rng):
+    def __init__(self, params, rng, tempt=TEMPT):
+        self.tempt = tempt
+        self.shine = None
+        self.seen = {}  # shining pickup -> will this player go for it?
         self.react, self.aim, self.lapse, self.lead, self.greed = params
         self.r = rng
         self.target = None
@@ -251,6 +300,30 @@ class Bot:
             self.error = self.r.gauss(0.0, self.aim)
         self.pending = True
 
+    def wants(self, k):
+        key = id(k)
+        if key not in self.seen:
+            self.seen[key] = self.r.random() < self.tempt
+        return self.seen[key]
+
+    def look_for_shine(self, x, y, vx, vy, level, accel):
+        if vy >= 0:
+            return None
+        apex = y - vy * vy / (2 * GRAVITY)
+        for k in level.pickups:
+            # Also one already passed on the way up: it can be met coming down.
+            if not k[6] or not k[3] or not (apex - 25.0 <= k[2] < self.launch - 60.0):
+                continue
+            if not self.wants(k):
+                continue
+            # Time until the koi has passed this height again, on the way down.
+            fall = max(k[2] - apex, 0.0)
+            t = -vy / GRAVITY + math.sqrt(2 * fall / GRAVITY)
+            delta = wrap_delta(x, k[1])
+            if abs(delta) - 40.0 <= reach(max(t - 0.05, 0.0), vx if delta >= 0 else -vx, accel):
+                return k
+        return None
+
     def plan(self, x, y, vx, vy, level, bottom, slipping):
         feet = y + FEET
         rise = vy * vy / (2 * GRAVITY) if vy < 0 else 0.0
@@ -258,6 +331,8 @@ class Bot:
         up = -vy / GRAVITY if vy < 0 else 0.0
         accel = SLIP_ACCEL if slipping else ACCEL
         self.higher = None
+        shines = [k for k in level.pickups if k[6] and k[3] and k[2] < feet - 60.0
+                  and self.wants(k)]
         best = None
         best_score = -1e9
         for p in level.platforms:
@@ -279,16 +354,21 @@ class Bot:
             # Higher is better; far, moving, breaking or wet ones less so.
             score = (bottom - p.y) - 0.35 * dist - abs(p.vx) * 0.3
             score += 400.0 if p.y < self.launch - 20.0 else 0.0
+            # The platform a wanted shining scale hangs by is worth the stop.
+            for k in shines:
+                if 140.0 < p.y - k[2] < 250.0 and abs(p.x - k[1]) <= SHINE_OFFSET[1] + 10.0:
+                    score += 600.0
             score -= (p.kind == CRUMBLE) * 40.0 + (p.kind == WET) * 30.0 - p.lotus * 90.0
             if score > best_score:
                 best, best_score = p, score
         self.target = best
         self.scale = None
-        if best is None or self.r.random() > self.greed:
+        self.shine = self.look_for_shine(x, y, vx, vy, level, accel)
+        if self.shine is not None or best is None or self.r.random() > self.greed:
             return
         top = min(apex - FEET, y)
         for k in level.pickups:
-            if k[0] == LOTUS or not k[3] or not (top - 20.0 <= k[2] < y):
+            if k[0] == LOTUS or k[6] or not k[3] or not (top - 20.0 <= k[2] < y):
                 continue
             # Worth it only if both the pickup and the platform stay in reach.
             a = abs(wrap_delta(x, k[1]))
@@ -308,6 +388,14 @@ class Bot:
         t = self.target
         if self.pending or t is None or not t.active or (vy > 0 and y + FEET > t.y + 4.0):
             self.pending = False
+            self.plan(x, y, vx, vy, level, bottom, slipping)
+            t = self.target
+        k = self.shine
+        if k is not None:
+            if k[3] and not (vy > 0 and y > k[2] + 35.0):
+                return steer(x, (k[1] + self.error) % WIDTH, SLIP_ACCEL if slipping else ACCEL)
+            # Got it or missed it: find the way on from here.
+            self.seen[id(k)] = False
             self.plan(x, y, vx, vy, level, bottom, slipping)
             t = self.target
         if self.scale is not None:
@@ -341,11 +429,11 @@ def steer(x, target, accel=ACCEL):
     return math.copysign(goal, delta)
 
 
-def run(params, seed, max_seconds=1800.0, max_height=None):
+def run(params, seed, max_seconds=1800.0, max_height=None, tempt=TEMPT):
     """One run. Returns the counters game.gd reports."""
     rng = random.Random(seed)
     level = Level(rng)
-    bot = Bot(params, random.Random(seed * 7919 + 1))
+    bot = Bot(params, random.Random(seed * 7919 + 1), tempt)
     x, y, vx, vy = WIDTH * 0.5, 0.0, 0.0, -JUMP
     bot.bounced(y + FEET)
     cam = -VIEW_H * 0.25
@@ -353,10 +441,12 @@ def run(params, seed, max_seconds=1800.0, max_height=None):
     axis = 0.0
     time = 0.0
     out = dict(h=0, scale=0, bounce=0, lotus=0, charm=0, wet_rock=0, crumble=0, wrap=0,
-               pure_height=0, spawned=0)
+               pure_height=0, shining=0, shining_value=0)
+    by_place = [[0.0, 0] for _ in PLACES]  # seconds and value collected there
     height = 0.0
     while time < max_seconds:
         time += DT
+        by_place[place_of(height)][0] += DT
         prev_feet = y + FEET
         bottom = cam + VIEW_H * 0.5
         wanted = bot.axis(x, y, vx, vy, level, bottom + M["FALL_MARGIN"], slip > 0.0)
@@ -416,7 +506,11 @@ def run(params, seed, max_seconds=1800.0, max_height=None):
                     charm = CHARM_TIME
                     out["charm"] += 1
                 else:
-                    out["scale"] += 1
+                    out["scale"] += k[5]
+                    by_place[place_of(max(0.0, -k[2]) / PPM)][1] += k[5]
+                    if k[6]:
+                        out["shining"] += 1
+                        out["shining_value"] += k[5]
 
         if not fired and falling:
             best = None
@@ -449,6 +543,7 @@ def run(params, seed, max_seconds=1800.0, max_height=None):
             break
         if max_height and height >= max_height:
             break
+    out["places"] = by_place
     out["h"] = int(height)
     out["t"] = round(time, 2)
     out["max_gap"] = max(level.safe_gaps)

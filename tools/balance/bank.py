@@ -11,7 +11,8 @@ import sim
 
 LEVELS = [i / 10 for i in range(11)]
 OUT = Path(__file__).with_name("bank.json")
-KEYS = ["t", "h", "scale", "bounce", "lotus", "charm", "wet_rock", "crumble", "wrap", "pure_height"]
+KEYS = ["t", "h", "scale", "bounce", "lotus", "charm", "wet_rock", "crumble", "wrap", "pure_height",
+        "shining", "shining_value"]
 
 
 def level(args):

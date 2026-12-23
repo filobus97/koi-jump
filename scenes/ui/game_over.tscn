@@ -79,10 +79,37 @@ text = "Best: 0 m"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Unlocked" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
+[node name="Achievements" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="AchievementsHeader" type="HBoxContainer" parent="Root/Center/Panel/VBox/Achievements"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 0
+theme_override_constants/separation = 10
+
+[node name="AchievementsTitle" type="Label" parent="Root/Center/Panel/VBox/Achievements/AchievementsHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SmallLabel"
+text = "Achievements unlocked"
+autowrap_mode = 3
+
+[node name="AchievementsScroll" type="ScrollContainer" parent="Root/Center/Panel/VBox/Achievements"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+scroll_deadzone = 12
+
+[node name="Unlocked" type="VBoxContainer" parent="Root/Center/Panel/VBox/Achievements/AchievementsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+theme_override_constants/separation = 6
 
 [node name="EntryHolder" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true

@@ -39,12 +39,27 @@ const CRUMBLE_MIN_HEIGHT := 50.0
 const CHARM_MIN_HEIGHT := 40.0
 const CHARM_MIN_SPACING := 60.0
 
-## Pickup chances per safe platform.
-const SCALE_CHANCE := 0.30
+## Pickup chances per safe platform. Scales are common low down and rarer (but
+## worth more, Config.SCALE_VALUES) higher up.
+const SCALE_CHANCE_LOW := 0.36
+const SCALE_CHANCE_HIGH := 0.15
+## Height (metres) from which the chance stays at SCALE_CHANCE_HIGH.
+const SCALE_THIN_HEIGHT := 1550.0
+## After this many platforms in a row without a scale, the next one gets one.
+const SCALE_MAX_DRY := 14
 const SCALE_LINE_CHANCE := 0.06
 const LOTUS_CHANCE := 0.06
 const CHARM_CHANCE := 0.015
 const INTRO_SCALE_CHANCE := 0.2
+
+## Shining scales: one every SHINING_GAP metres (random in that range), the first
+## one above SHINING_MIN_HEIGHT. Each floats beside a static platform, away from
+## the next one, close enough to fetch and still land on the same platform again.
+const SHINING_MIN_HEIGHT := 60.0
+const SHINING_GAP := Vector2(70.0, 140.0)
+## Sideways distance from that platform and height above it, pixels.
+const SHINING_OFFSET := Vector2(170.0, 230.0)
+const SHINING_RISE := Vector2(160.0, 230.0)
 
 var platforms: Array[Node2D] = []   # active platforms
 var pickups: Array[Node2D] = []     # active pickups
@@ -61,6 +76,10 @@ var _last_x: float = 0.0
 var _last_kind: int = -1
 var _count: int = 0               # safe platforms placed since reset()
 var _last_charm_height: float = -1000.0
+var _dry: int = 0                 # platforms since the last scale
+var _next_shining: float = 0.0    # height (m) from which the next one may appear
+var _perch_y: float = 0.0         # y of the last platform a shining scale can hang by
+var _has_perch: bool = false      # true if the platform just below is such a one
 
 
 func _ready() -> void:
@@ -91,6 +110,9 @@ func reset(start_position: Vector2) -> void:
 	_count = 0
 	_last_kind = -1
 	_last_charm_height = -1000.0
+	_dry = 0
+	_next_shining = SHINING_MIN_HEIGHT + _rng.randf() * SHINING_GAP.y
+	_has_perch = false
 
 	# Guaranteed rock centred under the koi.
 	var rock_y: float = start_position.y + 60.0
@@ -140,7 +162,17 @@ func _place_next() -> void:
 	var kind: int = _pick_kind(diff, height_m, intro)
 	var x: float = _pick_x()
 	_spawn_platform(kind, Vector2(x, y), diff)
+	# A shining scale hangs by the platform below, on the side away from this one.
+	if _has_perch and height_m >= _next_shining:
+		_spawn_shining(_last_x, _perch_y, x)
+		_next_shining = height_m + _rng.randf_range(SHINING_GAP.x, SHINING_GAP.y)
+	var pickup_count: int = pickups.size()
 	_place_pickups(kind, x, y, height_m, intro)
+	# Only a still, dry platform without a lotus is a safe place to fetch from.
+	_has_perch = not intro and (kind == PlatformScript.Kind.ROCK \
+			or kind == PlatformScript.Kind.LILY_PAD) \
+			and (pickups.size() == pickup_count or pickups.back().kind != PickupScript.Kind.LOTUS)
+	_perch_y = y
 
 	var gap: float = _safe_gap(diff)
 
@@ -224,18 +256,41 @@ func _place_pickups(kind: int, x: float, y: float, height_m: float, intro: bool)
 		return
 
 	# Golden scale(s) floating above the platform.
-	if _rng.randf() < SCALE_CHANCE:
+	_dry += 1
+	var chance: float = lerpf(SCALE_CHANCE_LOW, SCALE_CHANCE_HIGH,
+			clampf(height_m / SCALE_THIN_HEIGHT, 0.0, 1.0))
+	if _rng.randf() < chance or _dry >= SCALE_MAX_DRY:
+		_dry = 0
 		if _rng.randf() < SCALE_LINE_CHANCE:
 			var base_y: float = y - _rng.randf_range(70.0, 90.0)
 			for i in 3:
-				_spawn_pickup(PickupScript.Kind.GOLD_SCALE, Vector2(_clamp_x(x), base_y - 45.0 * i))
+				_spawn_gold(Vector2(_clamp_x(x), base_y - 45.0 * i))
 		else:
 			_spawn_scale_above(x, y)
 
 
 func _spawn_scale_above(x: float, y: float) -> void:
 	var sx: float = _clamp_x(x + _rng.randf_range(-30.0, 30.0))
-	_spawn_pickup(PickupScript.Kind.GOLD_SCALE, Vector2(sx, y - _rng.randf_range(70.0, 120.0)))
+	_spawn_gold(Vector2(sx, y - _rng.randf_range(70.0, 120.0)))
+
+
+## A shining scale beside the platform at (`x`, `y`), away from `next_x`.
+func _spawn_shining(x: float, y: float, next_x: float) -> void:
+	var offset: float = _rng.randf_range(SHINING_OFFSET.x, SHINING_OFFSET.y)
+	var side: float = -1.0 if next_x > x else 1.0
+	if x + side * offset < 30.0 or x + side * offset > Config.WORLD_WIDTH - 30.0:
+		side = -side
+	_spawn_gold(Vector2(_clamp_x(x + side * offset),
+			y - _rng.randf_range(SHINING_RISE.x, SHINING_RISE.y)), true)
+
+
+## A golden scale, worth what its place says (times SHINING_FACTOR if shining).
+func _spawn_gold(pos: Vector2, shining: bool = false) -> void:
+	var height_m: float = maxf(0.0, _start_y - pos.y) / Config.PIXELS_PER_METER
+	var value: int = Config.SCALE_VALUES[Biomes.biome_at(height_m)]
+	if shining:
+		value *= Config.SHINING_FACTOR
+	_spawn_pickup(PickupScript.Kind.GOLD_SCALE, pos, value, shining)
 
 
 func _clamp_x(x: float) -> float:
@@ -258,14 +313,14 @@ func _spawn_platform(kind: int, pos: Vector2, diff: float) -> Node2D:
 	return p
 
 
-func _spawn_pickup(kind: int, pos: Vector2) -> Node2D:
+func _spawn_pickup(kind: int, pos: Vector2, value: int = 1, shining: bool = false) -> Node2D:
 	var k: Node2D
 	if _pickup_pool.is_empty():
 		k = PickupScene.instantiate()
 		_pickup_parent.add_child(k)
 	else:
 		k = _pickup_pool.pop_back()
-	k.setup(kind, pos)
+	k.setup(kind, pos, value, shining)
 	pickups.append(k)
 	return k
 

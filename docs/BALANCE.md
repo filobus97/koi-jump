@@ -1,175 +1,225 @@
 # Koi Jump – balance
 
-Numbers come from a simulation with bot players, not from real people. Treat the
-days and hours as planning values until play data exists.
+Apart from the two data points below, every number here comes from a simulation
+with bot players, not from real people. Treat days, hours and incomes as planning
+values until play data exists.
+
+## One real player
+
+On the build before scale values (every scale worth 1), one player, the owner,
+who had played earlier builds:
+
+- reached **927 m** in the first run of the build;
+- had **almost 1000 golden scales** to spend on the first day (number of runs,
+  minutes and purchases unknown).
+
+The model of that older economy explains the 1000 as about 15–25 minutes of
+play (3 to 9 runs), of which **60–75 % were achievement prizes**, mostly the
+height prizes from one long first run. A single run of 927 m is something our
+skill levels 0.8–1.0 manage in 15–30 % of runs and level 0.5 never, so this
+player is placed between "regular" and "skilled" (the "owner" profile, 0.8
+rising to 0.95). It is one person on one day: the month is planned to work for
+slower players too.
 
 ## Targets
 
 | What | Target |
 |---|---|
 | Run length (median) | new player 30–60 s, regular about 2 min, skilled 3–5 min |
-| One sitting | 5–7 minutes (two to four runs) |
-| One day | about 20 minutes, in three or four sittings |
-| Everything available | about 30 days (10 hours) for a regular player |
-| First purchase | day 1 |
-| Achievement prizes | 20–35 % of all golden scales earned |
+| One sitting / one day | 5–7 minutes / about 20 minutes |
+| Everything available | 25–35 days for a player like the owner, at most 45–50 for a regular one |
+| Shop for the owner | 1–2 colours on day 1, fourth colour about day 4, first species about day 6 |
+| First purchase | day 1, also for a beginner |
+| Achievement prizes | 20–35 % of all golden scales earned, small on the first day |
 | Longest stretch without any reward | about 3 days |
 
-No daily bonus, streak or waiting timer. The 20 minute break reminder is a
-ceiling for one sitting, not a goal.
+No daily bonus, streak or waiting timer.
 
 ## Sources
 
-Read on 2026-12-23 as **search summaries only**: the pages could not be opened
-(the hosts are not reachable from the build environment).
+Read on 2026-12-23 as **search summaries only**: the pages could not be opened.
 
 | Source | Date (data) | Says | Quality |
 |---|---|---|---|
 | [GameAnalytics 2026 benchmarks](https://www.gameanalytics.com/reports/2026-mobile-pc-gaming-benchmarks) | 2026 (2025) | median mobile session about 3.1–3.5 min | industry data, all genres |
-| [GameAnalytics 2025 benchmarks](https://www.gameanalytics.com/reports/2025-mobile-gaming-benchmarks) | 2025 (2024) | median 5–6 min, top quarter 8–9 min, about 4 sessions a day | industry data; no arcade figure seen; disagrees with the 2026 one |
-| Design guides, for example [this one](https://fastplaygames.com/blog/complete-guide-endless-runner-games) | undated | endless-runner runs: beginners 30–60 s, strong players several minutes | blogs, no telemetry: weak |
+| [GameAnalytics 2025 benchmarks](https://www.gameanalytics.com/reports/2025-mobile-gaming-benchmarks) | 2025 (2024) | median 5–6 min, top quarter 8–9 min, about 4 sessions a day | industry data; disagrees with the 2026 one |
+| Design guides, for example [this one](https://fastplaygames.com/blog/complete-guide-endless-runner-games) | undated | runs: beginners 30–60 s, strong players several minutes | blogs: weak |
 | [Goal gradient and time discounting](https://home.uchicago.edu/ourminsky/Goal%20vs%20Reward%202023.pdf) | 2023 | effort rises as a goal gets near | research, not about games |
 
-Not found: published run lengths from any studio of a jumper or runner, and any
-study of first-purchase timing or unlock frequency in games. The run-length,
-reward-spacing and first-day targets are therefore our own judgement.
+Nothing was found on run lengths measured by a studio, or on first-purchase
+timing in games. Those targets are our own judgement.
 
-## Heights
+## Golden scales
 
-About 3 m of climbing per second (0.34 s per metre; physics unchanged).
-"Day" is the median day on which a regular player first gets there.
+Low down, scales are common and worth 1. Higher up they are rarer and worth
+more: the chance per platform falls from 36 % to 15 % at 1550 m, and after 14
+platforms without a scale the next one always has one.
 
-| Height | Place | Evolution | Regular: day (hours) | Slow | Skilled |
-|---|---|---|---|---|---|
-| 40 m | Salmon River | | 1 (0) | 1 | 1 |
-| 60 m | | Golden Koi | 1 (0) | 1 | 1 |
-| 150 m | Waterfall Gorge | | 1 (0) | 1 | 1 |
-| 180 m | | Whiskered Koi | 1 (0.1) | 1 | 1 |
-| 400 m | Misty Summit | Dragon Koi | 1 (0.3) | 2 | 1 |
-| 700 m | Open Sky | Dragon | 6 (2.1) | 15 | 1 |
-| 900 m | Edge of Space | | 10 (3.6) | 28 | 3 |
-| 1100 m | Solar System | | 14 (5.0) | over 60 | 5 |
-| 1350 m | Galaxy | | 20 (7.5) | over 60 | 8 |
-| 1550 m | Deep Space | | 27 (9.9) | over 60 | 11 |
+| Place | Pond | River | Gorge | Summit | Sky | Space edge | Solar | Galaxy | Deep |
+|---|---|---|---|---|---|---|---|---|---|
+| Ordinary scale | 1 | 2 | 3 | 5 | 7 | 10 | 12 | 16 | 20 |
+| Shining scale (x5) | 5 | 10 | 15 | 25 | 35 | 50 | 60 | 80 | 100 |
+| Income per minute (simulated) | 30 | 65 | 83 | 91 | 104 | 114 | 137 | 155 | 173 |
 
-The koi is fully gold at 700 m. Difficulty still peaks at 900 m, and the
-platform gaps, kinds and scale spawn rates are unchanged.
+Climbing therefore always pays better than staying low, and a scale that has
+been passed or taken never comes back.
+
+## Greed against height
+
+A shining scale appears every 70–140 m of climbing, beside a still platform
+and away from the next one: it can be fetched from that platform and the koi can
+land on it again. The same runs, played by bots that ignore shining scales and
+by bots that go for every one (skill 0 = new, 0.5 = regular, 1 = skilled):
+
+| Skill | Income per run | Income per minute | Mean height | One shining scale every |
+|---|---|---|---|---|
+| 0 | +3 % | +5 % | −2 % | 130 s |
+| 0.5 | +12 % | +9 % | −2 % | 72 s |
+| 0.8 | +4 % | +14 % | −8 % | 62 s |
+| 1.0 | +10 % | +16 % | −6 % | 62 s |
+
+Greed pays per minute and costs some height, so neither choice always wins. The
+"ignore" bot still picks up a few by accident. Real players may be better or
+worse at the detour than the bot.
 
 ## Shop
 
-| Item | Price | Regular: day | hours | Slow | Skilled |
-|---|---|---|---|---|---|
-| Ogon | 60 | 1 | 0 | 1 | 1 |
-| Asagi | 150 | 1 | 0.1 | 1 | 1 |
-| Showa | 300 | 1 | 0.2 | 1 | 1 |
-| Tancho | 500 | 2 | 0.5 | 2 | 2 |
-| Salmon | 800 | 4 | 1.1 | 4 | 3 |
-| Pufferfish | 1200 | 6 | 2.0 | 7 | 5 |
-| Tuna | 1700 | 9 | 3.1 | 10 | 7 |
-| Swordfish | 2300 | 13 | 4.5 | 14 | 11 |
-| Anglerfish | 3200 | 19 | 6.6 | 21 | 16 |
-| Mystery | 5500 | 27 | 9.9 | 32 | 26 |
+"Day" is the median day on which the profile can afford it.
 
-Total 15 710. A regular player has about 12 400 collected and 5 100 in prizes
-after 30 days (prizes 29 % of the total).
+| Item | Price | Owner: day | Regular: day | hours | Slow: day |
+|---|---|---|---|---|---|
+| Ogon | 150 | 1 | 1 | 0.1 | 1 |
+| Asagi | 1500 | 1 | 2 | 0.5 | 2 |
+| Showa | 3000 | 2 | 4 | 1.3 | 5 |
+| Tancho | 4500 | 4 | 7 | 2.4 | 8 |
+| Salmon | 6000 | 6 | 10 | 3.5 | 11 |
+| Pufferfish | 8000 | 9 | 14 | 4.9 | 17 |
+| Tuna | 10000 | 13 | 18 | 6.6 | 23 |
+| Swordfish | 12000 | 18 | 23 | 8.4 | 31 |
+| Anglerfish | 15000 | 23 | 29 | 10.5 | 39 |
+| Mystery | 20000 | 28 | 35 | 12.9 | 50 |
+
+Total 80 150. In 30 days the owner profile collects about 63 000 and wins about
+23 000 in prizes (26 % of the total).
+
+**Balance kept from the earlier build:** prizes are worked out from the
+unlocked achievements, so after updating they are paid at the new amounts, and
+almost 1000 scales becomes about 1400–1700 (more if rare rows were unlocked).
+Starting with 1500, the owner profile still buys two colours on day 1 and the
+fourth a day earlier; the mystery still comes on day 28. With 2100, the third
+colour is bought on day 1 too. A reinstall starts from 0.
+
+## Heights
+
+About 3 m of climbing per second. Heights are unchanged.
+
+| Height | Place or stage | Owner: day | Regular: day | Slow: day |
+|---|---|---|---|---|
+| 40–400 m | River, Golden Koi, Gorge, Whiskered Koi, Summit, Dragon Koi | 1 | 1 | 1 |
+| 700 m | Sky, Dragon | 1 | 7 | 17 |
+| 900 m | Edge of Space | 1 | 10 | 46 |
+| 1100 m | Solar System | 2 | 14 | over 60 |
+| 1350 m | Galaxy | 4 | 22 | over 60 |
+| 1550 m | Deep Space | 7 | 33 | over 60 |
+
+A player like the owner sees every place in the first week. Raising the heights
+would make slower players see even less, so they were left alone; the rest of
+the month rests on the shop and the totals.
 
 ## Achievement prizes
 
-48 achievements, 5 205 scales in prizes. "Day" is for a regular player.
+48 achievements, 23 085 scales in prizes. "Scales" targets count value. Ids in
+the code keep their old numbers; the texts show the real targets.
 
-| Achievement (target) | Prize | Day |
+| Achievement (target) | Prize | Owner: day | Regular: day |
+|---|---|---|---|
+| First ripple, first scale | 5 each | 1 | 1 |
+| Heights 40, 150, 400, 700, 900 m | 10, 15, 30, 100, 150 | 1 | 1, 1, 1, 7, 10 |
+| Heights 1100, 1350, 1550 m | 300, 600, 1200 | 2, 4, 7 | 14, 22, 33 |
+| Scales in one run: 30, 200, 600, 1000 | 10, 50, 300, 1200 | 1, 1, 2, 5 | 1, 2, 14, 23 |
+| Scales in total: 500, 8000, 21 000, 40 000, 50 000 | 20, 150, 600, 1200, 2500 | 1, 5, 11, 20, 25 | 1, 7, 15, 26, 31 |
+| Lotus: 60, 450, 1100 | 50, 300, 900 | 2, 9, 22 | 2, 10, 23 |
+| Wind charms: 1, 110, 360 | 10, 400, 1200 | 1, 9, 28 | 1, 11, 31 |
+| Crumbling rocks: 100, 1300, 2500 | 100, 500, 1500 | 1, 12, 22 | 5, 21, 33 |
+| Wet rocks: 30 in a run, 3000, 5500 | 50, 500, 1500 | 1, 15, 26 | 3, 20, 32 |
+| Edge crossings: 150; past your best | 50; 10 | 1 | 2; 1 |
+| Runs: 30, 80, 110, 150 | 50, 150, 700, 1500 | 5, 14, 19, 26 | 2, 6, 9, 13 |
+| Bounces: 3000, 10 000, 25 000, 40 000 | 150, 300, 1000, 1500 | 3, 7, 17, 27 | 3, 8, 18, 28 |
+| Empty Pockets (100 m, no scale) | 300 | when tried | when tried |
+| First new swimmer; all five fish; the mystery | 20; 1000; 500 | 1; 23; 28 | 1; 29; 35 |
+| Secrets: 10 lotus, 30 crossings, 4 charms in one run | 100, 100, 200 | 1 | 3, 4, 4 |
+
+## The month
+
+| Days | Owner profile | Regular player |
 |---|---|---|
-| First Ripple; A Glint in the Water | 10 each | 1 |
-| Against the Current; Song of the Falls; Above the Mist | 15; 25; 60 | 1 |
-| Through the Dragon Gate (700 m) | 150 | 6 |
-| Where the Air Ends; Among Wandering Worlds | 200; 250 | 10; 14 |
-| River of Stars; The Red Horizon | 300; 400 | 20; 27 |
-| Scales in one run: 10, 60, 80, 150 | 15, 30, 80, 200 | 1, 2, 6, 23 |
-| Scales in total: 100, 1200, 2500, 6000, 10000 | 20, 40, 80, 150, 250 | 1, 4, 7, 15, 25 |
-| Lotus: 60, 250, 700 | 20, 100, 150 | 2, 6, 15 |
-| Wind charms: 1, 60, 200 | 15, 120, 200 | 1, 7, 18 |
-| Crumbling rocks: 100, 500, 1300 | 30, 150, 200 | 5, 11, 20 |
-| Wet rocks: 30 in a run, 1200, 3600 | 20, 150, 200 | 3, 10, 22 |
-| Around the Scroll (150); Past Your Reflection | 20; 20 | 2; 1 |
-| Runs: 30, 50, 120, 200 | 25, 60, 100, 200 | 2, 3, 10, 21 |
-| Bounces: 3000, 5000, 15000, 28000 | 50, 100, 200, 150 | 3, 4, 12, 20 |
-| Empty Pockets (100 m, no scale) | 100 | when the player tries it |
-| A New Friend; Every Fin; Behind the Blot | 20; 300; 100 | 1; 19; 27 |
-| Secrets in one run: 10 lotus, 30 edge crossings, 4 wind charms | 30; 30; 60 | 3; 5; 5 |
+| 1 | two colours, up to the sky, about 19 achievements | one colour, about 10 achievements |
+| 2–7 | Showa, Tancho, salmon, all places | Asagi to Tancho, the Dragon |
+| 8–14 | pufferfish, tuna, first big totals | Edge of Space, Solar System, salmon, pufferfish |
+| 15–21 | swordfish, more totals | tuna, Galaxy, totals |
+| 22–30 | anglerfish, the largest totals, Mystery | swordfish, anglerfish, totals |
+| 31–36 | – | Deep Space, last totals, Mystery |
 
-## The month, for a regular player
-
-| Days | What arrives |
-|---|---|
-| 1 | Koi colours, the stages up to Dragon Koi, about 10 achievements |
-| 2–5 | Tancho, salmon, first totals and first secrets: 2 to 5 rewards a day |
-| 6 | **Dragon and the sky**, pufferfish |
-| 7–9 | 2500 scales, 60 charms, tuna |
-| 10–12 | Edge of Space, totals for runs, rocks and bounces |
-| 13–15 | Swordfish, Solar System, 6000 scales |
-| 18–21 | Anglerfish, Every Fin, Galaxy, the big totals |
-| 22–25 | Wet rocks, 150 scales in a run, 10 000 scales |
-| 27 | Mystery, Deep Space |
-
-Half of the simulated regular players have everything (except Empty Pockets) by
-day 28; one in ten needs until day 47, nearly always for Deep Space.
+Longest stretch without a reward (median): 2 days for the owner profile, 3 for a
+regular player, 5 for a slow one. Half of the owner-profile players have
+everything (except Empty Pockets) by day 29, half of the regular ones by day 36;
+one regular in ten needs more than 60 days, mostly for Deep Space.
 
 ## Sensitivity (regular player)
 
 | If real players… | Mystery bought (day) | Prize share | Note |
 |---|---|---|---|
-| behave as modelled | 27 | 29 % | |
-| collect half the scales | 53 | 42 % | far too slow: lower prices |
-| collect twice the scales | 16 | 17 % | shop empty by mid-month: raise prices |
-| have runs half as long | 33 | 25 % | 900 m and above not reached: lower biome heights |
-| have runs twice as long | 24 | 26 % | fewer runs: "200 runs" comes after day 30 |
+| behave as modelled | 35 | 25 % | |
+| collect half the scales | over 60 | 33 % | far too slow: lower prices |
+| collect twice the scales | 22 | 16 % | shop empty too soon: raise prices |
+| have runs half as long | 40 | 18 % | 900 m and above not reached |
+| have runs twice as long | 32 | 27 % | |
 
 ## The model (`tools/balance/`)
 
 ```
-python3 -B tools/balance/bank.py              # play 6600 runs, about 2 minutes
-python3 -B tools/balance/career.py            # days and hours per reward
+python3 -B tools/balance/bank.py              # play 5500 runs, about 2 minutes
+python3 -B tools/balance/career.py            # days per reward, four profiles
 python3 -B tools/balance/career.py sensitivity
-python3 -B tools/balance/career.py days 3     # one player, day by day
+python3 -B tools/balance/career.py days 3     # one regular player, day by day
+python3 -B tools/balance/greed.py             # shining scales; income by place
 ```
 
 `sim.py` ports the movement in `player.gd`, the landing and pickup tests in
-`game.gd`, `level_generator.gd` (same odds) and the log movement in
-`platform.gd`. Physics and generator constants, prices, achievements and heights
-are read from the GDScript files. Formulas written inline there (spawn odds)
-are copied by hand and must be kept in step.
+`game.gd`, `level_generator.gd` and the log movement in `platform.gd`. Constants,
+scale values, prices, achievements and heights are read from the GDScript files;
+formulas written inline there are copied by hand and must be kept in step.
 
-Differences from the game: its own random numbers; a 720x1520 view (tall phone);
-no pause, game speed or animation; bots steer like keys or tilt, using the wrap.
+Differences from the game: its own random numbers; a 720x1520 view; no pause,
+game speed or animation; bots steer like keys or tilt, using the wrap.
 
-The bots are **assumptions**. Three skill levels set reaction time (0.30, 0.20,
-0.12 s), aiming error (40, 28, 18 px), how often attention slips (7.5, 3, 1.2 %
-of jumps), how well moving logs are led and how often they detour for a scale.
-They were chosen so that median runs match the targets. A regular player starts
-as new and improves with play. Run length, scales per minute (about 20) and all
-days above follow from these choices.
+The bots are **assumptions**: reaction time 0.30 / 0.20 / 0.12 s, aiming error
+40 / 28 / 18 px, slips of attention in 7.5 / 3 / 1.2 % of jumps (new, regular,
+skilled), plus how well moving logs are led, how often they detour for a scale,
+and that they try for 60 % of shining scales. Every day above follows from these.
 
-Checks: a bot without errors climbs past 3000 m in 20 minutes; the new-player
-bot reaches 60 m in 69 % of its runs.
+Checks: a bot without aiming errors reaches 1200 m in 47 of 60 runs (it is not a
+perfect player: wet rocks and moving logs still catch it; the old level gave 45
+of 60). The new-player bot reaches 60 m in two thirds of its runs. The chain of
+safe platforms is built as before; shining scales add nothing to stand on.
 
 ## After real play data
 
-Log per run: duration, height, scales. Then adjust, in this order:
+Log per run: duration, height, scales, shining scales. Then adjust, in order:
 
-1. Scales per minute far from 20: scale all prices in `species.gd` by the same
-   factor (and the "total scales" targets).
-2. Median run far from 2 minutes, or few reach the sky in week 1: the heights in
-   `config.gd`, `biomes.gd` and the matching texts and targets in
-   `achievements.gd`.
-3. Runs per day far from 10: the "play N runs" targets.
+1. Scales per minute far from the model: scale all prices in `species.gd` and the
+   "scales" targets by the same factor.
+2. Run length far from 2 minutes: the heights and their texts.
+3. Runs per day far from 7–15: the "play N runs" targets.
 4. Prize share outside 20–35 %: the `reward` column.
 
 Run the model again after each change, and keep prices rising.
 
 ## Limits
 
-- No real player was measured. Bots do not get tired, bored, careless or bolder.
+- One real player, two numbers. Bots do not get tired, bored, careless or bolder.
 - Nothing here shows that the game stays interesting for a month; it only shows
   that rewards keep arriving.
-- Slow players do not see the last three places within two months.
-- Players with old saves get the prizes of what they already unlocked at once.
+- Slow players do not finish within two months.
+- Old saves keep achievements already unlocked, even where the target is now
+  higher, and get their new prizes.

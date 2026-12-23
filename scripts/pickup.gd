@@ -6,11 +6,34 @@ extends Node2D
 ## charms and scales pop and disappear. Pickups are recycled by the level
 ## generator through `setup()` / `deactivate()`; they are never freed.
 ##
-## The pictures are three Sprite2D children (halo, object, sparkle), moved in
-## _process; textures come from tools/art/pickups/gen.py.
+## A scale's look tells its value by shape: one scale, a fan of three, or the fan
+## on a medallion. A shining scale has turning rays. Taking more than one scale
+## floats a "+N" from the spot.
+##
+## The pictures are Sprite2D children of `_art` (halo, rays, object, sparkle),
+## moved in _process; textures come from tools/art/pickups/gen.py.
 
 const HaloTex := preload("res://assets/art/pickups/halo.webp")
 const SparkleTex := preload("res://assets/art/pickups/sparkle.webp")
+const Palette := preload("res://scripts/palette.gd")
+
+# Every picture is loaded with the script, so none is read from disk mid-run.
+# Each pair is [normal, high contrast].
+const LotusTex: Array[Texture2D] = [preload("res://assets/art/pickups/lotus.webp"),
+		preload("res://assets/art/pickups/lotus_hc.webp")]
+const CharmTex: Array[Texture2D] = [preload("res://assets/art/pickups/charm.webp"),
+		preload("res://assets/art/pickups/charm_hc.webp")]
+const RaysTex: Array[Texture2D] = [preload("res://assets/art/pickups/rays.webp"),
+		preload("res://assets/art/pickups/rays_hc.webp")]
+## Looks of a scale: plain, rich, ornate, shining; then the same in high contrast.
+const ScaleTex: Array[Texture2D] = [preload("res://assets/art/pickups/scale.webp"),
+		preload("res://assets/art/pickups/scale_rich.webp"),
+		preload("res://assets/art/pickups/scale_ornate.webp"),
+		preload("res://assets/art/pickups/scale_shine.webp"),
+		preload("res://assets/art/pickups/scale_hc.webp"),
+		preload("res://assets/art/pickups/scale_rich_hc.webp"),
+		preload("res://assets/art/pickups/scale_ornate_hc.webp"),
+		preload("res://assets/art/pickups/scale_shine_hc.webp")]
 
 enum Kind { LOTUS, WIND_CHARM, GOLD_SCALE }
 
@@ -18,6 +41,22 @@ enum Kind { LOTUS, WIND_CHARM, GOLD_SCALE }
 const RADIUS_LOTUS := 30.0
 const RADIUS_WIND_CHARM := 26.0
 const RADIUS_GOLD_SCALE := 20.0
+const RADIUS_SHINING := 26.0
+
+## Lowest value shown with the second and the third look of a scale.
+const RICH_VALUE := 3
+const ORNATE_VALUE := 9
+## Halo size of each look of a scale, plain to shining.
+const SCALE_HALOS: Array[float] = [0.75, 0.9, 1.05, 1.25]
+const SHINE_LOOK := 3
+## Radians per second of the rays of a shining scale.
+const RAYS_SPEED := 0.6
+
+## The floating "+N": seconds, rise in pixels, box and font size.
+const POPUP_TIME := 0.6
+const POPUP_RISE := 34.0
+const POPUP_BOX := Vector2(120.0, 36.0)
+const POPUP_FONT_SIZE := 24
 
 ## Distance from the origin down to the base of the lotus leaf.
 const LOTUS_BASE_OFFSET := 18.0
@@ -29,9 +68,8 @@ const POP_SCALE := 1.8
 
 ## Textures are painted at this many texels per game pixel.
 const TEXELS := 3.0
-## Per Kind: texture name, centre of the texture round the node origin, point the
+## Per Kind: centre of the texture round the node origin, point the
 ## object squashes about, centre and size of the halo.
-const ART_NAMES: Array[String] = ["lotus", "charm", "scale"]
 const ART_CENTRES: Array[Vector2] = [Vector2(0, -9), Vector2(0, 2), Vector2(0, 0)]
 const ART_PIVOTS: Array[Vector2] = [Vector2(0, LOTUS_BASE_OFFSET), Vector2.ZERO, Vector2.ZERO]
 const HALO_CENTRES: Array[Vector2] = [Vector2(0, -6), Vector2.ZERO, Vector2.ZERO]
@@ -40,6 +78,9 @@ const HALO_SCALES: Array[float] = [1.1, 0.95, 0.75]
 var kind: int = Kind.GOLD_SCALE
 var radius: float = RADIUS_GOLD_SCALE
 var active: bool = false
+## Golden scales this pickup is worth, and whether it is a shining one.
+var value: int = 1
+var shining: bool = false
 
 var _time: float = 0.0
 var _phase: float = 0.0
@@ -48,17 +89,31 @@ var _boing: float = 0.0   # 0..1 squash amount of the lotus
 var _tween: Tween
 var _reduced := false
 var _contrast := false
+var _text_scale := 1.0
+var _art := Node2D.new()
 var _halo := Sprite2D.new()
+var _rays := Sprite2D.new()
 var _body := Sprite2D.new()
 var _sparkle := Sprite2D.new()
+var _label := Label.new()
 
 
 func _init() -> void:
 	_halo.texture = HaloTex
 	_sparkle.texture = SparkleTex
-	add_child(_halo)
-	add_child(_body)
-	add_child(_sparkle)
+	add_child(_art)
+	_art.add_child(_halo)
+	_art.add_child(_rays)
+	_art.add_child(_body)
+	_art.add_child(_sparkle)
+	_rays.scale = Vector2.ONE / TEXELS
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label.size = POPUP_BOX
+	_label.z_index = 5
+	_label.visible = false
+	add_child(_label)
 
 
 func _ready() -> void:
@@ -79,20 +134,27 @@ func _process(delta: float) -> void:
 
 
 ## (Re)initialise this pickup completely; used for fresh and pooled nodes.
-func setup(p_kind: int, p_position: Vector2) -> void:
+## `p_value` and `p_shining` only matter for golden scales.
+func setup(p_kind: int, p_position: Vector2, p_value: int = 1, p_shining: bool = false) -> void:
 	_kill_tween()
 	kind = p_kind
+	value = maxi(p_value, 1) if kind == Kind.GOLD_SCALE else 1
+	shining = p_shining and kind == Kind.GOLD_SCALE
 	match kind:
 		Kind.LOTUS:
 			radius = RADIUS_LOTUS
 		Kind.WIND_CHARM:
 			radius = RADIUS_WIND_CHARM
 		_:
-			radius = RADIUS_GOLD_SCALE
+			radius = RADIUS_SHINING if shining else RADIUS_GOLD_SCALE
 	position = p_position
 	rotation = 0.0
 	scale = Vector2.ONE
 	modulate = Color(1, 1, 1, 1)
+	_art.scale = Vector2.ONE
+	_art.modulate = Color(1, 1, 1, 1)
+	_art.visible = true
+	_label.visible = false
 	visible = true
 	active = true
 	_cooldown = 0.0
@@ -120,8 +182,10 @@ func collect() -> void:
 	_tween = create_tween()
 	_tween.set_parallel(true)
 	var pop: float = 1.2 if _reduced else POP_SCALE
-	_tween.tween_property(self, "scale", Vector2(pop, pop), POP_TIME)
-	_tween.tween_property(self, "modulate:a", 0.0, POP_TIME)
+	_tween.tween_property(_art, "scale", Vector2(pop, pop), POP_TIME)
+	_tween.tween_property(_art, "modulate:a", 0.0, POP_TIME)
+	if value > 1:
+		_show_popup()
 	_tween.chain().tween_callback(_on_pop_finished)
 
 
@@ -130,10 +194,24 @@ func deactivate() -> void:
 	_kill_tween()
 	active = false
 	visible = false
+	_label.visible = false
 	set_process(false)
 
 
+## The "+N" that floats up, or just stays a moment with reduced motion.
+func _show_popup() -> void:
+	_label.text = "+%d" % value
+	_label.position = -POPUP_BOX * 0.5 - Vector2(0.0, radius)
+	_label.modulate.a = 1.0
+	_label.visible = true
+	if not _reduced:
+		_tween.tween_property(_label, "position:y", _label.position.y - POPUP_RISE, POPUP_TIME) \
+				.set_ease(Tween.EASE_OUT)
+	_tween.tween_property(_label, "modulate:a", 0.0, POPUP_TIME * 0.35).set_delay(POPUP_TIME * 0.65)
+
+
 func _on_pop_finished() -> void:
+	_label.visible = false
 	visible = false
 	set_process(false)
 
@@ -146,11 +224,31 @@ func _kill_tween() -> void:
 
 # --- Art -----------------------------------------------------------------------
 
+## Which of the SCALE_NAMES this scale uses.
+func _scale_look() -> int:
+	if shining:
+		return SHINE_LOOK
+	if value >= ORNATE_VALUE:
+		return 2
+	return 1 if value >= RICH_VALUE else 0
+
+
 func _load_art() -> void:
-	var suffix: String = "_hc" if _contrast else ""
-	_body.texture = load("res://assets/art/pickups/%s%s.webp" % [ART_NAMES[kind], suffix])
+	var variant: int = 1 if _contrast else 0
+	var halo_size: float = HALO_SCALES[kind]
+	match kind:
+		Kind.LOTUS:
+			_body.texture = LotusTex[variant]
+		Kind.WIND_CHARM:
+			_body.texture = CharmTex[variant]
+		_:
+			_body.texture = ScaleTex[variant * SCALE_HALOS.size() + _scale_look()]
+			halo_size = SCALE_HALOS[_scale_look()]
 	_body.offset = (ART_CENTRES[kind] - ART_PIVOTS[kind]) * TEXELS
-	_halo.scale = Vector2.ONE * (HALO_SCALES[kind] / TEXELS)
+	_halo.scale = Vector2.ONE * (halo_size / TEXELS)
+	_rays.visible = shining
+	if shining:
+		_rays.texture = RaysTex[variant]
 	_sparkle.visible = kind == Kind.GOLD_SCALE
 
 
@@ -174,8 +272,11 @@ func _animate() -> void:
 	_body.scale = squash / TEXELS
 	_halo.position = HALO_CENTRES[kind] + bob
 	_halo.modulate.a = 0.7 + 0.3 * pulse
-	_sparkle.position = bob + Vector2(10.0, -13.0)
-	_sparkle.scale = Vector2.ONE * ((0.6 + 0.6 * pulse) / TEXELS)
+	_rays.position = bob
+	_rays.rotation = _time * RAYS_SPEED * move
+	var glint_size: float = 1.8 if shining else 1.0
+	_sparkle.position = bob + Vector2(10.0, -13.0) * (1.4 if shining else 1.0)
+	_sparkle.scale = Vector2.ONE * ((0.6 + 0.6 * pulse) * glint_size / TEXELS)
 	_sparkle.rotation = sin(_time * 1.3 + _phase) * 0.5 * move
 
 
@@ -184,8 +285,20 @@ func _read_settings() -> void:
 	if settings != null:
 		_reduced = settings.get("reduced_motion") == true
 		_contrast = settings.get("high_contrast") == true
+		var text_scale: Variant = settings.get("text_scale")
+		_text_scale = float(text_scale) if text_scale != null else 1.0
+	_style_label()
 	_load_art()
 	_animate()
+
+
+## Outlined text in the project font, readable on light and dark places.
+func _style_label() -> void:
+	_label.add_theme_font_size_override("font_size", roundi(POPUP_FONT_SIZE * _text_scale))
+	_label.add_theme_color_override("font_color", Color.WHITE if _contrast else Palette.GOLD_LIGHT)
+	_label.add_theme_color_override("font_outline_color",
+			Color.BLACK if _contrast else Palette.INK)
+	_label.add_theme_constant_override("outline_size", 10 if _contrast else 7)
 
 
 func _on_setting_changed(_key: StringName) -> void:

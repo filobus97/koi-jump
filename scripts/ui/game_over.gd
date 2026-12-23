@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Game-over overlay. A height good enough for the leaderboard asks for initials
-## first; then the results, the best five and Try Again / Main Menu are shown.
+## first; then the results, the achievements of the run, the best five and
+## Try Again / Main Menu are shown.
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Species := preload("res://scripts/species.gd")
@@ -8,9 +9,12 @@ const NameEntry := preload("res://scripts/ui/name_entry.gd")
 const Leaderboard := preload("res://scripts/ui/leaderboard_screen.gd")
 const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
 const Prize := preload("res://scripts/ui/prize.gd")
+const Medal := preload("res://scripts/ui/medal.gd")
 
-## With more unlocked achievements, only the best prizes are named.
-const LISTED_UNLOCKS := 2
+## Achievement rows in view before the list scrolls.
+const ROWS_IN_VIEW := 3
+## Size of the small medal of a row, before the text size setting.
+const MEDAL_SIZE := Vector2(44.0, 50.0)
 
 @onready var _root: Control = $Root
 @onready var _panel: Control = $Root/Center/Panel
@@ -19,6 +23,9 @@ const LISTED_UNLOCKS := 2
 @onready var _scales_label: Label = %ScalesLabel
 @onready var _stage_label: Label = %StageLabel
 @onready var _best_label: Label = %BestLabel
+@onready var _achievements: VBoxContainer = %Achievements
+@onready var _header: HBoxContainer = %AchievementsHeader
+@onready var _scroll: ScrollContainer = %AchievementsScroll
 @onready var _unlocked_box: VBoxContainer = %Unlocked
 @onready var _entry_holder: VBoxContainer = %EntryHolder
 @onready var _table_holder: VBoxContainer = %TableHolder
@@ -26,8 +33,10 @@ const LISTED_UNLOCKS := 2
 @onready var _restart_button: Button = %RestartButton
 @onready var _menu_button: Button = %MenuButton
 
-## Achievements unlocked during this run: {title, reward}.
+## Achievements unlocked during this run: {title, reward, icon}.
 var _unlocked: Array[Dictionary] = []
+## The "+N" of all of them, or null.
+var _total: Control = null
 ## The name entry while a leaderboard place is waiting for initials.
 var _entry: NameEntry = null
 var _reminder: BreakReminder = null
@@ -39,6 +48,8 @@ func _ready() -> void:
 	_restart_button.pressed.connect(_on_restart_pressed)
 	_menu_button.pressed.connect(_on_menu_pressed)
 	_panel.resized.connect(_fit_panel, CONNECT_DEFERRED)
+	# Wrapped titles only know their height once they have a width.
+	_unlocked_box.resized.connect(_fit_panel, CONNECT_DEFERRED)
 	Progress.achievement_unlocked.connect(_on_achievement_unlocked)
 	visible = false
 	_reminder = BreakReminder.new()
@@ -88,6 +99,7 @@ func _ask_name() -> void:
 	_scales_label.visible = false
 	_stage_label.visible = false
 	_best_label.visible = false
+	_achievements.visible = false
 	_table_holder.visible = false
 	_buttons.visible = false
 	_entry_holder.visible = true
@@ -118,6 +130,8 @@ func _show_table(rank: int) -> void:
 	_entry_holder.visible = false
 	_scales_label.visible = true
 	_stage_label.visible = true
+	_achievements.visible = not _unlocked.is_empty()
+	_scroll.scroll_vertical = 0
 	for child in _table_holder.get_children():
 		_table_holder.remove_child(child)
 		child.queue_free()
@@ -141,59 +155,111 @@ func _on_reminder_closed() -> void:
 func _on_achievement_unlocked(id: StringName) -> void:
 	for achievement in Progress.all_achievements():
 		if achievement["id"] == id:
-			_unlocked.append({"title": achievement["title"], "reward": achievement["reward"]})
+			_unlocked.append({"title": achievement["title"], "reward": achievement["reward"],
+					"icon": achievement["icon"]})
 			break
 	if visible:
 		_show_unlocked()
+		if _entry == null:
+			_achievements.visible = true
+			_fit_panel.call_deferred()
 
 
-## One line per achievement with its prize. With many, the best prizes and one
-## line for the rest.
+## Every achievement of the run, the best prizes first, and their total.
 func _show_unlocked() -> void:
 	for child in _unlocked_box.get_children():
 		_unlocked_box.remove_child(child)
 		child.queue_free()
-	_unlocked_box.visible = not _unlocked.is_empty()
-	var best: Array[Dictionary] = _unlocked.duplicate()
-	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["reward"] > b["reward"])
-	for item in best.slice(0, LISTED_UNLOCKS):
-		_add_unlock_line(str(item["title"]), int(item["reward"]))
-	var more: int = best.size() - LISTED_UNLOCKS
-	if more <= 0:
-		return
+	if _total != null:
+		_header.remove_child(_total)
+		_total.queue_free()
+		_total = null
+	_achievements.visible = not _unlocked.is_empty()
+	var sorted: Array[Dictionary] = _unlocked.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["reward"] > b["reward"])
 	var total: int = 0
-	for item in best:
+	for item in sorted:
+		_add_unlock_row(item)
 		total += int(item["reward"])
-	var line: HBoxContainer = Prize.line("and %d more, +%d in total" % [more, total])
-	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	_unlocked_box.add_child(line)
+	if sorted.size() > 1:
+		_total = Prize.line("+%d" % total)
+		_total.name = "Total"
+		_header.add_child(_total)
 
 
-func _add_unlock_line(title: String, reward: int) -> void:
-	var row: HBoxContainer
-	if reward > 0:
-		row = Prize.line("+%d" % reward)
-	else:
-		row = HBoxContainer.new()
+## Small medal, name, prize. The row lets a finger drag scroll the list.
+func _add_unlock_row(item: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation", 10)
+	var medal := Medal.new()
+	medal.custom_minimum_size = MEDAL_SIZE * UITheme.text_scale()
+	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	medal.show_medal(item["icon"], false)
+	row.add_child(medal)
 	var label := Label.new()
 	label.name = "Title"
 	label.theme_type_variation = &"SmallLabel"
-	label.text = title
-	# A long title is cut short rather than widening the panel.
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.text = str(item["title"])
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = 340.0
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(label)
-	row.move_child(label, 0)
+	var prize: HBoxContainer = Prize.line("+%d" % int(item["reward"]))
+	prize.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(prize)
 	_unlocked_box.add_child(row)
 
 
-## With large text on a short screen, the least needed lines give way so that
-## the buttons stay in view.
+## Height of the first `count` rows; a fraction shows a part of the next one.
+func _rows_height(count: float) -> float:
+	var height: float = 0.0
+	var gap: float = float(_unlocked_box.get_theme_constant("separation"))
+	var left: float = count
+	for row: Control in _unlocked_box.get_children():
+		if left <= 0.0:
+			break
+		if height > 0.0:
+			height += gap
+		height += row.get_combined_minimum_size().y * minf(left, 1.0)
+		left -= 1.0
+	return ceilf(height)
+
+
+## With more rows than fit, part of the next one and the scrollbar show that
+## the list scrolls.
+func _set_list_height(height: float) -> void:
+	_scroll.custom_minimum_size.y = height
+	var scrolls: bool = height < _rows_height(float(_unlocked_box.get_child_count()))
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS if scrolls \
+			else ScrollContainer.SCROLL_MODE_AUTO
+
+
+## With large text or a long list on a short screen, the least needed parts
+## give way so that the buttons stay in view.
 func _fit_panel() -> void:
+	if _entry != null or not _buttons.visible:
+		return
+	_stage_label.visible = true
+	_scales_label.visible = true
+	_table_holder.visible = _table_holder.get_child_count() > 0
+	var rows: int = _unlocked_box.get_child_count()
+	_set_list_height(_rows_height(ROWS_IN_VIEW + 0.5 if rows > ROWS_IN_VIEW else float(rows)))
 	for label: Label in [_stage_label, _scales_label]:
-		if _panel.get_combined_minimum_size().y <= _root.size.y:
+		if _excess() <= 0.0:
 			return
 		label.visible = false
+	if rows > 1 and _excess() > 0.0:
+		_set_list_height(maxf(_rows_height(1.5), _scroll.custom_minimum_size.y - _excess()))
+	if _excess() > 0.0:
+		# The leaderboard stays available in the main menu.
+		_table_holder.visible = false
+
+
+## How much taller than the screen the panel is.
+func _excess() -> float:
+	return _panel.get_combined_minimum_size().y - _root.size.y
 
 
 func _on_restart_pressed() -> void:

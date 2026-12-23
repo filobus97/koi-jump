@@ -102,7 +102,7 @@ func _run() -> void:
 		if not _failed:
 			await _shot_biome(biome)
 	if not _failed:
-		await _shot_banner()
+		await _shot_news()
 	if not _failed:
 		await _shot_hint()
 	if not _failed:
@@ -145,6 +145,12 @@ func _run() -> void:
 		await _shot_fish_game()
 	if not _failed:
 		await _shot_fish_grid()
+	if not _failed:
+		await _shot_results_achievements()
+	if not _failed:
+		await _shot_scales()
+	if not _failed:
+		await _shot_scale_places()
 	if not _failed:
 		await _clear()
 	_finish()
@@ -203,8 +209,7 @@ func _shot_biome(biome: int) -> void:
 	if Biomes.biome_at(GameState.height_m) != biome:
 		_fail("the shot at %d m is not in %s" % [GameState.height_m, Biomes.NAMES[biome]])
 		return
-	var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
-	holder.visible = false
+	_hide_news(game)
 	await _capture("screenshot-%02d-biome-%d-%s.png" % [biome + 3, biome + 1, BIOME_FILES[biome]])
 
 
@@ -217,18 +222,13 @@ func _biome_height(biome: int) -> int:
 	return maxi(5, int(lerpf(start, clear, 0.5)))
 
 
-## The "becomes a Golden Koi" banner, just after the koi evolves.
-func _shot_banner() -> void:
+## The quiet news line under the stats, just after the koi evolves.
+func _shot_news() -> void:
 	await _clear()
 	var game: Node = _start_game_at(Config.EVOLUTION_HEIGHTS[1] + 5)
 	await _play(game, PLAY_FRAMES)
 	await _freeze(game)
-	var banner: Label = game.get_node("HUD").get_node("%Banner")
-	if not banner.visible:
-		_fail("the evolution banner is not on screen")
-		return
-	banner.modulate.a = 1.0
-	await _capture("screenshot-12-evolution-banner.png")
+	await _capture_line(game, "screenshot-12-evolution-line.png")
 
 
 ## The wet rock hint, with the koi slipping above a wet rock.
@@ -236,11 +236,7 @@ func _shot_hint() -> void:
 	await _clear()
 	var game: Node = _start_game_at(100)
 	await _play(game, PLAY_FRAMES)
-	# Drop the evolution and achievement messages of the jump in height.
 	var hud: Node = game.get_node("HUD")
-	(hud.get("_queue") as Array).clear()
-	hud.set("_current", {})
-	hud.call("_show_next")
 	var player: Node2D = game.get_player()
 	var generator: Node = game.get_node("LevelGenerator")
 	generator.call("_spawn_platform", PlatformScript.Kind.WET_ROCK,
@@ -249,12 +245,20 @@ func _shot_hint() -> void:
 	hud.call("show_hint", &"slippery", game.SLIPPERY_HINT)
 	await _play(game, 6)
 	await _freeze(game)
-	var message: Control = hud.get_node("%Message")
-	if not message.visible:
-		_fail("the hint is not on screen")
+	await _capture_line(game, "screenshot-13-hud-hint.png")
+
+
+func _capture_line(game: Node, file_name: String) -> void:
+	var line: Label = game.get_node("HUD").get_node("%Line")
+	if not line.visible:
+		_fail("the news line is not on screen")
 		return
-	message.modulate.a = 1.0
-	await _capture("screenshot-13-hud-hint.png")
+	line.modulate.a = 1.0
+	await _capture(file_name)
+
+
+func _hide_news(game: Node) -> void:
+	(game.get_node("HUD").get_node("%Line") as Control).visible = false
 
 
 func _shot_pause() -> void:
@@ -276,8 +280,7 @@ func _shot_game_over() -> void:
 	GameState.add_scales(12)
 	# Just past the dragon, so that there are prizes to show.
 	GameState.set_height(float(Config.EVOLUTION_HEIGHTS.back() + 10))
-	var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
-	holder.visible = false
+	_hide_news(game)
 
 	var player: Node2D = game.get_player()
 	var camera: Camera2D = game.get_node("Camera2D")
@@ -327,8 +330,7 @@ func _shot_hud_heights() -> void:
 		var game: Node = _start_game_at(shot[0])
 		await _play(game, PLAY_FRAMES)
 		await _freeze(game)
-		var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
-		holder.visible = false
+		_hide_news(game)
 		await _capture(shot[1])
 	_fresh_state()
 
@@ -474,8 +476,7 @@ func _shot_fish_game() -> void:
 		var game: Node = _start_game_at(shot[1])
 		await _play(game, PLAY_FRAMES)
 		await _freeze(game)
-		var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
-		holder.visible = false
+		_hide_news(game)
 		await _capture(shot[2])
 	_fresh_state()
 
@@ -505,6 +506,80 @@ func _shot_fish_grid() -> void:
 			art.position = Vector2(x, y) - rect.get_center() * fit
 		_add_label(stage, Species.name_of(id), Vector2(names_width * 0.5, y - 14.0))
 	await _capture("screenshot-32-fish-stages.png")
+
+
+## The results after a run that unlocked many achievements, at the largest text.
+func _shot_results_achievements() -> void:
+	await _clear()
+	_fresh_state()
+	_set_sample_records()
+	Settings.set_value(&"text_scale", 1.3)
+	var game: Node = _start_game()
+	await _play(game, PLAY_FRAMES)
+	var unlocked := 0
+	for achievement in Progress.all_achievements():
+		if unlocked < 8 and not Progress.is_unlocked(achievement["id"]):
+			Progress.call("_unlock", achievement["id"])
+			unlocked += 1
+	_hide_news(game)
+	var player: Node2D = game.get_player()
+	var camera: Camera2D = game.get_node("Camera2D")
+	player.input_enabled = false
+	player.position.y = camera.position.y + get_viewport().get_visible_rect().size.y * 0.5 + 300.0
+	player.velocity = Vector2(0.0, 600.0)
+	var game_over: CanvasLayer = game.get_node("GameOver")
+	var root: Control = game_over.get_node("Root")
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+	while not (game_over.visible and root.modulate.a >= 0.99):
+		await get_tree().process_frame
+		_close_pause(game)
+		if _finished:
+			return
+		if Time.get_ticks_msec() > deadline:
+			_fail("the game over panel did not appear")
+			return
+	await _capture("screenshot-40-game-over-achievements.png")
+	Settings.reset_to_defaults()
+	_fresh_state()
+
+
+## Ordinary and shining scales round the koi in the river.
+func _shot_scales() -> void:
+	await _clear()
+	_fresh_state()
+	var height_m: int = _biome_height(Biomes.Id.RIVER)
+	var game: Node = _start_game_at(height_m)
+	await _play(game, PLAY_FRAMES)
+	var player: Node2D = game.get_player()
+	var generator: Node = game.get_node("LevelGenerator")
+	var value: int = Config.SCALE_VALUES[Biomes.Id.RIVER]
+	generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
+			player.position + Vector2(-90.0, -170.0), value, false)
+	generator.call("_spawn_pickup", PickupScript.Kind.GOLD_SCALE,
+			player.position + Vector2(130.0, -230.0), value * Config.SHINING_FACTOR, true)
+	_hide_news(game)
+	await _freeze(game)
+	await _capture("screenshot-41-scales.png")
+	_fresh_state()
+
+
+## The ordinary and the shining scale of every place, with their values.
+func _shot_scale_places() -> void:
+	await _clear()
+	var stage: Node2D = _new_stage()
+	var packed: PackedScene = load(PICKUP_SCENE)
+	for biome in Biomes.NAMES.size():
+		var y: float = -540.0 + 132.0 * float(biome)
+		var value: int = Config.SCALE_VALUES[biome]
+		_add_label(stage, Biomes.NAMES[biome], Vector2(160.0, y - 16.0))
+		for shining in [false, true]:
+			var worth: int = value * Config.SHINING_FACTOR if shining else value
+			var x: float = 520.0 if shining else 340.0
+			var pickup: Node2D = packed.instantiate()
+			stage.add_child(pickup)
+			pickup.setup(PickupScript.Kind.GOLD_SCALE, Vector2(x, y), worth, shining)
+			_add_label(stage, "+%d" % worth, Vector2(x + 75.0, y - 16.0))
+	await _capture("screenshot-42-scale-places.png")
 
 
 # --- Sample data ---------------------------------------------------------------

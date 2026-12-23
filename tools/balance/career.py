@@ -22,6 +22,8 @@ DAYS = 60
 PROFILES = {
     "slow": (0.0, 0.45, 4.0),
     "regular": (0.0, 0.80, 2.5),
+    # Places like the owner's first run (927 m): between regular and skilled.
+    "owner": (0.8, 0.95, 2.5),
     "skilled": (0.5, 1.00, 2.5),
 }
 
@@ -57,13 +59,14 @@ def skill_at(profile, hours):
     return end - (end - start) * math.exp(-hours / tau)
 
 
-def career(rules, profile, seed, scale_factor=1.0, time_factor=1.0, days=DAYS):
+def career(rules, profile, seed, scale_factor=1.0, time_factor=1.0, days=DAYS, start=0):
     """Returns (events, days_log). Events: (day, kind, name, seconds played)."""
     rng = random.Random(seed)
     keys = BANK["keys"]
     life = {}
     best_h = 0
     collected = bonus = spent = 0
+    wallet = start  # golden scales carried over from an earlier build
     owned = []
     unlocked = set()
     reached = set()
@@ -106,7 +109,7 @@ def career(rules, profile, seed, scale_factor=1.0, time_factor=1.0, days=DAYS):
                         event(kind[:-1], "%d m" % h)
 
             # Buy the cheapest thing not yet owned as soon as it is affordable.
-            while shop and collected + bonus - spent >= shop[0][1]:
+            while shop and wallet + collected + bonus - spent >= shop[0][1]:
                 fish, price = shop.pop(0)
                 spent += price
                 owned.append(fish)

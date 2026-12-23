@@ -82,7 +82,8 @@ docs/                    Documentation
 1. `player.step(delta)` – steering (`steering.gd`), gravity, horizontal wrap.
    Crossing the column edge is counted with `Progress.record(&"wrap")`.
 2. Pickup test against `generator.pickups` – lotus (spring), wind charm
-   (flight), golden scale (currency). Pickups go first: a lotus that fires this
+   (flight), golden scale (currency: `pickup.value` is added to `GameState` and
+   `Progress`; a shining one sounds a fifth higher). Pickups go first: a lotus that fires this
    frame skips the platform test, so it wins over a platform under it.
 3. Landing test against `generator.platforms`, only while the koi is alive and
    falling – on a hit: `player.bounce()`, `platform.on_bounced(player)`, splash
@@ -373,8 +374,10 @@ enum Kind { LOTUS, WIND_CHARM, GOLD_SCALE }
 var kind: int
 var radius: float
 var active: bool
+var value: int               # golden scales it is worth (Config.SCALE_VALUES)
+var shining: bool            # worth SHINING_FACTOR times its place
 
-func setup(p_kind: int, p_position: Vector2) -> void
+func setup(p_kind: int, p_position: Vector2, p_value: int = 1, p_shining: bool = false) -> void
 func collect() -> void        # play the pickup animation; wind charms and scales then deactivate, lotus stays
 func deactivate() -> void
 ```
@@ -450,8 +453,9 @@ the record is above 20 m. Decoration only.
 - `scenes/ui/hud.tscn` – root `CanvasLayer` layer 10, `scripts/ui/hud.gd`.
   `signal pause_requested`, `show_hint(id, text)`, `show_biome(biome_name)`.
   Shows height, scales, the evolution meter and a pause button; listens to
-  `GameState` signals. It shows at most two achievement messages one by one and
-  sums up the rest.
+  `GameState` signals. A new place, an evolution and the wet rock hint are one
+  short line of outlined text under the stats; the newest replaces the older
+  one, but a hint is not cut. Achievements are not announced during a run.
 - `scenes/ui/pause_menu.tscn` – root `CanvasLayer` layer 20,
   `process_mode = ALWAYS`, `scripts/ui/pause_menu.gd`. `func open() -> void`,
   `func close() -> void`, `func is_open() -> bool`. Sets `get_tree().paused`.
@@ -459,7 +463,9 @@ the record is above 20 m. Decoration only.
 - `scenes/ui/game_over.tscn` – root `CanvasLayer` layer 20,
   `scripts/ui/game_over.gd`. `func show_results() -> void` reads `GameState`.
   Asks for initials when the height makes the top five, then shows the table,
-  achievements unlocked this run with their prizes, Try Again and Main Menu.
+  all achievements unlocked this run (medal, name, prize, total; scrolls after
+  three rows), Try Again and Main Menu. When space is short it drops lines,
+  shortens the list and finally hides the table.
 - `scripts/ui/overlay_screen.gd` – base class of the full-screen screens:
   `open()`, `close()`, `is_open()` and `signal closed`. Its four subclasses,
   `shop_screen.tscn` (the Fish Pond),

@@ -24,6 +24,10 @@ calm pentatonic soundtrack.
   (weak steering for a moment).
 - **Pickups:** lotus spring (big bounce), rare wind charm (short flight) and
   golden scales (the currency of the Fish Pond).
+- **How scales work:** low down scales are common and worth 1. Higher places
+  have fewer of them, each worth more (up to 20), and the look shows the value.
+  Now and then a shining scale, worth five ordinary ones, floats to the side of
+  the path: fetching it is a choice. All counters show value.
 - **Two numbers:** the height in metres is the result of a run (record and
   leaderboard); golden scales are only spent. The best height is saved on the
   device.
@@ -44,7 +48,10 @@ calm pentatonic soundtrack.
   along the list ([docs/BALANCE.md](docs/BALANCE.md) explains the pacing).
   Stage names follow the fish ("Golden Salmon").
 - **Achievements:** 48 achievements, five of them secret, each with a prize in
-  golden scales, shown with medals on the achievements screen.
+  golden scales, shown with medals on the achievements screen. Nothing about
+  them interrupts a run.
+- **Results screen:** height, scales, every achievement unlocked in the run
+  (medal, name, prize and total; the list scrolls) and the top five.
 - **Leaderboard:** the best five heights on this device. A qualifying run asks
   for three-character initials.
 - **Break reminder:** after 20 minutes of play in one sitting, a friendly

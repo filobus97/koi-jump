@@ -1,5 +1,5 @@
 extends TextureRect
-## A painted medal with an emblem on it (achievements and toasts).
+## A painted medal with an emblem on it (achievements screen and results).
 
 const MEDAL := preload("res://assets/art/ui/medal.png")
 const LOCKED := preload("res://assets/art/ui/medal_locked.png")
