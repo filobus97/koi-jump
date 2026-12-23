@@ -1,7 +1,6 @@
 extends CanvasLayer
-## In-game heads-up display: score, height, golden scales, evolution stage with
-## a line towards the next one, pause button and short messages (evolution,
-## hints, new biome, achievements).
+## In-game heads-up display: height, golden scales, the evolution meter, the
+## pause button and short messages (evolution, hints, new biome, achievements).
 ##
 ## Every label/container ignores the mouse so touches reach the game for
 ## steering; only the pause button handles input. Everything stays in the upper
@@ -10,10 +9,11 @@ extends CanvasLayer
 
 signal pause_requested
 
-const Config := preload("res://scripts/config.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Species := preload("res://scripts/species.gd")
 const Medal := preload("res://scripts/ui/medal.gd")
+const Meter := preload("res://scripts/ui/evolution_meter.gd")
+const Prize := preload("res://scripts/ui/prize.gd")
 
 ## Base outer margin in pixels (top margin grows on notched phones).
 const BASE_MARGIN := 24.0
@@ -32,14 +32,17 @@ const TIME_BIOME := 1.6
 const TIME_ACHIEVEMENT := 2.2
 const FADE_IN := 0.25
 const FADE_OUT := 0.4
+## Achievement messages shown one by one; more are summed up in a single one,
+## so that they never queue up for long.
+const SINGLE_ACHIEVEMENTS := 2
+const MORE_ID := &"more achievements"
 
 @onready var _margin: MarginContainer = %Margin
 @onready var _stats: PanelContainer = %Stats
-@onready var _score_label: Label = %ScoreLabel
-@onready var _info_label: Label = %InfoLabel
+@onready var _height_label: Label = %HeightLabel
 @onready var _scales_label: Label = %ScalesLabel
-@onready var _stage_label: Label = %StageLabel
-@onready var _next_bar: ProgressBar = %NextBar
+@onready var _meter: Meter = %Meter
+@onready var _message_text: VBoxContainer = %MessageText
 @onready var _pause_button: Button = %PauseButton
 @onready var _banner_holder: VBoxContainer = %BannerHolder
 @onready var _banner: Label = %Banner
@@ -47,11 +50,13 @@ const FADE_OUT := 0.4
 @onready var _message_medal: Medal = %MessageMedal
 @onready var _message_label: Label = %MessageLabel
 
-## Waiting messages: {priority, text, time, id, icon}.
+## Waiting messages: {priority, text, time, id, icon, prize, count}.
 var _queue: Array[Dictionary] = []
 ## The message on screen, or empty.
 var _current: Dictionary = {}
 var _tween: Tween = null
+## The prize line of the message on screen, or null.
+var _prize: Control = null
 
 
 func _ready() -> void:
@@ -65,12 +70,15 @@ func _ready() -> void:
 	_pause_button.pressed.connect(_on_pause_pressed)
 	_pause_button.gui_input.connect(_on_pause_button_input)
 
-	GameState.score_changed.connect(_on_score_changed)
+	GameState.height_changed.connect(_on_height_changed)
 	GameState.scales_changed.connect(_on_scales_changed)
 	GameState.stage_changed.connect(_on_stage_changed)
 	Progress.achievement_unlocked.connect(_on_achievement_unlocked)
 	Settings.changed.connect(_on_setting_changed)
+	Progress.fish_changed.connect(_meter.set_fish)
 
+	_meter.set_fish(Progress.equipped_fish())
+	_meter.set_height(GameState.height_m, false)
 	_refresh()
 
 	_apply_safe_area()
@@ -96,8 +104,10 @@ func show_biome(biome_name: String) -> void:
 	_push(PRIORITY_NEWS, biome_name, TIME_BIOME, StringName("biome " + biome_name))
 
 
-func _push(priority: int, text: String, time: float, id: StringName, icon: StringName = &"") -> void:
-	var item: Dictionary = {"priority": priority, "text": text, "time": time, "id": id, "icon": icon}
+func _push(priority: int, text: String, time: float, id: StringName, icon: StringName = &"",
+		prize: int = 0) -> Dictionary:
+	var item: Dictionary = {"priority": priority, "text": text, "time": time, "id": id,
+			"icon": icon, "prize": prize, "count": 1}
 	var at: int = 0
 	while at < _queue.size() and int(_queue[at]["priority"]) >= priority:
 		at += 1
@@ -112,6 +122,7 @@ func _push(priority: int, text: String, time: float, id: StringName, icon: Strin
 			back += 1
 		_queue.insert(back, _current)
 		_show_next()
+	return item
 
 
 func _show_next() -> void:
@@ -134,6 +145,7 @@ func _show_next() -> void:
 		_message_medal.visible = icon != &""
 		if _message_medal.visible:
 			_message_medal.show_medal(icon, false)
+		_show_prize(int(_current["prize"]))
 		target = _message
 	target.visible = true
 
@@ -148,33 +160,72 @@ func _show_next() -> void:
 	_tween.tween_callback(_show_next)
 
 
+## "+20" and the scale icon under an achievement message.
+func _show_prize(amount: int) -> void:
+	if _prize != null:
+		_message_text.remove_child(_prize)
+		_prize.queue_free()
+		_prize = null
+	if amount <= 0:
+		return
+	_prize = Prize.line("+%d" % amount, &"Label")
+	_prize.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_message_text.add_child(_prize)
+
+
 func _on_achievement_unlocked(id: StringName) -> void:
 	for achievement in Progress.all_achievements():
-		if achievement["id"] == id:
+		if achievement["id"] != id:
+			continue
+		var reward: int = int(achievement["reward"])
+		if _message_of(MORE_ID).is_empty() and _single_achievements() < SINGLE_ACHIEVEMENTS:
 			_push(PRIORITY_NEWS, "Achievement!\n%s" % achievement["title"], TIME_ACHIEVEMENT,
-					id, achievement["icon"])
-			return
+					StringName("achievement " + String(id)), achievement["icon"], reward)
+		else:
+			_add_to_summary(reward)
+		return
+
+
+## Achievement messages on screen or waiting.
+func _single_achievements() -> int:
+	var count: int = 0
+	for item: Dictionary in [_current] + _queue:
+		if String(item.get("id", "")).begins_with("achievement "):
+			count += 1
+	return count
+
+
+## The message with this id, on screen or waiting; empty if there is none.
+func _message_of(id: StringName) -> Dictionary:
+	for item: Dictionary in [_current] + _queue:
+		if item.get("id", &"") == id:
+			return item
+	return {}
+
+
+func _add_to_summary(reward: int) -> void:
+	var item: Dictionary = _message_of(MORE_ID)
+	if item.is_empty():
+		_push(PRIORITY_NEWS, "1 more achievement!", TIME_ACHIEVEMENT, MORE_ID, &"trophy", reward)
+		return
+	item["count"] = int(item["count"]) + 1
+	item["prize"] = int(item["prize"]) + reward
+	item["text"] = "%d more achievements!" % item["count"]
+	if is_same(item, _current):
+		_message_label.text = item["text"]
+		_show_prize(int(item["prize"]))
 
 
 # --- Stats ----------------------------------------------------------------------
 
 ## Re-reads all values from GameState.
 func _refresh() -> void:
-	_score_label.text = str(GameState.score)
-	_info_label.text = "%d m" % GameState.height_m
+	_height_label.text = "%d m" % GameState.height_m
 	_scales_label.text = str(GameState.scales)
-	_stage_label.text = GameState.stage_name()
-
-	var next: int = GameState.stage + 1
-	_next_bar.visible = next < Config.EVOLUTION_HEIGHTS.size()
-	if _next_bar.visible:
-		var from: float = Config.EVOLUTION_HEIGHTS[GameState.stage]
-		var to: float = Config.EVOLUTION_HEIGHTS[next]
-		_next_bar.value = clampf((GameState.height_m - from) / (to - from), 0.0, 1.0)
 
 
-func _on_score_changed(_score: int) -> void:
-	# Score changes whenever the height does, so refresh everything.
+func _on_height_changed(height_m: int) -> void:
+	_meter.set_height(height_m)
 	_refresh()
 
 

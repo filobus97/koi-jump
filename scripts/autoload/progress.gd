@@ -1,6 +1,6 @@
 extends Node
-## Autoload "Progress": achievements, local best-5 leaderboard, hints already
-## seen, golden scales spent and the fish bought with them.
+## Autoload "Progress": achievements and their prizes, local best-5 leaderboard
+## (by height), hints already seen, golden scales spent and the fish bought.
 ##
 ## Saved as JSON at SAVE_PATH. Every field is checked when loading, the file is
 ## written to a temp file first and the previous good file is kept as BACKUP_PATH.
@@ -135,6 +135,7 @@ func all_achievements() -> Array[Dictionary]:
 			"target": def["target"],
 			"secret": def["secret"],
 			"icon": def["icon"],
+			"reward": _reward_of(def),
 		})
 	return list
 
@@ -155,6 +156,19 @@ func progress_of(id: StringName) -> int:
 
 func unlocked_count() -> int:
 	return _unlocked.size()
+
+
+## Golden scales given by the unlocked achievements. Derived, never stored, so
+## nothing is paid twice and old saves get their prizes too.
+func achievement_bonus() -> int:
+	var total: int = 0
+	for id in _unlocked:
+		total += _reward_of(_by_id[id])
+	return mini(total, MAX_COUNT)
+
+
+func _reward_of(def: Dictionary) -> int:
+	return maxi(0, int(def.get("reward", 0)))
 
 
 ## Best value on record for the counter behind a definition.
@@ -203,11 +217,13 @@ func _unlock(id: StringName) -> void:
 	if not _run_active:
 		save_if_dirty.call_deferred()
 	achievement_unlocked.emit(id)
+	if _reward_of(_by_id[id]) > 0:
+		balance_changed.emit(balance())
 
 
 # --- Leaderboard ----------------------------------------------------------------
 
-## Best entries, highest first: {name, score, height_m, stage, fish}.
+## Best entries, highest first: {name, height_m, stage, fish}.
 func leaderboard() -> Array[Dictionary]:
 	var copy: Array[Dictionary] = []
 	for entry in _board:
@@ -215,30 +231,35 @@ func leaderboard() -> Array[Dictionary]:
 	return copy
 
 
-func qualifies(score: int) -> bool:
-	if score <= 0:
+func qualifies(height_m: int) -> bool:
+	if height_m <= 0:
 		return false
-	return _board.size() < BOARD_SIZE or score > int(_board[_board.size() - 1]["score"])
+	return _board.size() < BOARD_SIZE or height_m > int(_board[_board.size() - 1]["height_m"])
 
 
 ## Add a result. Returns its rank (0 = best) or -1 if it did not make the board.
 ## `fish` is the fish of the run; empty means the equipped one.
-func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int,
+func add_leaderboard_entry(initials: String, height_m: int, stage: int,
 		fish: StringName = &"") -> int:
-	if not qualifies(score):
+	if not qualifies(height_m):
 		return -1
 	last_name = sanitize_name(initials)
-	var entry: Dictionary = _make_entry(last_name, score, height_m, stage,
-			_equipped if fish == &"" else fish)
-	# Equal scores keep the older entry above.
+	var rank: int = _insert_entry(_make_entry(last_name, height_m, stage,
+			_equipped if fish == &"" else fish))
+	_dirty = true
+	save_if_dirty()
+	return rank
+
+
+## Puts an entry in its place (equal heights keep the older one above) and
+## trims the board. Returns the rank.
+func _insert_entry(entry: Dictionary) -> int:
 	var rank: int = 0
-	while rank < _board.size() and int(_board[rank]["score"]) >= int(entry["score"]):
+	while rank < _board.size() and int(_board[rank]["height_m"]) >= int(entry["height_m"]):
 		rank += 1
 	_board.insert(rank, entry)
 	if _board.size() > BOARD_SIZE:
 		_board.resize(BOARD_SIZE)
-	_dirty = true
-	save_if_dirty()
 	return rank
 
 
@@ -253,27 +274,24 @@ func sanitize_name(raw: String) -> String:
 	return DEFAULT_NAME if out.strip_edges().is_empty() else out
 
 
-func _make_entry(initials: String, score: int, height_m: int, stage: int,
-		fish: StringName) -> Dictionary:
+func _make_entry(initials: String, height_m: int, stage: int, fish: StringName) -> Dictionary:
 	return {
 		"name": initials,
-		"score": clampi(score, 0, MAX_COUNT),
 		"height_m": clampi(height_m, 0, MAX_COUNT),
 		"stage": clampi(stage, 0, Config.EVOLUTION_NAMES.size() - 1),
 		"fish": String(Species.valid_id(fish)),
 	}
 
 
-## A player from before the leaderboard finds their old high score on it.
+## A player from before the leaderboard finds their record on it.
 func _seed_leaderboard() -> void:
-	if not _board.is_empty() or GameState.high_score <= 0:
+	if not _board.is_empty() or GameState.best_height_m <= 0:
 		return
 	var stage: int = 0
 	for i in Config.EVOLUTION_HEIGHTS.size():
 		if GameState.best_height_m >= Config.EVOLUTION_HEIGHTS[i]:
 			stage = i
-	_board.append(_make_entry(DEFAULT_NAME, GameState.high_score, GameState.best_height_m, stage,
-			Species.DEFAULT))
+	_board.append(_make_entry(DEFAULT_NAME, GameState.best_height_m, stage, Species.DEFAULT))
 	_dirty = true
 
 
@@ -292,9 +310,9 @@ func mark_hint_seen(id: StringName) -> void:
 	_dirty = true
 
 
-## Golden scales available to spend (lifetime collected minus spent).
+## Golden scales available to spend: collected plus prizes, minus spent.
 func balance() -> int:
-	return maxi(0, GameState.total_scales - _spent)
+	return maxi(0, GameState.total_scales + achievement_bonus() - _spent)
 
 
 ## Spend without getting anything. False (and nothing changes) if the balance
@@ -477,17 +495,15 @@ func _apply(data: Dictionary) -> void:
 			if not value is Dictionary:
 				continue
 			var row: Dictionary = value
-			var score: int = _to_count(row.get("score"))
-			if not row.get("name") is String or score <= 0:
+			# Older entries also had a score; only the height counts now.
+			var height_m: int = _to_count(row.get("height_m"))
+			if not row.get("name") is String or height_m <= 0:
 				continue
 			# Entries from before the shop have no fish: they were koi.
 			var fish: Variant = row.get("fish")
-			_board.append(_make_entry(sanitize_name(row["name"]), score,
-					_to_count(row.get("height_m")), _to_count(row.get("stage")),
+			_insert_entry(_make_entry(sanitize_name(row["name"]), height_m,
+					_to_count(row.get("stage")),
 					StringName(fish) if fish is String else Species.DEFAULT))
-		_board.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] > b["score"])
-		if _board.size() > BOARD_SIZE:
-			_board.resize(BOARD_SIZE)
 	if data.get("last_name") is String:
 		last_name = sanitize_name(data["last_name"])
 	var hints: Variant = data.get("hints")
@@ -496,9 +512,9 @@ func _apply(data: Dictionary) -> void:
 			if value is String and value.length() <= MAX_HINT_LENGTH \
 					and not _hints.has(value) and _hints.size() < MAX_HINTS:
 				_hints.append(value)
-	# Never more than was collected: if the scale count is lost or reset, the
-	# fish stay and new scales count again.
-	_spent = mini(_to_count(data.get("spent")), GameState.total_scales)
+	# Never more than was collected and won: if the scale count is lost or
+	# reset, the fish stay and new scales count again.
+	_spent = mini(_to_count(data.get("spent")), GameState.total_scales + achievement_bonus())
 	var owned: Variant = data.get("owned")
 	if owned is Array:
 		for value in owned:

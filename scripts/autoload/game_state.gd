@@ -2,12 +2,15 @@ extends Node
 ## Autoload "GameState": run statistics, evolution stage, save file, settings,
 ## input-action registration and scene changes.
 ##
-## The current run is described by `score`, `height_m`, `scales`, `stage` and
-## `new_record`. Lifetime values (`high_score`, `best_height_m`, `total_scales`,
-## `sound_on`) are stored with ConfigFile at `Config.SAVE_PATH`.
+## The current run is described by `height_m`, `scales`, `stage` and
+## `new_record`. Height is the result of a run; golden scales are currency.
+## Lifetime values (`best_height_m`, `total_scales`, `sound_on`) are stored with
+## ConfigFile at `Config.SAVE_PATH`. It also counts the time played, for the
+## break reminder (break_clock.gd).
 
 const Config := preload("res://scripts/config.gd")
 const Species := preload("res://scripts/species.gd")
+const BreakClock := preload("res://scripts/ui/break_clock.gd")
 
 ## Scenes used by go_to_game() / go_to_menu().
 const GAME_SCENE := "res://scenes/game.tscn"
@@ -16,26 +19,29 @@ const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 ## A real save file is far smaller than this.
 const MAX_SAVE_LENGTH := 4096
 
-signal score_changed(score: int)
+signal height_changed(height_m: int)
 signal scales_changed(scales: int)
 signal stage_changed(stage: int)  # evolution stage went up
 signal sound_changed(sound_on: bool)
 
 # --- Current run ---------------------------------------------------------------
-var score: int = 0
 var height_m: int = 0
 var scales: int = 0
 var stage: int = 0
 var new_record: bool = false
 
 # --- Persistent ----------------------------------------------------------------
-var high_score: int = 0
 var best_height_m: int = 0
 var total_scales: int = 0
 var sound_on: bool = true
 
+## Play time of this sitting.
+var break_clock: BreakClock = BreakClock.new()
+
 ## True while total_scales holds scales that are not on disk yet.
 var _unsaved: bool = false
+## The sitting on disk: seconds played, next reminder, time of saving.
+var _sitting: Array[float] = [0.0, 0.0, 0.0]
 
 
 func _ready() -> void:
@@ -43,14 +49,26 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_register_input_actions()
 	load_data()
+	break_clock.restore(_sitting[0], _sitting[1], _sitting[2], Time.get_unix_time_from_system())
 	_apply_sound()
+
+
+func _process(_delta: float) -> void:
+	break_clock.tick(Time.get_ticks_msec())
 
 
 ## Android may kill a background app: keep the scales collected so far.
 ## The run itself is not finished, so no record is updated here.
 func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			break_clock.leave(Time.get_ticks_msec(), Time.get_unix_time_from_system())
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			break_clock.come_back(Time.get_ticks_msec(), Time.get_unix_time_from_system())
+	# The sitting is saved too, so that closing the app briefly does not end it.
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		save_if_unsaved()
+		if _unsaved or break_clock.played >= 1.0:
+			save_data()
 
 
 # --- Input ----------------------------------------------------------------------
@@ -100,12 +118,11 @@ func _add_action(action: String, keys: Array, button: JoyButton, axis_sign: floa
 
 ## Zeroes the run statistics. Does not emit stage_changed (that means "evolved").
 func start_run() -> void:
-	score = 0
 	height_m = 0
 	scales = 0
 	stage = 0
 	new_record = false
-	score_changed.emit(score)
+	height_changed.emit(height_m)
 	scales_changed.emit(scales)
 
 
@@ -115,8 +132,7 @@ func set_height(meters: float) -> void:
 	if m <= height_m:
 		return
 	height_m = m
-	_recompute_score()
-	score_changed.emit(score)
+	height_changed.emit(height_m)
 	# Highest stage whose height threshold has been reached.
 	var new_stage: int = 0
 	for i in Config.EVOLUTION_HEIGHTS.size():
@@ -131,15 +147,12 @@ func add_scales(amount: int = 1) -> void:
 	scales += amount
 	total_scales += amount
 	_unsaved = true
-	_recompute_score()
 	scales_changed.emit(scales)
-	score_changed.emit(score)
 
 
 ## Finishes the run: updates records and saves. Safe to call twice.
 func end_run() -> void:
-	new_record = score > high_score
-	high_score = maxi(high_score, score)
+	new_record = height_m > best_height_m
 	best_height_m = maxi(best_height_m, height_m)
 	save_data()
 
@@ -156,10 +169,6 @@ func stage_name(for_stage: int = -1, fish: StringName = &"") -> String:
 	return Species.stage_name(Progress.equipped_fish() if fish == &"" else fish, idx)
 
 
-func _recompute_score() -> void:
-	score = height_m + scales * Config.SCALE_SCORE
-
-
 # --- Persistence ----------------------------------------------------------------
 
 ## Loads the save file. A missing or corrupt file keeps the defaults.
@@ -168,11 +177,14 @@ func load_data() -> void:
 	var text: String = _read_save_text()
 	if text.is_empty() or cfg.parse(text) != OK:
 		return
-	high_score = _read_count(cfg, "high_score")
 	best_height_m = _read_count(cfg, "best_height_m")
 	total_scales = _read_count(cfg, "total_scales")
 	var sound: Variant = cfg.get_value("settings", "sound_on", true)
 	sound_on = sound if sound is bool else true
+	var keys: Array[String] = ["played", "next_due", "saved_at"]
+	for i in keys.size():
+		var value: Variant = cfg.get_value("sitting", keys[i], 0.0)
+		_sitting[i] = float(value) if (value is float or value is int) and is_finite(value) else 0.0
 
 
 ## The save file as text, or "" when it is missing or not safe to parse.
@@ -208,10 +220,12 @@ func save_if_unsaved() -> void:
 
 func save_data() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("progress", "high_score", high_score)
 	cfg.set_value("progress", "best_height_m", best_height_m)
 	cfg.set_value("progress", "total_scales", total_scales)
 	cfg.set_value("settings", "sound_on", sound_on)
+	cfg.set_value("sitting", "played", break_clock.played)
+	cfg.set_value("sitting", "next_due", break_clock.next_due)
+	cfg.set_value("sitting", "saved_at", Time.get_unix_time_from_system())
 	# Write a temporary file first, so that a crash while writing cannot leave a
 	# half-written save behind.
 	var temp_path: String = Config.SAVE_PATH + ".tmp"
@@ -227,7 +241,6 @@ func save_data() -> void:
 
 ## Zeroes the persistent statistics (keeps the sound setting) and saves.
 func reset_progress() -> void:
-	high_score = 0
 	best_height_m = 0
 	total_scales = 0
 	save_data()

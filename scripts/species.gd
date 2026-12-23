@@ -1,6 +1,6 @@
 extends RefCounted
 ## The catalogue of the Fish Pond shop (data only): every swimmer the player can
-## be. All are cosmetic: same size, physics, score and evolution heights.
+## be. All are cosmetic: same size, physics and evolution heights.
 ## Progress (autoload) keeps what is owned; koi_art.gd draws the ids listed here.
 ##
 ## To add an entry, append it to ORDER with a price above the last one. The last
@@ -23,16 +23,16 @@ const MYSTERY_IDS: Array[StringName] = [&"frog"]
 ## id -> name, short name (used in stage names), price in golden scales, description.
 const ENTRIES := {
 	&"kohaku": ["Koi", "Koi", 0, "The red and white climber."],
-	&"ogon": ["Golden Ogon", "Koi", 30, "A koi of plain, warm gold."],
-	&"asagi": ["Blue Asagi", "Koi", 40, "Blue scales over a red belly."],
-	&"showa": ["Black Showa", "Koi", 50, "Ink black with red and white."],
-	&"tancho": ["Red-cap Tancho", "Koi", 60, "White, with one red sun."],
-	&"salmon": ["Salmon", "Salmon", 100, "Born to leap up waterfalls."],
-	&"puffer": ["Pufferfish", "Puffer", 175, "Round, spiny and pleased."],
-	&"tuna": ["Tuna", "Tuna", 275, "A sleek swimmer of open seas."],
-	&"swordfish": ["Swordfish", "Swordfish", 400, "A long bill that points the way."],
-	&"angler": ["Anglerfish", "Angler", 600, "Brings a little lamp to the dark."],
-	&"frog": ["Frog", "Frog", 900, "Not a fish, and proud to climb."],
+	&"ogon": ["Golden Ogon", "Koi", 60, "A koi of plain, warm gold."],
+	&"asagi": ["Blue Asagi", "Koi", 150, "Blue scales over a red belly."],
+	&"showa": ["Black Showa", "Koi", 300, "Ink black with red and white."],
+	&"tancho": ["Red-cap Tancho", "Koi", 500, "White, with one red sun."],
+	&"salmon": ["Salmon", "Salmon", 800, "Born to leap up waterfalls."],
+	&"puffer": ["Pufferfish", "Puffer", 1200, "Round, spiny and pleased."],
+	&"tuna": ["Tuna", "Tuna", 1700, "A sleek swimmer of open seas."],
+	&"swordfish": ["Swordfish", "Swordfish", 2300, "A long bill that points the way."],
+	&"angler": ["Anglerfish", "Angler", 3200, "Brings a little lamp to the dark."],
+	&"frog": ["Frog", "Frog", 5500, "Not a fish, and proud to climb."],
 }
 
 

@@ -32,7 +32,7 @@ clones [5]; none was studied closely.
 | 2 | Three small goals per run, shown in pause and game over | high | M | "Bounce on 3 lily pads", "reach the Gorge". Pay a few scales. Reuse `Progress.record` events |
 | 3 | Close-call feedback: catching the very edge of a platform gives a ripple, a soft note, a "close!" | high | S | Feedback only, no score, so balance is unchanged |
 | 4 | One gentle hazard or helper per biome | high | L | Heron (Pond), current (River), gusting wind (Gorge), snow ledge (Summit), drifting cloud (Sky), meteor (space). Telegraph it; add one at a time |
-| 5 | Daily climb: seed from the date, own best score, unlimited tries | high | S/M | Call `set_seed` after `setup()`, before `reset()`. Check no other randomness shapes the level |
+| 5 | Daily climb: seed from the date, own best height, unlimited tries | high | S/M | Call `set_seed` after `setup()`, before `reset()`. Check no other randomness shapes the level |
 | 6 | Store listing and F-Droid | high | M | See below. Without it nobody finds the game |
 | 7 | Onboarding: 2 to 3 one-time hints (tilt or drag, wrap round the edges, lotus) | medium | S | `hud.show_hint` and `has_seen_hint` cover it |
 | 8 | Music layers per biome (add an instrument, do not swap tracks) | medium | M | Loops generated like the current audio |
@@ -94,46 +94,39 @@ Not recommended: reversed controls (unpleasant, above all with tilt), shaking th
 2. One edge cover and one crossing for every place.
 3. Ink and wind. Two achievements.
 
+## Easter eggs (evaluated, not built)
+
+Small secrets that make the world feel alive. Rules: never needed for anything, never in the
+way of a run, no change to physics or difficulty, a still version with reduced motion, no
+internet. The web research behind this was thin (search summaries only, the pages could not be
+opened), so the ranking is mostly our own judgement.
+
+| Order | Egg | How it is found | Delight | Effort | Reward |
+|---|---|---|---|---|---|
+| 1 | **Old friends:** characters you own sometimes swim by in the background | Noticing a familiar shape | 4 | S | none |
+| 2 | **The gate:** the first time you become a dragon, an old gate appears in the mist | Reaching dragon form | 4 | S | none |
+| 3 | **Someone is watching:** bounce 13 times on one lily pad and two eyes surface | Playing around | 4 | S | secret achievement |
+| 4 | **Moonlit pond:** in the evening the pond has a moon and fireflies | Playing after dark | 4 | M | none |
+| 5 | **The scroll:** a painted scroll drifts in deep space, far above the last place | A very high climb | 5 | M | secret achievement |
+
+Good later: ten wraps in one run (secret achievement), a sleepy heron on an idle title screen,
+tapping the title koi so it swims a loop, a koi-shaped moon in the solar system.
+
+Avoid: rewards for playing late at night (it works against the break reminder), dates people
+can miss (pressure to log in), and rare bright animals near the platforms (distracting).
+
 ## Shop plan
 
 **Rules:** golden scales from runs are the only currency. No real money, no loot boxes, no
 ads, no timers, no limited offers, no "almost enough!" popups. Every item shows its price and
-a preview. Cosmetic only: no hitbox, speed or score change. Consumer bodies flag artificial
+a preview. Cosmetic only: no hitbox or speed change. Consumer bodies flag artificial
 scarcity and unclear currency costs as manipulative [8].
 
-### Income per run
-Simulated from `scripts/level_generator.gd` (4000 runs, copy of its placement odds).
-A normal safe platform has a 30% scale roll, 6% of those are lines of 3; lotus and charm
-rolls come first, so the real figure is slightly under 30%.
-
-| Run height | Scales spawned (average) | Collected at 35% | at 50% | at 70% |
-|---|---|---|---|---|
-| 100 m | 35 | 12 | 18 | 25 |
-| 300 m | 95 | 33 | 47 | 66 |
-| 500 m | 143 | 50 | 71 | 100 |
-
-The collection rate is a **guess**, not measured (the koi skips platforms). Play-test it, for
-example by logging scales per run, before fixing prices.
-
-### Catalogue and prices (at 50% collection)
-
-| Item | Price | Runs of 300 m |
-|---|---|---|
-| Kohaku (white, red): starter | free | 0 |
-| Ogon (single metallic colour) | 60 | 1 to 2 |
-| Asagi (blue-grey netted back) | 150 | 3 |
-| Showa (black, red, white) | 250 | 5 |
-| Tancho (white, one red head spot) | 400 | 8 to 9 |
-| Later: 3 trails (ink, petals, bubbles) | 150 each | 3 each |
-| Later: 2 splash styles (ink bloom, gold dust) | 100 each | 2 each |
-| Later: alternative journey (night river, winter climb) | 800 | 17 |
-
-Variety colours follow common descriptions [9]. All varieties: 860 scales (about 12 runs of
-500 m, 18 of 300 m). With trails and splashes: 1510 (about 32 runs of 300 m). The first buy
-should arrive within the first few runs.
-
-Alternative journeys are new content (palette, scenery, wildlife, platform skins), so they
-are L effort. Never lock the main journey or any evolution stage behind scales.
+### Prices and income
+See [BALANCE.md](BALANCE.md): income, prices, prizes and the month they add up to come from a
+simulation there, and replace the first estimates. Ideas for later items: trails (ink, petals,
+bubbles), splash styles (ink bloom, gold dust) and an alternative journey (night river, winter
+climb). Never lock the main journey or any evolution stage behind scales.
 
 ### UI flow
 Main menu "Koi Pond" → row of koi drawn with `koi_art.gd` → tap to preview → "Buy, 150
@@ -169,24 +162,15 @@ the pause menu and followed by closing the app loses its scales. Save on leaving
 
 **Recommendation: keep evolution on height.** Give run scales a visible side effect instead:
 every 10 scales in a run adds a gold glint or a longer shimmering tail until the run ends.
-No effect on stage, score or price. If players still want more, try a bonus in a test build:
+No effect on stage or price. If players still want more, try a bonus in a test build:
 a full gold set in one run gives a golden aura.
 
 ### Decision
-**Being built.** The owner chose fish species (salmon, pufferfish, tuna, swordfish, anglerfish) as
+**Built.** The owner chose fish species (salmon, pufferfish, tuna, swordfish, anglerfish) as
 the main items, with the four koi colours as the first, cheapest ones. Prices are in
 `scripts/species.gd` and rise along the list. The last entry is always a **mystery character**:
 hidden until bought, never better, only more expensive than everything before it. Adding a new
 entry at the end reveals the previous mystery.
-The first plan was:
-
-1. One "Koi Pond" screen.
-2. Five varieties (Kohaku free; Ogon, Asagi, Showa, Tancho) through `koi_art.set_variant`.
-3. `spent`, `owned`, `equipped` in the save, with `buy()` and `equip()` in `Progress`.
-4. The equipped koi shows on the menu and in runs.
-5. No trails, splashes or journeys until players ask.
-
-Effort: S/M if every variant's art works at all stages. Skip the shop if art cannot do that.
 
 ## Suggested order
 1. Play-test this round; log scales per run.

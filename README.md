@@ -23,33 +23,40 @@ calm pentatonic soundtrack.
   (moving), crumbling rocks (break after one bounce) and slippery wet rocks
   (weak steering for a moment).
 - **Pickups:** lotus spring (big bounce), rare wind charm (short flight) and
-  golden scales (+25 score each).
-- **Scoring:** score = metres climbed + 25 x golden scales. The high score and
-  best height are saved on the device.
-- **Evolution:**
+  golden scales (the currency of the Fish Pond).
+- **Two numbers:** the height in metres is the result of a run (record and
+  leaderboard); golden scales are only spent. The best height is saved on the
+  device.
+- **Evolution:** a small fish in the corner grows with the height, has a mark at
+  each stage and becomes an undulating dragon at the last one.
 
   | Height | Form |
   |---|---|
   | 0 m | Koi |
   | 60 m | Golden Koi |
-  | 150 m | Whiskered Koi |
-  | 300 m | Dragon Koi |
-  | 500 m | Dragon |
+  | 180 m | Whiskered Koi |
+  | 400 m | Dragon Koi |
+  | 700 m | Dragon |
 
 - **Fish Pond:** spend golden scales on who you swim as: the koi in four more
   colours, then a salmon, pufferfish, tuna, swordfish and anglerfish, and a
-  mystery character. They only look different: same size, physics and score.
+  mystery character. They only look different: same size and physics. Prices rise
+  along the list ([docs/BALANCE.md](docs/BALANCE.md) explains the pacing).
   Stage names follow the fish ("Golden Salmon").
-- **Achievements:** 30 achievements, five of them secret, with medals on the
-  achievements screen.
-- **Leaderboard:** the best five climbs on this device. A qualifying run asks for
-  three-character initials.
+- **Achievements:** 48 achievements, five of them secret, each with a prize in
+  golden scales, shown with medals on the achievements screen.
+- **Leaderboard:** the best five heights on this device. A qualifying run asks
+  for three-character initials.
+- **Break reminder:** after 20 minutes of play in one sitting, a friendly
+  suggestion to pause at the next game over or menu. It can be switched off.
+- **Music** adds quiet layers as the koi climbs into the air and space.
 - **Accessibility options:** control mode (Auto, Tilt, Drag or on-screen
   Buttons), tilt sensitivity and inversion, game speed, high contrast, reduced
   motion, text size, music and effects volume, and vibration on phones. See
   [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 - Endless, procedurally generated and always climbable; difficulty rises with
   height and is at its maximum at 900 m.
+- Targets and prices are explained in [docs/BALANCE.md](docs/BALANCE.md).
 - Menus: main menu (Play, Fish Pond, Leaderboard, Achievements, Settings, Sound), pause menu
   (Resume, Restart, Sound, Settings, Main Menu), and game over with Try Again.
 - Portrait 720x1280 design size that adapts to any screen shape.
@@ -124,7 +131,7 @@ export_presets.cfg   Export presets for all platforms
 scenes/              Scenes (game, player, platform, pickup, background, wildlife, ui/, effects/)
 scripts/             GDScript code (config.gd holds the gameplay constants)
 assets/              Painted art (assets/art/) and generated audio (assets/audio/)
-docs/                ARCHITECTURE.md, ACCESSIBILITY.md, EXPORTING.md, ROADMAP.md, TESTING.md, FIRST_COMMIT.md
+docs/                ARCHITECTURE.md, ACCESSIBILITY.md, BALANCE.md, EXPORTING.md, ROADMAP.md, TESTING.md, FIRST_COMMIT.md
 tools/               Art generators (tools/art/) and generate_audio.py
 tests/               Headless smoke test and screenshot scene
 .github/             CI and release workflows

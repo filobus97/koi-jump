@@ -114,6 +114,7 @@ func _add_comfort() -> void:
 	for i in TEXT_SIZE_NAMES.size():
 		_focus_rows.append([_choice(_list, &"text_scale", TEXT_SIZE_NAMES[i], Settings.TEXT_SCALES[i])])
 	_toggle(&"vibration", "Vibration", "Short buzz on big events, on phones only.")
+	_toggle(&"break_reminder", "Break reminder", "Suggests a pause after 20 minutes.")
 
 
 func _add_sound() -> void:

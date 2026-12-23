@@ -28,6 +28,7 @@ const DEFAULTS := {
 	&"high_contrast": false,
 	&"reduced_motion": false,
 	&"text_scale": 1.0,
+	&"break_reminder": true,
 }
 ## Allowed range of the number settings.
 const RANGES := {
@@ -49,6 +50,7 @@ var vibration: bool = true
 var high_contrast: bool = false
 var reduced_motion: bool = false
 var text_scale: float = 1.0
+var break_reminder: bool = true
 
 
 func _ready() -> void:

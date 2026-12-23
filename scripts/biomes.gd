@@ -27,7 +27,7 @@ const NAMES: Array[String] = [
 
 ## Height in metres at which each biome starts, indexed by Id.
 const START_HEIGHTS: Array[float] = [
-	0.0, 40.0, 130.0, 300.0, 500.0, 700.0, 950.0, 1300.0, 1750.0,
+	0.0, 40.0, 150.0, 400.0, 700.0, 900.0, 1100.0, 1350.0, 1550.0,
 ]
 
 ## A biome cross-fades into the next over this many metres before its end.

@@ -19,7 +19,7 @@ const WORLD_WIDTH := 720.0
 ## so gameplay code must ask the viewport for its actual size.
 const DESIGN_HEIGHT := 1280.0
 
-## How many pixels of climbing count as one metre of score.
+## How many pixels of climbing count as one metre of height.
 const PIXELS_PER_METER := 100.0
 
 # --- Koi physics -------------------------------------------------------------
@@ -51,15 +51,12 @@ const SLIP_TIME := 0.9
 const CHARM_DURATION := 2.2
 const CHARM_SPEED := 1500.0
 
-# --- Scoring and progression -------------------------------------------------
-
-## Score = metres climbed + SCALE_SCORE * golden scales collected.
-const SCALE_SCORE := 25
+# --- Progression (targets and how they were chosen: docs/BALANCE.md) ----------
 
 ## Heights (metres) at which the koi evolves, and the name of each stage.
 ## Stage 0 is the starting koi. The last stage, the dragon, is reached where the
 ## mountain ends and the sky begins (see biomes.gd).
-const EVOLUTION_HEIGHTS: Array[int] = [0, 60, 150, 300, 500]
+const EVOLUTION_HEIGHTS: Array[int] = [0, 60, 180, 400, 700]
 const EVOLUTION_NAMES: Array[String] = [
 	"Koi",
 	"Golden Koi",
@@ -70,10 +67,10 @@ const EVOLUTION_NAMES: Array[String] = [
 
 ## Height (metres) at which the koi's body is fully covered in gold scales and
 ## at which the generator reaches maximum difficulty.
-const FULL_GOLD_HEIGHT := 500.0
+const FULL_GOLD_HEIGHT := 700.0
 const MAX_DIFFICULTY_HEIGHT := 900.0
 
 # --- Files -------------------------------------------------------------------
 
-## Where the high score and settings are stored.
+## Where the best height, golden scales and settings are stored.
 const SAVE_PATH := "user://koi_jump.cfg"

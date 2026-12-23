@@ -2,8 +2,12 @@
 """Procedural audio generator for Koi Jump.
 
 Synthesises every sound effect and the background music from scratch using only
-the Python standard library, and writes 16-bit mono WAV files (22050 Hz) to
-``assets/audio/sfx/`` and ``assets/audio/music/``.
+the Python standard library, and writes mono WAV files (22050 Hz, 16-bit; one
+quiet drone is 8-bit) to ``assets/audio/sfx/`` and ``assets/audio/music/``.
+
+Besides the main theme it writes quiet "layers" that AudioManager mixes over it
+to suit the place the koi is in. Every layer is exactly as long as the theme,
+loops seamlessly and uses only notes of the theme's scale.
 
 The mood is calm, soft and watery with an East-Asian (pentatonic) flavour.
 Everything is deterministic (fixed random seeds), so re-running the script
@@ -173,6 +177,20 @@ def write_wav(path, samples):
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(data.tobytes())
+
+
+def write_wav8(path, samples, rng):
+    """8-bit unsigned mono WAV with triangular dither (half the size)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = bytearray(
+        max(0, min(255, int(math.floor(v * 127 + 128.5 + rng.random() - rng.random()))))
+        for v in samples
+    )
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(1)
+        w.setframerate(SR)
+        w.writeframes(bytes(data))
 
 
 def finish_sfx(name, x):
@@ -390,10 +408,147 @@ def make_music():
 
 
 # ---------------------------------------------------------------------------
+# Music layers: one per group of places, mixed over the theme by AudioManager
+# ---------------------------------------------------------------------------
+
+# Same loudness target for every layer file; AudioManager sets the mix level.
+LAYER_PEAK_DB = -3.0
+
+
+def add_sine(mix, freq, amp, lfo=0, depth=0.0, phase=0.0):
+    """Loop-periodic sine with an optional swell of ``lfo`` cycles per loop."""
+    n = len(mix)
+    w = TAU * snap(freq) / SR
+    wl = TAU * lfo / n
+    for i in range(n):
+        mix[i] += amp * math.sin(w * i) * (1.0 - depth + depth * math.sin(wl * i + phase))
+
+
+def add_noise_bed(mix, rng, a_high, a_low, amp, lfo, depth, phase=0.0):
+    """Loop-periodic band-passed noise with a slow swell."""
+    n = len(mix)
+    hi = periodic_noise(n, rng, a_high)
+    lo = periodic_noise(n, rng, a_low)
+    wl = TAU * lfo / n
+    for i in range(n):
+        swell = 1.0 - depth + depth * math.sin(wl * i + phase)
+        mix[i] += amp * (hi[i] - lo[i]) * swell
+
+
+def flute(freq, dur, rng):
+    """Soft breathy flute: a few harmonics, slow attack, gentle vibrato."""
+    n = int(round(dur * SR))
+    breath = bandpass(noise(n, rng), 0.3, 0.05)
+    out = [0.0] * n
+    ph = 0.0
+    for i in range(n):
+        t = i / SR
+        vib = 0.005 * min(1.0, t / 0.8) * math.sin(TAU * 4.6 * t)
+        ph += TAU * freq * (1.0 + vib) / SR
+        env = min(1.0, t / 0.35) * min(1.0, (dur - t) / 0.7)
+        out[i] = env * (math.sin(ph) + 0.16 * math.sin(2 * ph)
+                        + 0.05 * math.sin(3 * ph) + 0.12 * breath[i])
+    return out
+
+
+def pad(freq, dur, attack=1.2, release=1.6):
+    """Warm slow pad note: two slightly detuned sines and a soft octave."""
+    n = int(round(dur * SR))
+    out = [0.0] * n
+    w1 = TAU * freq * 0.998 / SR
+    w2 = TAU * freq * 1.002 / SR
+    for i in range(n):
+        t = i / SR
+        env = min(1.0, t / attack) * min(1.0, (dur - t) / release)
+        out[i] = env * (0.5 * math.sin(w1 * i) + 0.5 * math.sin(w2 * i)
+                        + 0.12 * math.sin(2 * w1 * i))
+    return out
+
+
+def layer_water():
+    """Pond, river and gorge: trickling drops and a soft low flute."""
+    rng = random.Random(101)
+    mix = [0.0] * LOOP_SAMPLES
+    # Long flute notes on chord tones: (beat, midi note, beats held, level).
+    phrases = [
+        (1, 66, 5, 0.8), (9, 64, 5, 0.7), (17, 69, 3, 0.7), (20, 66, 3, 0.6),
+        (25, 64, 5, 0.7), (33, 66, 3, 0.7), (37, 69, 5, 0.6),
+    ]
+    for beat, m, held, level in phrases:
+        add(mix, flute(midi(m), held * BEAT, rng), at(beat * BEAT), level * 0.5, wrap=True)
+    # Small bubbling drops: short sine blips that bend upwards.
+    for _ in range(90):
+        f0 = midi(rng.choice((86, 88, 90, 93, 95)))
+        start = rng.randrange(LOOP_SAMPLES)
+        drop = tone(lambda t: f0 * (1.0 + 3.0 * t), 0.09,
+                    lambda t: min(1.0, t * 300) * math.exp(-t * 45.0))
+        add(mix, drop, start, rng.uniform(0.05, 0.13), wrap=True)
+    add_noise_bed(mix, rng, 0.45, 0.08, 0.16, 17, 0.35)
+    return mix
+
+
+def layer_air():
+    """Summit and sky: wind gusts and a light airy pad."""
+    rng = random.Random(202)
+    mix = [0.0] * LOOP_SAMPLES
+    add_noise_bed(mix, rng, 0.16, 0.03, 1.1, 5, 0.45)
+    add_noise_bed(mix, rng, 0.35, 0.12, 0.35, 8, 0.48, 2.0)
+    # A4, D5, E5 and A5, each doubled a hair apart for a slow shimmer.
+    for k, (m, amp) in enumerate(((69, 0.10), (74, 0.08), (76, 0.06), (81, 0.04))):
+        add_sine(mix, midi(m), amp, 3 + k, 0.45, k * 1.7)
+        add_sine(mix, midi(m) * 1.003, amp * 0.6, 3 + k, 0.45, k * 1.7)
+    return mix
+
+
+def layer_space():
+    """Edge of space to galaxy: glassy bells and a deep slow pad."""
+    mix = [0.0] * LOOP_SAMPLES
+    # Pad chords, one per two bars, following the theme's bass: (beat, notes).
+    chords = [(0, (50, 57, 66)), (8, (57, 64, 71)), (16, (50, 57, 66)),
+              (24, (57, 64, 69)), (32, (50, 57, 66)), (40, (57, 64, 71))]
+    for beat, notes in chords:
+        length = (8 if beat < 40 else 4) * BEAT + 1.6
+        for m in notes:
+            add(mix, pad(midi(m), length), at(beat * BEAT), 0.16, wrap=True)
+    bells = [(2, 90), (7, 93), (11.5, 88), (15, 95), (19, 86), (23.5, 93),
+             (27, 88), (31.5, 95), (35, 90), (39, 93), (42.5, 98)]
+    for k, (beat, m) in enumerate(bells):
+        chime = bell(midi(m), 3.0, 1.0, 1.6)
+        add(mix, chime, at(beat * BEAT), 0.13, wrap=True)
+        add(mix, chime, at((beat + 0.75) * BEAT), 0.05 if k % 2 else 0.035, wrap=True)
+    return mix
+
+
+def layer_deep():
+    """Deep space: a darker low drone. It has harmonics a phone can play."""
+    rng = random.Random(404)
+    mix = [0.0] * LOOP_SAMPLES
+    for k, (m, amp) in enumerate(((38, 0.30), (45, 0.22), (50, 0.20),
+                                  (57, 0.10), (62, 0.05))):
+        add_sine(mix, midi(m), amp, 2 + k % 3, 0.3, k * 1.3)
+        # A second sine a fraction higher gives a slow beating.
+        add_sine(mix, midi(m) + 0.22, amp * 0.55, 2 + k % 3, 0.3, k * 1.3)
+    add_noise_bed(mix, rng, 0.05, 0.008, 0.45, 3, 0.4)
+    return mix
+
+
+def make_layers():
+    for name, make in (("layer_water", layer_water), ("layer_air", layer_air),
+                       ("layer_space", layer_space)):
+        mix = normalise(make(), LAYER_PEAK_DB)
+        write_wav(os.path.join(MUSIC_DIR, name + ".wav"), mix)
+        print("  music/%s.wav  %.2f s" % (name, len(mix) / SR))
+    # The drone is smooth and low, so 8 bits are enough and save space.
+    mix = normalise(layer_deep(), LAYER_PEAK_DB)
+    write_wav8(os.path.join(MUSIC_DIR, "layer_deep.wav"), mix, random.Random(405))
+    print("  music/layer_deep.wav  %.2f s" % (len(mix) / SR))
+
+
+# ---------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Koi Jump audio (CC0).")
-    parser.add_argument("--no-music", action="store_true", help="skip the (slower) music track")
+    parser.add_argument("--no-music", action="store_true", help="skip the (slower) music tracks")
     args = parser.parse_args()
 
     print("Writing audio to", os.path.join(ROOT, "assets", "audio"))
@@ -408,6 +563,7 @@ def main():
     finish_sfx("click", make_click())
     if not args.no_music:
         make_music()
+        make_layers()
     print("Done.")
 
 

@@ -38,7 +38,7 @@ scripts/                 .gd scripts, mirroring scenes/
   background.gd  foreground_overlay.gd
   effects/               splash.gd, best_marker.gd (record line)
   ui/                    Menus, HUD, overlay screens, name entry, medal, touch buttons, ui_theme.gd
-  autoload/game_state.gd     Autoload "GameState": score, save file, input actions
+  autoload/game_state.gd     Autoload "GameState": height, save file, input actions
   autoload/settings.gd       Autoload "Settings": comfort and accessibility options
   autoload/progress.gd       Autoload "Progress": achievements, top five, hints, owned fish
   autoload/audio_manager.gd  Autoload "AudioManager": music and sound effects
@@ -82,13 +82,13 @@ docs/                    Documentation
 1. `player.step(delta)` – steering (`steering.gd`), gravity, horizontal wrap.
    Crossing the column edge is counted with `Progress.record(&"wrap")`.
 2. Pickup test against `generator.pickups` – lotus (spring), wind charm
-   (flight), golden scale (score). Pickups go first: a lotus that fires this
+   (flight), golden scale (currency). Pickups go first: a lotus that fires this
    frame skips the platform test, so it wins over a platform under it.
 3. Landing test against `generator.platforms`, only while the koi is alive and
    falling – on a hit: `player.bounce()`, `platform.on_bounced(player)`, splash
    effect, sound.
 4. Camera follows the koi **upwards only**.
-5. `GameState.set_height(...)` updates score and evolution stage, then
+5. `GameState.set_height(...)` updates height and evolution stage, then
    `player.set_evolution(...)` updates the picture.
 6. `generator.update(top_y, bottom_y, height_m)` – spawns platforms above the
    screen and recycles the ones that fell below it (object pool).
@@ -105,10 +105,10 @@ with an underscore and are not listed.
 
 ### `scripts/config.gd` and `scripts/palette.gd`
 
-Constants only; see the files. In `config.gd`: `EVOLUTION_HEIGHTS` is
-`[0, 60, 150, 300, 500]` m with `EVOLUTION_NAMES` (Koi, Golden Koi, Whiskered
-Koi, Dragon Koi, Dragon); `FULL_GOLD_HEIGHT` is 500 m and
-`MAX_DIFFICULTY_HEIGHT` is 900 m.
+Constants only; see the files (targets are explained in `BALANCE.md`). In
+`config.gd`: `EVOLUTION_HEIGHTS` is `[0, 60, 180, 400, 700]` m with
+`EVOLUTION_NAMES` (Koi, Golden Koi, Whiskered Koi, Dragon Koi, Dragon);
+`FULL_GOLD_HEIGHT` is 700 m and `MAX_DIFFICULTY_HEIGHT` is 900 m.
 
 ### `scripts/biomes.gd`
 
@@ -116,7 +116,7 @@ Koi, Dragon Koi, Dragon); `FULL_GOLD_HEIGHT` is 500 m and
 enum Id { POND, RIVER, GORGE, SUMMIT, SKY, ORBIT, SOLAR, GALAXY, DEEP }
 enum Look { WATER, MOUNTAIN, SKY, SPACE }    # platform look
 const NAMES: Array[String]                   # shown to the player, indexed by Id
-const START_HEIGHTS: Array[float]            # 0, 40, 130, 300, 500, 700, 950, 1300, 1750 m
+const START_HEIGHTS: Array[float]            # 0, 40, 150, 400, 700, 900, 1100, 1350, 1550 m
 const BLEND_METERS := 25.0                   # cross-fade length before the next biome
 
 static func biome_at(height_m: float) -> int
@@ -127,35 +127,34 @@ static func skin_for(biome: int) -> int          # Look for a biome
 ### Autoload `GameState` (`scripts/autoload/game_state.gd`, extends `Node`)
 
 ```gdscript
-signal score_changed(score: int)
+signal height_changed(height_m: int)
 signal scales_changed(scales: int)
 signal stage_changed(stage: int)        # evolution stage went up
 signal sound_changed(sound_on: bool)
 
 # Current run
-var score: int            # height_m + scales * Config.SCALE_SCORE
 var height_m: int         # best height reached this run, metres
 var scales: int           # golden scales collected this run
 var stage: int            # evolution stage, index into Config.EVOLUTION_NAMES
 var new_record: bool      # set by end_run()
 
 # Persistent (saved to Config.SAVE_PATH with ConfigFile)
-var high_score: int
 var best_height_m: int
 var total_scales: int     # lifetime golden scales
 var sound_on: bool
+var break_clock: BreakClock   # play time of this sitting (ui/break_clock.gd)
 
 func start_run() -> void                  # zero the run stats, emit signals
 func set_height(meters: float) -> void    # only ever increases height_m
 func add_scales(amount: int = 1) -> void
-func end_run() -> void                    # updates high score + saves
+func end_run() -> void                    # updates the best height + saves
 func gold_amount() -> float               # 0..1, how golden the koi is
 func stage_name(for_stage: int = -1, fish: StringName = &"") -> String
                                           # -1 = current stage, &"" = equipped fish
 func set_sound_on(on: bool) -> void       # mutes the Master bus, saves, emits
 func toggle_sound() -> void
 func save_if_unsaved() -> void            # saves only if scales changed since the last save
-func reset_progress() -> void             # zeroes high score, best height and total scales
+func reset_progress() -> void             # zeroes best height and total scales
 func go_to_game() -> void                 # unpause + change to scenes/game.tscn
 func go_to_menu() -> void                 # unpause + change to scenes/ui/main_menu.tscn
 ```
@@ -176,7 +175,8 @@ const MUSIC_BUS := &"Music"
 const SFX_BUS := &"SFX"
 
 # Keys: control_mode, tilt_sensitivity, invert_tilt, game_speed, music_volume,
-# sfx_volume, vibration, high_contrast, reduced_motion, text_scale
+# sfx_volume, vibration, high_contrast, reduced_motion, text_scale,
+# break_reminder
 
 func set_value(key: StringName, value: Variant) -> void   # validates, clamps, saves, emits
 func reset_to_defaults() -> void
@@ -189,9 +189,10 @@ The `Music` and `SFX` audio buses are created by `Settings` on start-up.
 
 Stored as JSON in `user://progress.json`, with the previous good file kept as
 `user://progress.json.bak`. Holds achievements, the top five, hints already seen,
-the golden scales spent, the owned fish and the equipped one. On load, unknown ids
+the golden scales spent, the owned fish and the equipped one. Leaderboard rows
+are ordered by height; rows without a valid height are dropped. On load, unknown ids
 are ignored, the equipped fish must be owned, the koi is always owned and `spent`
-is never more than the scales collected. So after `GameState.reset_progress()` the
+is never more than the scales collected plus achievement prizes. So after `GameState.reset_progress()` the
 fish stay and new scales count again from the next start.
 
 ```gdscript
@@ -205,14 +206,15 @@ func record(event: StringName, amount: int = 1) -> void   # &"height" takes metr
 func all_achievements() -> Array[Dictionary]
 func is_unlocked(id: StringName) -> bool
 func progress_of(id: StringName) -> int
-func leaderboard() -> Array[Dictionary]   # {name, score, height_m, stage, fish}, highest first
-func qualifies(score: int) -> bool
-func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int,
+func leaderboard() -> Array[Dictionary]   # {name, height_m, stage, fish}, highest first
+func qualifies(height_m: int) -> bool
+func add_leaderboard_entry(initials: String, height_m: int, stage: int,
         fish: StringName = &"") -> int    # rank, or -1; &"" = equipped fish
 func sanitize_name(raw: String) -> String # up to 3 of A-Z, 0-9, space; blank becomes "KOI"
 func has_seen_hint(id: StringName) -> bool
 func mark_hint_seen(id: StringName) -> void
-func balance() -> int                     # golden scales collected and not yet spent
+func achievement_bonus() -> int           # prizes of the unlocked achievements
+func balance() -> int                     # collected + prizes - spent
 func owned_fish() -> Array[StringName]    # in shop order, always with the koi
 func is_owned(id: StringName) -> bool
 func equipped_fish() -> StringName
@@ -221,7 +223,9 @@ func equip(id: StringName) -> bool        # owned fish only
 ```
 
 `record()` accepts the counters listed in `STATS` in `scripts/achievements.gd`.
-The 30 achievements are defined as rows in the same file; the three shop counters
+The achievements are defined as rows in the same file, with a `reward` in golden
+scales. Prizes are derived from what is unlocked, never stored, and do not count
+as collected scales. The the three shop counters
 are read from the owned fish. `spend(amount)` takes scales without giving anything
 and is not used by any screen.
 
@@ -243,6 +247,9 @@ higher price, add it to `MYSTERY_IDS` (secret achievement) and add its art to
 func play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void
 func play_music() -> void     # idempotent: does not restart if already playing
 func stop_music() -> void
+func set_place(biome: int) -> void        # index of Biomes: music layers and effects
+func get_place() -> int
+func get_layer_gain(index: int) -> float  # 0..1
 ```
 
 Sound effect names (files `assets/audio/sfx/<name>.wav`):
@@ -253,7 +260,8 @@ run time after `ResourceLoader.exists()`, so a missing file only means silence.
 
 Who plays what: `game.gd` → `bounce`, `spring`, `charm`, `scale`, `evolve`,
 `game_over`, and `click` for the Android back button; `platform.gd` → `crumble`,
-`slip`; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`.
+`slip`; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`
+and `set_place()` (0 in menus and at the start of a run, then each new place).
 Effects `spring`, `crumble`, `evolve` and `game_over` also vibrate (see `Settings.vibrate`).
 
 ### Player (`scenes/player.tscn`, root `Node2D` "Player", `scripts/player.gd`)
@@ -438,18 +446,20 @@ the record is above 20 m. Decoration only.
 
 - `scenes/ui/main_menu.tscn` – root `Control`, `scripts/ui/main_menu.gd`. Play,
   Fish Pond, Leaderboard, Achievements, Settings, Sound and Quit (desktop only). Shows the
-  best height, the high score and the golden scale balance.
+  best height and the golden scale balance.
 - `scenes/ui/hud.tscn` – root `CanvasLayer` layer 10, `scripts/ui/hud.gd`.
   `signal pause_requested`, `show_hint(id, text)`, `show_biome(biome_name)`.
-  Shows score, height, scales, stage and a pause button; listens to `GameState` signals.
+  Shows height, scales, the evolution meter and a pause button; listens to
+  `GameState` signals. It shows at most two achievement messages one by one and
+  sums up the rest.
 - `scenes/ui/pause_menu.tscn` – root `CanvasLayer` layer 20,
   `process_mode = ALWAYS`, `scripts/ui/pause_menu.gd`. `func open() -> void`,
   `func close() -> void`, `func is_open() -> bool`. Sets `get_tree().paused`.
   Resume, Restart, Sound, Settings and Main Menu.
 - `scenes/ui/game_over.tscn` – root `CanvasLayer` layer 20,
   `scripts/ui/game_over.gd`. `func show_results() -> void` reads `GameState`.
-  Asks for initials when the score makes the top five, then shows the table,
-  achievements unlocked this run, Try Again and Main Menu.
+  Asks for initials when the height makes the top five, then shows the table,
+  achievements unlocked this run with their prizes, Try Again and Main Menu.
 - `scripts/ui/overlay_screen.gd` – base class of the full-screen screens:
   `open()`, `close()`, `is_open()` and `signal closed`. Its four subclasses,
   `shop_screen.tscn` (the Fish Pond),
@@ -459,6 +469,17 @@ the record is above 20 m. Decoration only.
 - `scripts/ui/name_entry.gd` – `VBoxContainer` for three initials:
   `setup(initial)`, `initials()` and `signal confirmed(initials)`.
 - `scripts/ui/medal.gd` – `TextureRect`: `show_medal(icon, locked)`.
+- `scripts/ui/evolution_meter.gd` – `Control`: `set_height(height_m, animate)`,
+  `set_fish(id)`; `progress`, `is_dragon()`, `is_glinting()`. Drawn from triangle
+  lists at up to 30 fps; still with reduced motion.
+- `scripts/ui/break_clock.gd` – `RefCounted` owned by `GameState`: counts play
+  time from the monotonic clock. 20 minutes make a reminder due; 5 minutes away
+  start a new sitting.
+- `scripts/ui/break_reminder.gd` – overlay (layer 40): `offer()` shows it shortly
+  if due and `Settings.break_reminder` is on; `signal break_chosen`. Offered by
+  `game_over.gd` (after the initials) and `main_menu.gd`.
+- `scripts/ui/prize.gd` – `static func line(text, variation)`: text and the scale
+  icon.
 - `scenes/ui/touch_buttons.tscn` – root `CanvasLayer` layer 9,
   `scripts/ui/touch_buttons.gd`: `get_axis()`, `clear()`, `set_enabled(on)`.
 - `scripts/ui/ui_theme.gd` – `static func make_theme() -> Theme`, plus

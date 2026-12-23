@@ -36,17 +36,21 @@ everything except tilt steering works there.
 
 - [ ] Lotus spring: big bounce.
 - [ ] Wind charm (rare): short flight.
-- [ ] Golden scale: +25 score each, scale counter goes up.
+- [ ] Golden scale: the scale counter goes up.
 
-**Progress and score**
+**Progress**
 
-- [ ] Evolution at 60 m, 150 m, 300 m and 500 m (Koi → Golden Koi → Whiskered Koi
+- [ ] Evolution at 60 m, 180 m, 400 m and 700 m (Koi → Golden Koi → Whiskered Koi
       → Dragon Koi → Dragon), with a banner and sound.
       Tip: temporarily lower `EVOLUTION_HEIGHTS` in `scripts/config.gd`, for example
       to `[0, 10, 20, 30, 40]`, to see every stage within a minute. Revert it afterwards.
-- [ ] Biomes change at 40, 130, 300, 500, 700, 950, 1300 and 1750 m
+- [ ] Biomes change at 40, 150, 400, 700, 900, 1100, 1350 and 1550 m
       (`scripts/biomes.gd`), with a short message.
-- [ ] Score = metres climbed + 25 x golden scales.
+- [ ] The HUD shows only the height, the scales and the evolution fish, which
+      grows, glints at each stage and becomes an undulating dragon (still with
+      reduced motion).
+- [ ] An achievement shows its prize, and the Fish Pond balance includes it. With
+      many at once, two are shown and the rest summed up.
 - [ ] A line marks your best height (above 20 m).
 
 **Fish Pond**
@@ -64,15 +68,20 @@ everything except tilt steering works there.
 
 - [ ] Pause with Esc or P and with the HUD button; resume works.
 - [ ] Game over screen shows results; **Try Again** restarts a run.
-- [ ] A top five score asks for three initials, then shows the table.
+- [ ] A top five height asks for three initials, then shows the table.
+- [ ] After 20 minutes of play the break reminder appears at game over or in the
+      menu, never during a run or over the initials. "Keep playing" and "Take a
+      break" work with touch, keyboard, gamepad and back. (To try it, lower
+      `REMIND_SEC` in `scripts/ui/break_clock.gd` and revert afterwards.) It
+      stays away when switched off, and 5 minutes in the background reset it.
 - [ ] Leaderboard, Achievements and Settings open and close with mouse, keyboard
       and gamepad; Esc closes them.
 - [ ] Every setting applies at once: controls, game speed, high contrast, reduced
       motion, text size, volumes (see [ACCESSIBILITY.md](ACCESSIBILITY.md)).
-- [ ] Sound on/off, settings, high score, leaderboard, achievements, owned and
+- [ ] Sound on/off, settings, best height, leaderboard, achievements, owned and
       equipped fish persist after restarting the game.
 
-The save files are `koi_jump.cfg` (high score, sound), `progress.json` with its
+The save files are `koi_jump.cfg` (best height, scales, sound, the current sitting), `progress.json` with its
 backup `progress.json.bak` (achievements, leaderboard, fish and scales spent)
 and `settings.json`:
 
@@ -115,7 +124,8 @@ godot --headless --path . --import
 godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn
 ```
 
-It covers scripts and scenes, score and evolution, settings, progress and the
+It covers scripts and scenes, height and evolution, settings, progress, old
+saves, prizes, the break reminder, the evolution meter, music places, the
 leaderboard, the menu screens, HUD messages, a bot that climbs, pause, game over
 and name entry, every control mode, game speed, biomes and platform skins, and
 the Fish Pond (catalogue, buying, saving, damaged files and the run as a fish).
@@ -127,7 +137,8 @@ counts as a failure in CI. It fails by itself after 150 seconds.
 **Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu (also
 wide), all nine biomes, the evolution banner, the wet rock hint, pause, settings
 (also high contrast with large text), achievements, leaderboard, name entry,
-game over, all platforms and pickups, the evolution stages, tall and wide
+game over, the HUD at three heights, the evolution meter, the break reminder,
+all platforms and pickups, the evolution stages, tall and wide
 windows, the Fish Pond, play as other fish and every fish in every stage. It needs a renderer, so do not use `--headless`; on a server run it
 under xvfb with a large virtual screen. The files go to `$SCREENSHOT_DIR`
 (default `user://screenshots`), and it prints `SCREENSHOTS DONE` on success:

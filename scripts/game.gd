@@ -76,6 +76,7 @@ func _ready() -> void:
 
 	hud.connect(&"pause_requested", _on_pause_requested)
 	GameState.stage_changed.connect(_on_stage_changed)
+	AudioManager.set_place(_biome)
 	AudioManager.play_music()
 	Settings.changed.connect(_on_setting_changed)
 	_apply_game_speed()
@@ -87,7 +88,7 @@ func _exit_tree() -> void:
 		GameState.stage_changed.disconnect(_on_stage_changed)
 	if Settings.changed.is_connected(_on_setting_changed):
 		Settings.changed.disconnect(_on_setting_changed)
-	# A run left from the pause menu keeps its scales and counters, not its score.
+	# A run left from the pause menu keeps its scales and counters, not its height.
 	if not run_over:
 		Progress.end_run()
 		GameState.save_if_unsaved()
@@ -255,6 +256,7 @@ func _report_height(height_m: float) -> void:
 	var biome: int = Biomes.biome_at(height_m)
 	if biome > _biome:
 		_biome = biome
+		AudioManager.set_place(biome)
 		if hud.has_method(&"show_biome"):
 			hud.call(&"show_biome", Biomes.NAMES[biome])
 

@@ -7,6 +7,7 @@ extends Control
 
 const Palette := preload("res://scripts/palette.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
 
 ## The painting's textures are loaded when the menu is built, not preloaded: the
 ## script stays cached during a run and would keep them in memory.
@@ -72,6 +73,7 @@ var _time: float = 0.0
 
 var _overlays: Dictionary = {}         # scene path -> instance
 var _opener: Button = null
+var _reminder: BreakReminder = null
 
 # Autoloads are looked up by path so the menu still works without them.
 @onready var _settings: Node = get_node_or_null("/root/Settings")
@@ -103,7 +105,19 @@ func _ready() -> void:
 	_layout()
 
 	_play_button.grab_focus()
+	AudioManager.set_place(0)
 	AudioManager.play_music()
+	_add_reminder()
+
+
+## Back in the menu is a natural stop to suggest a break.
+func _add_reminder() -> void:
+	_reminder = BreakReminder.new()
+	_reminder.name = "BreakReminder"
+	add_child(_reminder)
+	_reminder.can_show = func() -> bool: return not _is_overlay_open()
+	_reminder.closed.connect(_play_button.grab_focus)
+	_reminder.offer()
 
 
 func _process(delta: float) -> void:
@@ -328,10 +342,10 @@ func _style() -> void:
 
 
 func _refresh_texts() -> void:
-	if GameState.high_score <= 0:
+	if GameState.best_height_m <= 0:
 		_best_label.text = "No climbs yet"
 	else:
-		_best_label.text = "Best %d  -  Highest %d m" % [GameState.high_score, GameState.best_height_m]
+		_best_label.text = "Highest %d m" % GameState.best_height_m
 
 	var scales: int = GameState.total_scales
 	if _progress != null:
@@ -410,10 +424,11 @@ func _is_overlay_open() -> bool:
 	for screen: Node in _overlays.values():
 		if screen.call(&"is_open"):
 			return true
-	return false
+	return _reminder != null and _reminder.is_open()
 
 
 func _on_screen_closed() -> void:
 	_refresh_texts()
 	if _opener != null:
 		_opener.grab_focus()
+	_reminder.offer()

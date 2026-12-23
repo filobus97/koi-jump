@@ -2,6 +2,7 @@ extends "res://scripts/ui/overlay_screen.gd"
 ## Scrolling list of all achievements with medals and progress.
 
 const Medal := preload("res://scripts/ui/medal.gd")
+const Prize := preload("res://scripts/ui/prize.gd")
 
 
 func _ready() -> void:
@@ -72,6 +73,9 @@ func _build_row(achievement: Dictionary) -> PanelContainer:
 
 	_text_line(text, "???" if hidden else str(achievement["title"]), &"")
 	_text_line(text, "A secret. Keep climbing." if hidden else str(achievement["description"]), &"SmallLabel")
+	var reward: int = int(achievement["reward"])
+	if reward > 0:
+		text.add_child(Prize.line("Prize: +%d golden scales" % reward))
 	# The state is written out, so it does not depend on colour.
 	if unlocked:
 		_text_line(text, "Unlocked", &"SmallLabel")

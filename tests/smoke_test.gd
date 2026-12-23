@@ -4,8 +4,8 @@ extends Node
 ##     godot --headless --path . --import
 ##     godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn
 ##
-## It loads every script and scene, checks the score / save logic, settings,
-## progress and the menu screens, then plays the real game scene with a small
+## It loads every script and scene, checks the height / save logic, settings,
+## progress, prizes, the break reminder, the music places and the menu screens, then plays the real game scene with a small
 ## steering bot and verifies that the koi can climb, that off-screen platforms
 ## are recycled, that the wind charm, pause menu and game over all work, and
 ## that tilt, touch and the Android back button behave. It prints
@@ -24,6 +24,9 @@ const Biomes := preload("res://scripts/biomes.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Species := preload("res://scripts/species.gd")
 const KoiArt := preload("res://scripts/koi_art.gd")
+const BreakClock := preload("res://scripts/ui/break_clock.gd")
+const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
+const EvolutionMeter := preload("res://scripts/ui/evolution_meter.gd")
 
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 const SHOP_SCENE := "res://scenes/ui/shop_screen.tscn"
@@ -78,6 +81,8 @@ var _done := false
 var _started_at := 0
 var _game: Node = null
 var _bot_enabled := false
+## Simulated monotonic clock of the break reminder test, milliseconds.
+var _clock_ms := 0
 
 ## Save file path -> its bytes before the test, or null if it did not exist.
 var _backup: Dictionary = {}
@@ -121,6 +126,10 @@ func _run() -> void:
 		_test_game_state,
 		_test_settings,
 		_test_progress,
+		_test_old_saves,
+		_test_prizes,
+		_test_break_clock,
+		_test_meter,
 		_test_screens,
 		_test_catalogue,
 		_test_fish_save,
@@ -136,6 +145,10 @@ func _run() -> void:
 		_test_marker_and_biomes,
 		_test_slippery_hint,
 		_test_game_over_entry,
+		_test_game_over_prizes,
+		_test_many_achievements,
+		_test_break_reminder,
+		_test_music_places,
 		_test_pause_settings,
 	]
 	var failed_stages: int = 0
@@ -198,11 +211,12 @@ func _test_scenes_instantiate() -> void:
 		get_tree().paused = false
 
 
-# --- Stage 3: score, evolution and settings logic ------------------------------
+# --- Stage 3: height, evolution and settings logic ------------------------------
 
 func _test_game_state() -> void:
 	print("[smoke] checking GameState")
-	_check(Config.EVOLUTION_HEIGHTS == [0, 60, 150, 300, 500], "evolution heights changed")
+	_check(Config.EVOLUTION_HEIGHTS.size() == Config.EVOLUTION_NAMES.size()
+			and Config.EVOLUTION_HEIGHTS[0] == 0, "one height per stage, the first at 0")
 	for i in range(1, Config.EVOLUTION_HEIGHTS.size()):
 		GameState.start_run()
 		GameState.set_height(float(Config.EVOLUTION_HEIGHTS[i] - 1))
@@ -211,24 +225,24 @@ func _test_game_state() -> void:
 		_check(GameState.stage == i, "stage %d did not come at its height" % i)
 
 	GameState.start_run()
-	_check(GameState.score == 0 and GameState.height_m == 0, "start_run() must zero the run")
+	_check(GameState.height_m == 0 and GameState.scales == 0, "start_run() must zero the run")
 	_check(GameState.stage == 0, "a run starts at stage 0")
 
-	GameState.set_height(120.7)
-	_check(GameState.height_m == 120, "set_height(120.7) should give 120 m")
-	_check(GameState.stage == 1, "120 m should be evolution stage 1")
-	GameState.set_height(50.0)
-	_check(GameState.height_m == 120, "height must never decrease")
+	var first: int = Config.EVOLUTION_HEIGHTS[1]
+	GameState.set_height(first + 0.7)
+	_check(GameState.height_m == first and GameState.stage == 1, "set_height() should floor")
+	GameState.set_height(first * 0.5)
+	_check(GameState.height_m == first, "height must never decrease")
 
 	GameState.add_scales(2)
-	_check(GameState.scales == 2, "add_scales(2) should give 2 scales")
-	_check(GameState.score == 120 + 2 * Config.SCALE_SCORE, "score = height + scales * bonus")
-	_check(absf(GameState.gold_amount() - 120.0 / Config.FULL_GOLD_HEIGHT) < 0.001, "gold_amount()")
+	_check(GameState.scales == 2 and GameState.height_m == first, "add_scales(2) gives 2 scales only")
+	_check(absf(GameState.gold_amount() - clampf(first / Config.FULL_GOLD_HEIGHT, 0.0, 1.0)) < 0.001,
+			"gold_amount()")
 	_check(GameState.stage_name() == Config.EVOLUTION_NAMES[1], "stage_name()")
 	_check(GameState.stage_name(4) == Config.EVOLUTION_NAMES[4], "stage_name(4)")
 
-	GameState.set_height(1000.0)
-	_check(GameState.stage == Config.EVOLUTION_NAMES.size() - 1, "1000 m should be the dragon")
+	GameState.set_height(float(Config.EVOLUTION_HEIGHTS.back() + 500))
+	_check(GameState.stage == Config.EVOLUTION_NAMES.size() - 1, "far up should be the dragon")
 
 	# Sound toggle must flip the setting and mute the Master bus.
 	var master := AudioServer.get_bus_index("Master")
@@ -354,31 +368,31 @@ func _test_progress() -> void:
 
 	# Leaderboard: names, order, size.
 	_check(Progress.leaderboard().is_empty(), "the test should start with an empty leaderboard")
-	_check(not Progress.qualifies(0), "a score of 0 must not qualify")
-	Progress.add_leaderboard_entry("a!b9z", 100, 90, 1)
+	_check(not Progress.qualifies(0), "a height of 0 must not qualify")
+	Progress.add_leaderboard_entry("a!b9z", 100, 1)
 	_check(str(Progress.leaderboard()[0]["name"]) == "AB9", '"a!b9z" should become "AB9"')
-	Progress.add_leaderboard_entry("", 300, 200, 2)
+	Progress.add_leaderboard_entry("", 300, 2)
 	_check(str(Progress.leaderboard()[0]["name"]) == "KOI", 'a blank name should become "KOI"')
-	for score in [200, 400, 500]:
-		Progress.add_leaderboard_entry("ABC", score, score, 1)
-	_check(Progress.add_leaderboard_entry("TOP", 600, 500, 4) == 0, "the best score should rank first")
-	var scores: Array[int] = []
-	for entry in Progress.leaderboard():
-		scores.append(int(entry["score"]))
-	_check(scores == [600, 500, 400, 300, 200], "the leaderboard should keep the best five, got %s" % [scores])
+	for height in [200, 400, 500]:
+		Progress.add_leaderboard_entry("ABC", height, 1)
+	_check(Progress.add_leaderboard_entry("TOP", 600, 4) == 0, "the best height should rank first")
+	_check(_board_heights() == [600, 500, 400, 300, 200],
+			"the leaderboard should keep the best five, got %s" % [_board_heights()])
 	_check(not Progress.qualifies(200) and Progress.qualifies(201), "qualifies() at the bottom of the board")
-	_check(Progress.add_leaderboard_entry("LOW", 150, 100, 0) == -1, "a low score should be refused")
+	_check(Progress.add_leaderboard_entry("LOW", 150, 0) == -1, "a low climb should be refused")
 
-	# Golden scales to spend.
+	# Golden scales to spend: collected plus achievement prizes.
 	var balances: Array[int] = []
 	var on_balance := func(value: int) -> void: balances.append(value)
 	Progress.balance_changed.connect(on_balance)
+	var bonus: int = Progress.achievement_bonus()
 	GameState.total_scales = 50
-	_check(Progress.balance() == 50, "balance() should be the collected scales")
-	_check(Progress.spend(20) and Progress.balance() == 30, "spend(20) should leave 30")
-	_check(not Progress.spend(31) and not Progress.spend(0) and not Progress.spend(-5),
+	_check(Progress.balance() == 50 + bonus, "balance() should be collected scales and prizes")
+	_check(Progress.spend(20) and Progress.balance() == 30 + bonus, "spend(20) should take 20")
+	_check(not Progress.spend(31 + bonus) and not Progress.spend(0) and not Progress.spend(-5),
 			"spend() must refuse too much, zero and negative amounts")
-	_check(Progress.balance() == 30 and balances == [30], "balance_changed should report 30 once")
+	_check(Progress.balance() == 30 + bonus and balances == [30 + bonus],
+			"balance_changed should report once")
 	Progress.balance_changed.disconnect(on_balance)
 
 	# Persistence, the backup, and damaged files.
@@ -386,9 +400,9 @@ func _test_progress() -> void:
 	Progress.save_data()
 	Progress.load_data()
 	_check(Progress.leaderboard().size() == 5 and str(Progress.leaderboard()[0]["name"]) == "TOP"
-			and int(Progress.leaderboard()[0]["score"]) == 600, "the leaderboard was not saved")
+			and int(Progress.leaderboard()[0]["height_m"]) == 600, "the leaderboard was not saved")
 	_check(Progress.is_unlocked(&"first_ripple") and Progress.has_seen_hint(&"test_hint")
-			and Progress.balance() == 30 and Progress.last_name == "TOP", "progress was not saved")
+			and Progress.balance() == 30 + bonus and Progress.last_name == "TOP", "progress was not saved")
 	Progress.save_data()
 	_write_text(Progress.SAVE_PATH, "{broken")
 	Progress.load_data()
@@ -400,6 +414,254 @@ func _test_progress() -> void:
 			and Progress.last_name == "KOI", "garbage files should give an empty start")
 
 
+func _board_heights() -> Array[int]:
+	var heights: Array[int] = []
+	for entry in Progress.leaderboard():
+		heights.append(int(entry["height_m"]))
+	return heights
+
+
+func _reward_of(id: StringName) -> int:
+	for achievement in Progress.all_achievements():
+		if achievement["id"] == id:
+			return int(achievement["reward"])
+	_fail("no achievement %s" % id)
+	return 0
+
+
+# --- Saves from before height was the only result -------------------------------
+
+func _test_old_saves() -> void:
+	print("[smoke] old saves")
+	_fresh_state()
+	_write_text(Config.SAVE_PATH, "[progress]\nhigh_score=2210\nbest_height_m=640\ntotal_scales=57\n")
+	GameState.load_data()
+	_check(GameState.best_height_m == 640 and GameState.total_scales == 57, "an old save should load")
+
+	var rows: Array[String] = [
+		'{"name": "PTS", "score": 900, "height_m": 100, "stage": 1}',
+		'{"name": "UP", "score": 300, "height_m": 300, "stage": 2}',
+		'{"name": "NOH", "score": 800, "stage": 2}',
+		'{"name": "BAD", "score": 700, "height_m": "high"}',
+		'{"name": "NEG", "height_m": -4}',
+		'{"name": "TWO", "score": 100, "height_m": 300}',
+	]
+	_write_text(Progress.SAVE_PATH, '{"version": 1, "board": [%s]}' % ", ".join(rows))
+	Progress.load_data()
+	var names: Array[String] = []
+	for entry in Progress.leaderboard():
+		names.append(str(entry["name"]))
+		_check(not entry.has("score"), "a leaderboard entry still has a score")
+	_check(names == ["UP", "TWO", "PTS"],
+			"old rows should be re-sorted by height, got %s" % [names])
+	Progress.save_data()
+	_check(not FileAccess.get_file_as_string(Progress.SAVE_PATH).contains("score"),
+			"the save still writes a score")
+
+	# A record is a height.
+	_fresh_state()
+	GameState.best_height_m = 100
+	GameState.start_run()
+	GameState.set_height(99.0)
+	GameState.add_scales(50)
+	GameState.end_run()
+	_check(not GameState.new_record and GameState.best_height_m == 100, "99 m is no record over 100 m")
+	GameState.start_run()
+	GameState.set_height(101.0)
+	GameState.end_run()
+	_check(GameState.new_record and GameState.best_height_m == 101, "101 m should be a record")
+	_fresh_state()
+
+
+# --- Achievement prizes -------------------------------------------------------------
+
+func _test_prizes() -> void:
+	print("[smoke] achievement prizes")
+	_fresh_state()
+	var reward: int = _reward_of(&"first_ripple")
+	_check(reward > 0, "first_ripple should have a prize")
+	_check(Progress.achievement_bonus() == 0 and Progress.balance() == 0, "a new player has nothing")
+
+	var packed: PackedScene = load(HUD_SCENE)
+	var hud: CanvasLayer = packed.instantiate()
+	add_child(hud)
+	await _frames(2)
+	var balances: Array[int] = []
+	var on_balance := func(value: int) -> void: balances.append(value)
+	Progress.balance_changed.connect(on_balance)
+	Progress.record(&"bounce")
+	Progress.record(&"bounce")
+	Progress.balance_changed.disconnect(on_balance)
+	_check(Progress.achievement_bonus() == reward and Progress.balance() == reward,
+			"the prize should be in the balance once")
+	_check(balances == [reward], "balance_changed should follow an unlock, got %s" % [balances])
+	_check(int((hud.get("_current") as Dictionary).get("prize", 0)) == reward,
+			"the unlock message should carry the prize")
+	var line: Label = hud.get_node("%MessageText").find_child("Amount", true, false)
+	_check(line != null and line.text == "+%d" % reward, "the unlock message should show the prize")
+	_check(GameState.total_scales == 0 and Progress.progress_of(&"scales_100") == 0,
+			"a prize is not a collected scale")
+	hud.queue_free()
+	await _frames(2)
+
+	# Derived, so loading again never pays again; spending it survives a reload.
+	Progress.save_data()
+	Progress.load_data()
+	Progress.load_data()
+	_check(Progress.balance() == reward, "the prize was paid again after loading")
+	_check(Progress.spend(reward), "the prize should be spendable")
+	Progress.load_data()
+	_check(Progress.balance() == 0, "a spent prize came back")
+
+	# An old save gets its prizes; spent is capped at collected plus prizes.
+	_write_text(Progress.SAVE_PATH, '{"version": 1, "unlocked": ["first_ripple"], "spent": 999999}')
+	Progress.load_data()
+	_check(Progress.balance() == 0, "spent should be capped")
+	GameState.total_scales += 7
+	_check(Progress.balance() == 7, "spent was not capped at collected plus prizes")
+
+	var screen: CanvasLayer = (load(OVERLAY_SCENES[1]) as PackedScene).instantiate()
+	add_child(screen)
+	screen.call("open")
+	await _frames(2)
+	var wanted: String = "Prize: +%d golden scales" % reward
+	var found := false
+	for label: Node in screen.find_children("Amount", "Label", true, false):
+		found = found or (label as Label).text == wanted
+	_check(found, "the achievements screen should write the prize out")
+	screen.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
+# --- Break reminder timing, with a simulated clock ----------------------------------
+
+func _test_break_clock() -> void:
+	print("[smoke] break reminder timing")
+	var due: float = BreakClock.REMIND_SEC
+	var away: float = BreakClock.AWAY_SEC
+	var clock: BreakClock = BreakClock.new()
+	var unix := 1.0e9
+	_clock_ms = 0
+	clock.tick(_clock_ms)
+	_play_clock(clock, int(due) - 1)
+	_check(not clock.is_due(), "a break came too early")
+	_play_clock(clock, 1)
+	_check(clock.is_due() and clock.minutes() == int(due / 60.0), "a break should be due")
+	clock.shown()
+	_play_clock(clock, int(due) - 1)
+	_check(not clock.is_due(), "the next break came too early")
+	_play_clock(clock, 1)
+	_check(clock.is_due(), "another break after as long again")
+
+	# A short time away does not count, a long one starts a new sitting.
+	var before: float = clock.played
+	clock.leave(_clock_ms, unix)
+	clock.tick(_clock_ms + 1000)
+	_clock_ms += int((away - 10.0) * 1000.0)
+	clock.come_back(_clock_ms, unix + away - 10.0)
+	_check(is_equal_approx(clock.played, before), "time in the background was counted")
+	clock.leave(_clock_ms, unix)
+	_clock_ms += int(away * 1000.0)
+	clock.come_back(_clock_ms, unix + away)
+	_check(clock.played == 0.0 and not clock.is_due(), "a long pause should start a new sitting")
+
+	# The phone slept: only the wall clock moved. The wall clock set back: kept.
+	_play_clock(clock, 60)
+	clock.leave(_clock_ms, unix)
+	clock.come_back(_clock_ms + 1000, unix + away + 1.0)
+	_check(clock.played == 0.0, "time asleep should count as away")
+	_clock_ms += 1000
+	_play_clock(clock, 60)
+	clock.leave(_clock_ms, unix)
+	clock.come_back(_clock_ms + 1000, unix - 90000.0)
+	_check(is_equal_approx(clock.played, 60.0), "a changed wall clock moved the play time")
+	_clock_ms += 1000
+
+	# A long gap between frames is not play.
+	_clock_ms += 30000
+	clock.tick(_clock_ms)
+	_check(is_equal_approx(clock.played, 60.0), "a frozen stretch was counted")
+
+	# After a restart: a brief one goes on, a long one does not.
+	var resumed: BreakClock = BreakClock.new()
+	resumed.restore(900.0, due, unix, unix + 60.0)
+	_check(is_equal_approx(resumed.played, 900.0), "a brief restart should keep the sitting")
+	for later: float in [unix + away + 1.0, unix - 1.0]:
+		var fresh: BreakClock = BreakClock.new()
+		fresh.restore(900.0, due, unix, later)
+		_check(fresh.played == 0.0, "an old or future sitting was restored")
+
+	# The sitting is written to the save file.
+	_fresh_state()
+	GameState.break_clock.played = 300.0
+	GameState.save_data()
+	GameState.load_data()
+	_check(absf((GameState.get("_sitting") as Array)[0] - 300.0) < 5.0, "the sitting was not saved")
+	_fresh_state()
+
+
+## Plays `seconds` of simulated time, one tick a second.
+func _play_clock(clock: BreakClock, seconds: int) -> void:
+	for i in seconds:
+		_clock_ms += 1000
+		clock.tick(_clock_ms)
+
+
+# --- Evolution meter ------------------------------------------------------------------
+
+func _test_meter() -> void:
+	print("[smoke] evolution meter")
+	_fresh_state()
+	var last: int = Config.EVOLUTION_HEIGHTS.back()
+	var meter: EvolutionMeter = EvolutionMeter.new()
+	add_child(meter)
+	meter.size = meter.custom_minimum_size
+	meter.set_height(0, false)
+	await _frames(3)
+	_check(meter.progress == 0.0 and not meter.is_dragon() and not meter.is_glinting(), "meter at 0")
+	meter.set_height(Config.EVOLUTION_HEIGHTS[1])
+	_check(meter.is_glinting(), "reaching a stage should glint")
+	meter.set_height(roundi(last * 0.5))
+	_check(absf(meter.progress - 0.5) < 0.01 and not meter.is_dragon(), "meter half way")
+	for fish: StringName in Species.ORDER:
+		meter.set_fish(fish)
+		await _frames(1)
+	meter.set_height(last + 100)
+	_check(meter.progress == 1.0 and meter.is_dragon(), "meter at the dragon")
+	await _frames(5)
+	_check(meter.is_processing(), "the dragon should undulate")
+
+	Settings.set_value(&"reduced_motion", true)
+	Settings.set_value(&"high_contrast", true)
+	Settings.set_value(&"text_scale", 1.3)
+	_check(not meter.is_processing(), "with reduced motion the meter is still")
+	_check(meter.custom_minimum_size.y > EvolutionMeter.BASE_SIZE.y, "the meter should follow the text size")
+	meter.set_height(0, false)
+	meter.set_height(Config.EVOLUTION_HEIGHTS[1])
+	_check(not meter.is_glinting() and not meter.is_processing(), "no glint with reduced motion")
+	await _frames(2)
+	meter.queue_free()
+	await _frames(2)
+
+	# The HUD panel and the pause button fit side by side.
+	for text_scale in [1.0, 1.3]:
+		Settings.set_value(&"text_scale", text_scale)
+		GameState.start_run()
+		var hud: CanvasLayer = (load(HUD_SCENE) as PackedScene).instantiate()
+		add_child(hud)
+		GameState.set_height(float(last * 3))
+		await _frames(3)
+		var stats: Control = hud.get_node("%Stats")
+		var pause_button: Control = hud.get_node("%PauseButton")
+		_check(stats.size.x + pause_button.size.x + 40.0 <= SCREEN_SIZE.x,
+				"the HUD does not fit at text size %.2f: %s" % [text_scale, stats.size])
+		_check((hud.get_node("%HeightLabel") as Label).text == "%d m" % (last * 3), "the HUD height")
+		hud.queue_free()
+		await _frames(2)
+	_fresh_state()
+
+
 # --- Overlay screens ---------------------------------------------------------------
 
 func _test_screens() -> void:
@@ -408,7 +670,7 @@ func _test_screens() -> void:
 		_fresh_state()
 		Settings.set_value(&"text_scale", text_scale)
 		for i in 5:
-			Progress.add_leaderboard_entry("ABC", 9000 + i, 1800, 4)
+			Progress.add_leaderboard_entry("ABC", 9000 + i, 4)
 		for path in OVERLAY_SCENES:
 			await _test_screen(path, text_scale)
 	_fresh_state()
@@ -500,23 +762,29 @@ func _test_fish_save() -> void:
 	var on_fish := func(id: StringName) -> void: equipped.append(id)
 	Progress.fish_changed.connect(on_fish)
 
-	GameState.total_scales = 99
+	var price: int = Species.price_of(&"salmon")
+	GameState.total_scales = price - 1
 	_check(not Progress.buy(&"salmon") and not Progress.is_owned(&"salmon")
-			and Progress.balance() == 99, "too few scales must buy nothing")
+			and Progress.balance() == price - 1, "too few scales must buy nothing")
 	_check(not Progress.equip(&"salmon") and Progress.equipped_fish() == &"kohaku",
 			"an unowned fish cannot be equipped")
 	_check(not Progress.buy(&"nothing") and not Progress.equip(&"nothing"), "unknown ids are refused")
-	GameState.total_scales = 5000
+	var total := 0
+	for id in Species.ORDER:
+		total += Species.price_of(id)
+	GameState.total_scales = total
 	_check(not Progress.buy(&"kohaku"), "the koi is already owned")
-	_check(Progress.buy(&"salmon") and Progress.balance() == 4900, "buying the salmon costs 100")
-	_check(not Progress.buy(&"salmon") and Progress.balance() == 4900, "a fish is paid for once")
+	_check(Progress.buy(&"salmon"), "the salmon should be bought")
+	var left: int = total + Progress.achievement_bonus() - price
+	_check(Progress.balance() == left, "buying the salmon should cost its price")
+	_check(not Progress.buy(&"salmon") and Progress.balance() == left, "a fish is paid for once")
 	_check(Progress.is_unlocked(&"first_fish_bought"), "the first purchase is an achievement")
 	_check(Progress.equip(&"salmon") and Progress.equip(&"salmon") and equipped == [&"salmon"],
 			"equip() should report one change")
 	Progress.fish_changed.disconnect(on_fish)
 	Progress.load_data()
 	_check(Progress.is_owned(&"salmon") and Progress.equipped_fish() == &"salmon"
-			and Progress.balance() == 4900, "the purchase was not saved")
+			and Progress.balance() == left, "the purchase was not saved")
 
 	for id in Species.FIVE_FISH:
 		Progress.buy(id)
@@ -537,7 +805,7 @@ func _test_fish_save() -> void:
 
 	# Damaged values.
 	_write_text(Progress.SAVE_PATH, '{"owned": ["salmon", 5, null, "nope", ["x"]], "equipped": "frog",'
-			+ ' "board": [{"name": "A", "score": 5, "fish": 7}]}')
+			+ ' "board": [{"name": "A", "height_m": 5, "fish": 7}]}')
 	Progress.load_data()
 	_check(Progress.owned_fish() == [&"kohaku", &"salmon"] and Progress.equipped_fish() == &"kohaku",
 			"bad ids should be ignored and an unowned fish not equipped")
@@ -558,7 +826,8 @@ func _test_shop() -> void:
 		Settings.set_value(&"text_scale", text_scale)
 		Settings.set_value(&"high_contrast", text_scale > 1.0)
 		Settings.set_value(&"reduced_motion", text_scale > 1.0)
-		GameState.total_scales = 1000
+		var price: int = Species.price_of(&"frog")
+		GameState.total_scales = price + 100
 		var screen: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
 		add_child(screen)
 		screen.call("open")
@@ -591,7 +860,8 @@ func _test_shop() -> void:
 			return
 		buy.pressed.emit()
 		_check(Progress.is_owned(&"frog") and Progress.equipped_fish() == &"frog"
-				and Progress.balance() == 100, "the second tap should buy and equip")
+				and Progress.balance() == 100 + Progress.achievement_bonus(),
+				"the second tap should buy and equip")
 		_check(art.visible and previous.visible and art.get("_variant") == &"frog",
 				"buying should reveal the mystery")
 		_check(blot.visible == (text_scale == 1.0), "a short reveal, none with reduced motion")
@@ -611,7 +881,8 @@ func _test_shop() -> void:
 
 		# Too dear, then owned.
 		_press_row(screen, &"angler")
-		_check(buy.disabled and buy.text == "Needs 600 scales", "too poor: the button says what is needed")
+		_check(buy.disabled and buy.text == "Needs %d scales" % Species.price_of(&"angler"),
+				"too poor: the button says what is needed")
 		_press_row(screen, &"kohaku")
 		_check(not buy.disabled and buy.text == "Swim as this", "an owned fish can be chosen")
 		buy.pressed.emit()
@@ -661,9 +932,11 @@ func _test_main_menu() -> void:
 	for text_scale in [1.0, 1.3]:
 		_fresh_state()
 		Settings.set_value(&"text_scale", text_scale)
+		GameState.best_height_m = 214
 		var menu: Control = (load(MENU_SCENE) as PackedScene).instantiate()
 		add_child(menu)
 		await _frames(4)
+		_check((menu.get_node("%BestLabel") as Label).text == "Highest 214 m", "the menu record")
 		var title: Control = menu.get_node("%Title")
 		var column: Control = menu.get_node("%Menu")
 		_check(column.position.y >= title.position.y + title.size.y - 1.0
@@ -689,7 +962,7 @@ func _test_main_menu() -> void:
 func _test_fish_in_run() -> void:
 	print("[smoke] swimming as the equipped fish")
 	_fresh_state()
-	GameState.total_scales = 100
+	GameState.total_scales = Species.price_of(&"salmon")
 	_check(Progress.buy(&"salmon") and Progress.equip(&"salmon"), "could not get the salmon")
 	_start_game(load(GAME_SCENE))
 	await _frames(2)
@@ -702,7 +975,7 @@ func _test_fish_in_run() -> void:
 	var current: Dictionary = hud.get("_current")
 	_check(str(current.get("text", "")) == "The salmon becomes a\nGolden Salmon!",
 			"the banner should name the salmon")
-	Progress.add_leaderboard_entry("FIN", 500, 400, 3)
+	Progress.add_leaderboard_entry("FIN", 400, 3)
 	Progress.load_data()
 	_check(str(Progress.leaderboard()[0]["fish"]) == "salmon", "the board should remember the fish")
 	await _end_game()
@@ -808,7 +1081,6 @@ func _test_gameplay() -> void:
 		highest_top = minf(highest_top, top)
 		_check(top < bottom + 400.0, "an active platform was left far below the screen")
 	_check(highest_top < camera.position.y - view_h * 0.5, "no platforms were generated above the screen")
-	_check(GameState.score >= GameState.height_m, "score should include the height")
 	if _failed:
 		return
 
@@ -853,7 +1125,7 @@ func _test_gameplay() -> void:
 
 	# Game over: drop the koi below the screen.
 	print("[smoke] game over")
-	var score_before: int = GameState.score
+	var height_before: int = GameState.height_m
 	player.input_enabled = false
 	player.position.y = camera.position.y + view_h * 0.5 + 300.0
 	player.velocity = Vector2(0.0, 600.0)
@@ -862,7 +1134,7 @@ func _test_gameplay() -> void:
 	await _physics_frames(90)
 	var game_over: CanvasLayer = _game.get_node("GameOver")
 	_check(game_over.visible, "the game over screen should be visible")
-	_check(GameState.high_score >= score_before, "the high score should be saved at game over")
+	_check(GameState.best_height_m >= height_before, "the record should be saved at game over")
 
 	_game.queue_free()
 	_game = null
@@ -1073,11 +1345,11 @@ func _test_game_speed_and_abandon() -> void:
 	await _end_game()
 	_check(is_equal_approx(Engine.time_scale, 1.0), "leaving a run should restore normal speed")
 
-	# The run was abandoned: its scales are on disk, its score is not.
+	# The run was abandoned: its scales are on disk, its height is not a record.
 	GameState.total_scales = 0
 	GameState.load_data()
 	_check(GameState.total_scales == 3, "an abandoned run should keep its scales")
-	_check(GameState.high_score == 0 and Progress.leaderboard().is_empty(),
+	_check(GameState.best_height_m == 0 and Progress.leaderboard().is_empty(),
 			"an abandoned run must not set a record")
 
 	_start_game(load(GAME_SCENE))
@@ -1209,19 +1481,19 @@ func _test_game_over_entry() -> void:
 	_fresh_state()
 	Settings.set_value(&"text_scale", 1.3)
 
-	# A qualifying score asks for initials first.
+	# A qualifying height asks for initials first.
 	if not await _lose_run(80, 2):
 		return
 	var game_over: CanvasLayer = _game.get_node("GameOver")
 	var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
 	var buttons: Control = game_over.get_node("%Buttons")
-	_check(entry != null, "a qualifying score should ask for a name")
+	_check(entry != null, "a qualifying height should ask for a name")
 	if _failed:
 		return
 	_check(not buttons.visible, "the buttons should be hidden during name entry")
 	await _frames(3)
 	_check_panel_fits(game_over.get_node("Root/Center/Panel"), "name entry at text size 1.3")
-	var score: int = GameState.score
+	var height: int = GameState.height_m
 	var ok_button: Button = entry.get("ok_button")
 	var shown_at: int = entry.get("_shown_at")
 	if Time.get_ticks_msec() - shown_at < 300:
@@ -1232,7 +1504,7 @@ func _test_game_over_entry() -> void:
 		return
 	ok_button.pressed.emit()
 	_check(Progress.leaderboard().size() == 1, "OK should add exactly one entry")
-	_check(int(Progress.leaderboard()[0]["score"]) == score, "the entry has the wrong score")
+	_check(int(Progress.leaderboard()[0]["height_m"]) == height, "the entry has the wrong height")
 	_check(buttons.visible, "the buttons should appear after the name")
 	await _frames(3)
 	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
@@ -1241,29 +1513,29 @@ func _test_game_over_entry() -> void:
 	await _end_game()
 	_check(Progress.leaderboard().size() == 1, "leaving afterwards must not add a second entry")
 
-	# A score of 0 is not asked for a name.
+	# A height of 0 is not asked for a name.
 	_fresh_state()
 	if not await _lose_run(0, 0):
 		return
 	game_over = _game.get_node("GameOver")
-	_check(GameState.score == 0, "the run should have scored nothing")
+	_check(GameState.height_m == 0, "the run should have climbed nothing")
 	_check(game_over.get_node("%EntryHolder").get_node_or_null("NameEntry") == null,
-			"a score of 0 must not ask for a name")
+			"a height of 0 must not ask for a name")
 	_check(game_over.get_node("%Buttons").visible, "the buttons should show at once")
 	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
 			"Try Again should have the focus")
 	await _end_game()
 
-	# Leaving during name entry still saves the score.
+	# Leaving during name entry still saves the result.
 	_fresh_state()
 	if not await _lose_run(70, 1):
 		return
 	_check(Progress.leaderboard().is_empty(), "nothing should be saved before the name")
-	score = GameState.score
+	height = GameState.height_m
 	await _end_game()
 	Progress.load_data()
-	_check(Progress.leaderboard().size() == 1 and int(Progress.leaderboard()[0]["score"]) == score,
-			"a score was lost when leaving during name entry")
+	_check(Progress.leaderboard().size() == 1 and int(Progress.leaderboard()[0]["height_m"]) == height,
+			"a result was lost when leaving during name entry")
 	_fresh_state()
 
 
@@ -1288,6 +1560,251 @@ func _drop_koi() -> void:
 	player.input_enabled = false
 	player.position.y = camera.position.y + get_viewport().get_visible_rect().size.y * 0.5 + 300.0
 	player.velocity = Vector2(0.0, 600.0)
+
+
+# --- Game over with prizes ----------------------------------------------------------
+
+func _test_game_over_prizes() -> void:
+	print("[smoke] game over with prizes")
+	for high in [false, true]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", 1.3)
+		# A full board, so that the table is as tall as it gets.
+		for i in Progress.BOARD_SIZE:
+			Progress.add_leaderboard_entry("ABC", i + 1, 0)
+		# Just the river achievement, or all the places at once.
+		var metres: float = Biomes.START_HEIGHTS.back() if high else Biomes.START_HEIGHTS[1]
+		if not await _lose_run(int(metres), 0):
+			return
+		var game_over: CanvasLayer = _game.get_node("GameOver")
+		var panel: Node = game_over.get_node("Root/Center/Panel")
+		await _frames(3)
+		_check_panel_fits(panel, "name entry with prizes")
+		var entry: Node = game_over.get_node("%EntryHolder").get_node("NameEntry")
+		var shown_at: int = entry.get("_shown_at")
+		if not await _wait_until(func() -> bool: return Time.get_ticks_msec() - shown_at >= 500,
+				"the name entry to arm"):
+			return
+		(entry.get("ok_button") as Button).pressed.emit()
+		await _frames(3)
+		var box: Node = game_over.get_node("%Unlocked")
+		var lines: int = box.get_child_count()
+		_check(lines >= 1 and lines <= 3, "expected one to three prize lines, got %d" % lines)
+		var amounts: Array[Node] = box.find_children("Amount", "Label", true, false)
+		_check(not amounts.is_empty() and (amounts[0] as Label).text.begins_with("+"),
+				"the summary should show the prizes")
+		_check_panel_fits(panel, "game over with prizes at text size 1.3")
+		await _end_game()
+	_fresh_state()
+
+
+# --- Many achievements at once ---------------------------------------------------
+
+## A first run can unlock many at once: short messages during the run, and a
+## game over panel that still fits.
+func _test_many_achievements() -> void:
+	print("[smoke] many achievements at once")
+	const COUNT := 10
+	for qualifies in [true, false]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", 1.3)
+		# The longest fish name, for the longest title of the panel.
+		GameState.total_scales = Species.price_of(&"swordfish")
+		_check(Progress.buy(&"swordfish") and Progress.equip(&"swordfish"), "could not get the fish")
+		for i in Progress.BOARD_SIZE:
+			Progress.add_leaderboard_entry("ABC", 9000 + i, 4)
+		_start_game(load(GAME_SCENE))
+		await _frames(2)
+		_clear_level()
+		var hud: Node = _game.get_node("HUD")
+		(hud.get("_queue") as Array).clear()
+		hud.set("_current", {})
+		hud.call("_show_next")
+
+		var total := 0
+		var rest := 0
+		var unlocked := 0
+		for achievement in Progress.all_achievements():
+			if unlocked == COUNT or Progress.is_unlocked(achievement["id"]):
+				continue
+			Progress.call("_unlock", achievement["id"])
+			total += int(achievement["reward"])
+			if unlocked >= 2:
+				rest += int(achievement["reward"])
+			unlocked += 1
+		var messages: Array = [hud.get("_current")] + (hud.get("_queue") as Array)
+		_check(messages.size() == 3, "expected two messages and a summary, got %d" % messages.size())
+		var summary: Dictionary = messages.back()
+		_check(str(summary.get("text", "")) == "%d more achievements!" % (COUNT - 2)
+				and int(summary.get("prize", 0)) == rest, "the summary message is wrong: %s" % summary)
+
+		GameState.set_height(9999.0 if qualifies else 10.0)
+		_drop_koi()
+		var game_over: CanvasLayer = _game.get_node("GameOver")
+		if not await _wait_until(func() -> bool: return game_over.visible, "the game over panel"):
+			return
+		var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
+		_check((entry != null) == qualifies, "wrong name entry for the height")
+		if entry != null:
+			var shown_at: int = entry.get("_shown_at")
+			if not await _wait_until(func() -> bool: return Time.get_ticks_msec() - shown_at >= 500,
+					"the name entry to arm"):
+				return
+			(entry.get("ok_button") as Button).pressed.emit()
+		await _frames(4)
+		var box: Node = game_over.get_node("%Unlocked")
+		_check(box.get_child_count() == 3, "expected two achievements and one line for the rest")
+		var amounts: Array[Node] = box.find_children("Amount", "Label", true, false)
+		var last_text: String = (amounts.back() as Label).text
+		_check(last_text.begins_with("and ") and last_text.ends_with("in total"),
+				"the rest should be summed up: " + last_text)
+		_check_panel_fits(game_over.get_node("Root/Center/Panel"),
+				"game over with many achievements at text size 1.3")
+		await _end_game()
+	_fresh_state()
+
+
+# --- Break reminder on screen -----------------------------------------------------------
+
+func _test_break_reminder() -> void:
+	print("[smoke] break reminder")
+	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+	Settings.set_value(&"high_contrast", true)
+	var wait: float = BreakReminder.SHOW_DELAY + 0.5
+	GameState.break_clock.played = BreakClock.REMIND_SEC + 30.0
+	if not await _lose_run(80, 2):
+		return
+	var game_over: CanvasLayer = _game.get_node("GameOver")
+	var reminder: BreakReminder = game_over.get_node("BreakReminder")
+	await get_tree().create_timer(wait).timeout
+	_check(not reminder.is_open(), "the reminder must not cover the initials entry")
+	var entry: Node = game_over.get_node("%EntryHolder").get_node("NameEntry")
+	var shown_at: int = entry.get("_shown_at")
+	if not await _wait_until(func() -> bool: return Time.get_ticks_msec() - shown_at >= 500,
+			"the name entry to arm"):
+		return
+	(entry.get("ok_button") as Button).pressed.emit()
+	_check(not reminder.is_open(), "the reminder should wait a moment")
+	if not await _wait_until(func() -> bool: return reminder.is_open(), "the break reminder"):
+		return
+	var keep: Button = reminder.find_child("KeepButton", true, false)
+	keep.pressed.emit()
+	_check(reminder.is_open(), "a tap right away must not dismiss it")
+	await _frames(3)
+	_check(get_viewport().gui_get_focus_owner() == keep, "Keep playing should have the focus")
+	_check_panel_fits(reminder.find_child("Panel", true, false), "break reminder")
+	if not await _wait_until(reminder.is_armed, "the reminder to arm"):
+		return
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	_check(not reminder.is_open() and game_over.visible, "back should only close the reminder")
+	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
+			"Try Again should have the focus again")
+	reminder.offer()
+	await get_tree().create_timer(wait).timeout
+	_check(not reminder.is_open(), "it should not come back right away")
+	await _end_game()
+
+	# Switched off.
+	Settings.set_value(&"break_reminder", false)
+	GameState.break_clock.next_due = 0.0
+	var menu: Control = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	await get_tree().create_timer(wait).timeout
+	var in_menu: BreakReminder = menu.get_node("BreakReminder")
+	_check(not in_menu.is_open(), "the reminder was switched off")
+	menu.queue_free()
+	await _frames(2)
+
+	# In the menu; "Take a break" closes it.
+	Settings.set_value(&"break_reminder", true)
+	menu = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	in_menu = menu.get_node("BreakReminder")
+	if not await _wait_until(func() -> bool: return in_menu.is_open() and in_menu.is_armed(),
+			"the reminder in the menu"):
+		return
+	(in_menu.find_child("BreakButton", true, false) as Button).pressed.emit()
+	await _frames(2)
+	_check(not in_menu.is_open(), "Take a break should close it")
+	menu.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
+# --- Music and places -----------------------------------------------------------------
+
+func _test_music_places() -> void:
+	print("[smoke] music places")
+	_fresh_state()
+	var theme: AudioStream = load(AudioManager.MUSIC_PATH)
+	for path: String in AudioManager.LAYER_PATHS:
+		_check(ResourceLoader.exists(path), "missing music layer: " + path)
+		if _failed:
+			return
+		var layer: AudioStream = load(path)
+		_check(absf(layer.get_length() - theme.get_length()) < 0.001,
+				path.get_file() + " is not as long as the theme")
+
+	var last: int = AudioManager.PLACE_LAYERS.size() - 1
+	AudioManager.set_place(-5)
+	_check(AudioManager.get_place() == 0, "set_place(-5) should give the first place")
+	AudioManager.set_place(99)
+	AudioManager.set_place(99)
+	_check(AudioManager.get_place() == last, "set_place(99) should give the last place")
+
+	AudioManager.stop_music()
+	AudioManager.set_place(0)
+	AudioManager.set_place(last)
+	_check_layers(last, "with the music stopped")
+
+	# While playing, layers fade and never more than the allowed number sound.
+	var from := 0
+	for place in AudioManager.PLACE_LAYERS.size():
+		if _layers_above_zero(AudioManager.PLACE_LAYERS[place]) == AudioManager.MAX_AUDIBLE_LAYERS:
+			from = place
+			break
+	AudioManager.stop_music()
+	AudioManager.set_place(from)
+	AudioManager.play_music()
+	AudioManager.set_place(last)
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+	while AudioManager.is_processing():
+		var gains: Array = []
+		for i in AudioManager.LAYER_PATHS.size():
+			gains.append(AudioManager.get_layer_gain(i))
+		_check(_layers_above_zero(gains) <= AudioManager.MAX_AUDIBLE_LAYERS,
+				"too many layers at once: %s" % [gains])
+		if _failed or Time.get_ticks_msec() > deadline:
+			break
+		await get_tree().process_frame
+	_check_layers(last, "after the fade")
+
+	AudioManager.stop_music()
+	AudioManager.play_music()
+	_check(AudioManager.get_place() == last, "stop and play should keep the place")
+	_check_layers(last, "after stop and play")
+
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_check(AudioManager.get_place() == 0, "a new run should start at the first place")
+	await _end_game()
+	_fresh_state()
+
+
+func _layers_above_zero(gains: Array) -> int:
+	var count := 0
+	for gain: float in gains:
+		if gain > 0.0:
+			count += 1
+	return count
+
+
+func _check_layers(place: int, what: String) -> void:
+	for i in AudioManager.LAYER_PATHS.size():
+		_check(is_equal_approx(AudioManager.get_layer_gain(i), AudioManager.PLACE_LAYERS[place][i]),
+				"layer %d is wrong %s" % [i, what])
 
 
 # --- Settings from the pause menu ------------------------------------------------------
@@ -1562,10 +2079,10 @@ func _fresh_state() -> void:
 
 
 func _reload_autoloads() -> void:
-	GameState.high_score = 0
 	GameState.best_height_m = 0
 	GameState.total_scales = 0
 	GameState.sound_on = true
+	GameState.break_clock = BreakClock.new()
 	GameState.load_data()
 	GameState.set("_unsaved", false)
 	GameState.call("_apply_sound")

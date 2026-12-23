@@ -34,7 +34,9 @@ void vertex() {
 	vec2 side = normalize(vec2(1.0, -slope));
 	float lx = VERTEX.x;
 	float reach = max(abs(lx) - body_half, 0.0);
-	vec2 pos = vec2(cx, VERTEX.y) + side * lx;
+	// Legs and whiskers of the long dragons only slide sideways, so they are not sheared.
+	float core = mix(lx, clamp(lx, -body_half, body_half), serpent);
+	vec2 pos = vec2(cx + lx - core, VERTEX.y) + side * core;
 	pos.y += sin(phase * 6.0 - t * 4.0) * reach * flap;
 	pos.x += sign(lx) * sin(phase * 6.0 - t * 4.0 + 1.6) * reach * flap * 0.5;
 	pos.y += max(VERTEX.y - tail_y, 0.0) * kick;

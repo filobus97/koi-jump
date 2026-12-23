@@ -36,7 +36,7 @@ grow_vertical = 2
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
-custom_minimum_size = Vector2(560, 0)
+custom_minimum_size = Vector2(600, 0)
 layout_mode = 2
 theme_override_constants/separation = 8
 
@@ -48,27 +48,18 @@ text = "The koi falls back..."
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="ScoreLabel" type="Label" parent="Root/Center/Panel/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"BigLabel"
-text = "0"
-horizontal_alignment = 1
-autowrap_mode = 3
-
 [node name="HeightLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"SmallLabel"
-text = "Height: 0 m"
+theme_type_variation = &"BigLabel"
+text = "0 m"
 horizontal_alignment = 1
-autowrap_mode = 3
 
 [node name="ScalesLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"SmallLabel"
-text = "Golden scales: 0  (+0)"
+text = "Golden scales: 0"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -84,17 +75,14 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"SmallLabel"
-text = "Best: 0"
+text = "Best: 0 m"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="UnlockedLabel" type="Label" parent="Root/Center/Panel/VBox"]
+[node name="Unlocked" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"SmallLabel"
-text = "Unlocked:"
-horizontal_alignment = 1
-autowrap_mode = 3
+theme_override_constants/separation = 0
 
 [node name="EntryHolder" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true

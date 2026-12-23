@@ -13,7 +13,7 @@ work, dedicated to the public domain under CC0 1.0.
 | `platforms` | `gen.py` | platforms, also high-contrast (`_hc`) versions |
 | `pickups` | `gen.py` | lotus, wind charm, golden scale, halo and sparkle |
 | `brand` | `make_icons.py`, `make_scene.py`, `make_title.py` (shared `brush.py` and `koi.py`) | app icon, main menu, title |
-| `ui` | `generate.py` | panels, buttons, bars, switches, medal emblems |
+| `ui` | `generate.py`, `meter_art.py` (evolution indicator) | panels, buttons, bars, switches, medal emblems |
 
 ## Changing a picture
 

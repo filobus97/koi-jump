@@ -18,13 +18,18 @@ apply at once and are saved in `user://settings.json`.
 | Text size | 100%, 115%, 130% | Low vision |
 | Music volume, effects volume, all sound | 0% to 100%, on / off | Hearing, sensory load |
 | Vibration | On / off (phones) | Sensory load |
+| Break reminder | On / off (on at first) | Long sittings, tired eyes and hands |
 
 The **Buttons** mode shows two large left and right buttons at the bottom of the
 screen. It needs no tilting and no dragging. Runs with any option count the same
-for scores and achievements.
+for records and achievements.
 
 High contrast, reduced motion and text size only work where a screen or sprite
 reads the setting (see "Rules for new content").
+
+The evolution meter tells progress by length and filled or hollow marks, never by
+colour alone; with reduced motion it is still. The break reminder ignores presses
+for a moment, so a tap meant for another button cannot dismiss it.
 
 ## How this maps to the guidelines
 

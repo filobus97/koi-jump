@@ -6,7 +6,6 @@ const Species := preload("res://scripts/species.gd")
 
 const COLUMN_RANK := 56.0
 const COLUMN_NAME := 130.0
-const COLUMN_HEIGHT := 150.0
 
 
 func _ready() -> void:
@@ -48,11 +47,9 @@ static func build_table(entries: Array[Dictionary], highlight: int, detailed: bo
 		lines.add_child(line)
 		_cell(line, "%d." % (i + 1), COLUMN_RANK, HORIZONTAL_ALIGNMENT_LEFT)
 		_cell(line, str(entry["name"]), COLUMN_NAME, HORIZONTAL_ALIGNMENT_LEFT)
-		var height: Label = _cell(line, "%d m" % int(entry["height_m"]), COLUMN_HEIGHT,
+		var height: Label = _cell(line, "%d m" % int(entry["height_m"]), 0.0,
 				HORIZONTAL_ALIGNMENT_RIGHT)
-		height.theme_type_variation = &"SmallLabel"
-		var score: Label = _cell(line, str(int(entry["score"])), 0.0, HORIZONTAL_ALIGNMENT_RIGHT)
-		score.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		height.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if detailed:
 			var stage := Label.new()
 			stage.theme_type_variation = &"SmallLabel"

@@ -137,7 +137,7 @@ The release workflow builds an APK you can install directly. On the phone:
    for the browser (or file manager) you opened it with, then install. Play
    Protect may warn about an unknown app.
 3. If an older test build is installed and Android refuses to install over it,
-   **uninstall it first**. Uninstalling also erases the local scores and
+   **uninstall it first**. Uninstalling also erases the local records and
    progress. This happens with every new build as long as the repository has no
    permanent signing key, because each build then gets a different throwaway
    key. Set one up once: see [Permanent signing key](#permanent-signing-key).
@@ -201,7 +201,7 @@ and never send them to anyone** (no issue, chat or email).
 
 6. **Uninstall one last time.** Uninstall the old test build on the phone, then
    install the next one the release workflow builds. Later builds update over
-   it and keep your scores.
+   it and keep your records.
 
 The workflow also uses the run number as the Android version code, so a newer
 build counts as an update. With only one of the two secrets set, the Android

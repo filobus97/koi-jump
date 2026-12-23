@@ -21,7 +21,7 @@
 | App icon (`icon.png`, Android launcher images), title and main menu art | `assets/art/brand/` | painted textures, sources in `tools/art/brand/` | CC0 1.0 | Koi Jump contributors |
 | Panels, buttons, bars, switches, arrows, focus ring, medals and emblems | `assets/art/ui/` | painted textures, sources in `tools/art/ui/` | CC0 1.0 | Koi Jump contributors |
 | Sound effects: `bounce.wav`, `spring.wav`, `charm.wav`, `scale.wav`, `crumble.wav`, `slip.wav`, `evolve.wav`, `game_over.wav`, `click.wav` | `assets/audio/sfx/` | synthesised by `tools/generate_audio.py` | CC0 1.0 | Koi Jump contributors |
-| Music: `waterfall_theme.wav` | `assets/audio/music/` | synthesised by `tools/generate_audio.py` (original pentatonic piece) | CC0 1.0 | Koi Jump contributors |
+| Music: `waterfall_theme.wav` and the place layers `layer_water.wav`, `layer_air.wav`, `layer_space.wav`, `layer_deep.wav` | `assets/audio/music/` | synthesised by `tools/generate_audio.py` (original pentatonic piece) | CC0 1.0 | Koi Jump contributors |
 | Font | Godot's built-in default font (Open Sans) | ships with the engine; not stored in this repository | SIL Open Font License 1.1 | The Open Sans Project Authors |
 
 ### Engine in distributed builds

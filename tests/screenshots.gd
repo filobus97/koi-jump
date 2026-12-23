@@ -23,6 +23,8 @@ const Biomes := preload("res://scripts/biomes.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Species := preload("res://scripts/species.gd")
 const KoiArt := preload("res://scripts/koi_art.gd")
+const BreakClock := preload("res://scripts/ui/break_clock.gd")
+const EvolutionMeter := preload("res://scripts/ui/evolution_meter.gd")
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
@@ -47,9 +49,8 @@ const WIDE_SIZE := Vector2i(1280, 800)
 
 ## Physics frames a run plays before it is photographed (0.33 s).
 const PLAY_FRAMES := 20
-## Height of the shot in each biome, metres, indexed by Biomes.Id. Each is
-## clear of the cross-fade into the next biome.
-const BIOME_HEIGHTS: Array[int] = [5, 80, 200, 380, 580, 800, 1100, 1500, 2000]
+## Metres above the start of the last biome for its shot.
+const LAST_BIOME_DEPTH := 200.0
 ## Names of the biome shots, indexed by Biomes.Id.
 const BIOME_FILES: Array[String] = ["pond", "river", "gorge", "summit", "sky", "space-edge",
 		"solar-system", "galaxy", "deep-space"]
@@ -122,6 +123,12 @@ func _run() -> void:
 	if not _failed:
 		await _shot_game_over()
 	if not _failed:
+		await _shot_hud_heights()
+	if not _failed:
+		await _shot_meter_grid()
+	if not _failed:
+		await _shot_break_reminder()
+	if not _failed:
 		await _shot_platforms()
 	if not _failed:
 		await _shot_evolution()
@@ -187,7 +194,7 @@ func _shot_start(file_name: String) -> void:
 ## Play in one biome, with the koi's stage for that height and no messages.
 func _shot_biome(biome: int) -> void:
 	await _clear()
-	var height_m: int = BIOME_HEIGHTS[biome]
+	var height_m: int = _biome_height(biome)
 	var game: Node = _start_game_at(height_m)
 	await _play(game, PLAY_FRAMES)
 	await _freeze(game)
@@ -199,6 +206,15 @@ func _shot_biome(biome: int) -> void:
 	var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
 	holder.visible = false
 	await _capture("screenshot-%02d-biome-%d-%s.png" % [biome + 3, biome + 1, BIOME_FILES[biome]])
+
+
+## Half way to the cross-fade into the next biome.
+func _biome_height(biome: int) -> int:
+	var start: float = Biomes.START_HEIGHTS[biome]
+	if biome + 1 >= Biomes.START_HEIGHTS.size():
+		return int(start + LAST_BIOME_DEPTH)
+	var clear: float = Biomes.START_HEIGHTS[biome + 1] - Biomes.BLEND_METERS
+	return maxi(5, int(lerpf(start, clear, 0.5)))
 
 
 ## The "becomes a Golden Koi" banner, just after the koi evolves.
@@ -250,7 +266,7 @@ func _shot_pause() -> void:
 	await _capture("screenshot-14-pause.png")
 
 
-## Ends a run the real way (the koi falls off) with a score that makes the
+## Ends a run the real way (the koi falls off) with a height that makes the
 ## sample leaderboard: the name entry first, then the results with the table.
 func _shot_game_over() -> void:
 	await _clear()
@@ -258,7 +274,8 @@ func _shot_game_over() -> void:
 	var game: Node = _start_game()
 	await _play(game, PLAY_FRAMES)
 	GameState.add_scales(12)
-	GameState.set_height(487.0)
+	# Just past the dragon, so that there are prizes to show.
+	GameState.set_height(float(Config.EVOLUTION_HEIGHTS.back() + 10))
 	var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
 	holder.visible = false
 
@@ -283,7 +300,7 @@ func _shot_game_over() -> void:
 			return
 	var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
 	if entry == null:
-		_fail("no name entry for a score that makes the leaderboard")
+		_fail("no name entry for a height that makes the leaderboard")
 		return
 	await _capture("screenshot-19-name-entry.png")
 
@@ -294,6 +311,88 @@ func _shot_game_over() -> void:
 	var ok_button: Button = entry.get("ok_button")
 	ok_button.pressed.emit()
 	await _capture("screenshot-20-game-over.png")
+
+
+## The HUD early on, just before the dragon and just after it.
+func _shot_hud_heights() -> void:
+	var dragon: int = Config.EVOLUTION_HEIGHTS.back()
+	var shots: Array[Array] = [[Config.EVOLUTION_HEIGHTS[1] + 10, "screenshot-33-hud-early.png"],
+			[dragon - 15, "screenshot-34-hud-before-dragon.png"],
+			[dragon + 15, "screenshot-35-hud-dragon.png"]]
+	for shot in shots:
+		if _failed:
+			return
+		await _clear()
+		_fresh_state()
+		var game: Node = _start_game_at(shot[0])
+		await _play(game, PLAY_FRAMES)
+		await _freeze(game)
+		var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
+		holder.visible = false
+		await _capture(shot[1])
+	_fresh_state()
+
+
+## The evolution meter, enlarged: progress (rows) for three fish, and high contrast.
+func _shot_meter_grid() -> void:
+	await _clear()
+	var stage: Node2D = _new_stage()
+	var parts: Array[float] = [0.0, 0.15, 0.4, 0.7, 0.92, 1.0]
+	var fish: Array[StringName] = [&"kohaku", &"asagi", &"frog"]
+	var last: int = Config.EVOLUTION_HEIGHTS.back()
+	for row in parts.size():
+		for column in fish.size():
+			var paper := PanelContainer.new()
+			paper.theme = UITheme.make_theme()
+			paper.theme_type_variation = &"Plaque"
+			paper.position = Vector2(8.0 + 236.0 * column, -520.0 + 150.0 * row)
+			var meter: EvolutionMeter = EvolutionMeter.new()
+			paper.add_child(meter)
+			stage.add_child(paper)
+			paper.scale = Vector2(0.75, 0.75)
+			meter.set_fish(fish[column])
+			meter.set_height(int(last * parts[row]), false)
+	await _capture("screenshot-36-meter.png")
+
+	await _clear()
+	_fresh_state()
+	Settings.set_value(&"high_contrast", true)
+	stage = _new_stage()
+	for row in parts.size():
+		var paper := PanelContainer.new()
+		paper.theme = UITheme.make_theme()
+		paper.theme_type_variation = &"Plaque"
+		paper.position = Vector2(100.0, -520.0 + 180.0 * row)
+		var meter: EvolutionMeter = EvolutionMeter.new()
+		paper.add_child(meter)
+		stage.add_child(paper)
+		paper.scale = Vector2(1.6, 1.6)
+		meter.set_height(int(last * parts[row]), false)
+	await _capture("screenshot-37-meter-high-contrast.png")
+	Settings.reset_to_defaults()
+
+
+## The break reminder in the menu, then with high contrast and large text.
+func _shot_break_reminder() -> void:
+	for high in [false, true]:
+		if _failed:
+			return
+		await _clear()
+		_set_sample_records()
+		Settings.set_value(&"high_contrast", high)
+		Settings.set_value(&"text_scale", 1.3 if high else 1.0)
+		GameState.break_clock.played = BreakClock.REMIND_SEC
+		var menu: Node = _add_scene(MENU_SCENE)
+		var reminder: CanvasLayer = menu.get_node("BreakReminder")
+		var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+		while not reminder.call("is_open"):
+			if Time.get_ticks_msec() > deadline:
+				_fail("the break reminder did not appear")
+				return
+			await get_tree().process_frame
+		await _capture("screenshot-%s.png" % (
+				"39-break-reminder-high-contrast-large" if high else "38-break-reminder"))
+	_fresh_state()
 
 
 ## The Fish Pond: a fish to buy, an owned one, the mystery before and after,
@@ -335,7 +434,10 @@ func _shot_shop() -> void:
 
 func _set_shop_progress() -> void:
 	_set_sample_records()
-	GameState.total_scales = 1300
+	# Enough for two purchases and the mystery, with something left.
+	GameState.total_scales = 100
+	for id: StringName in [&"ogon", &"salmon", &"frog"]:
+		GameState.total_scales += Species.price_of(id)
 	Progress.buy(&"ogon")
 	Progress.buy(&"salmon")
 
@@ -359,14 +461,14 @@ func _pick(screen: Node, id: StringName) -> void:
 
 ## A run as the salmon low down, and as a tuna's dragon higher up.
 func _shot_fish_game() -> void:
-	var shots: Array[Array] = [[&"salmon", 80, "screenshot-30-game-salmon.png"],
-			[&"tuna", 580, "screenshot-31-game-tuna-dragon.png"]]
+	var shots: Array[Array] = [[&"salmon", _biome_height(Biomes.Id.RIVER), "screenshot-30-game-salmon.png"],
+			[&"tuna", Config.EVOLUTION_HEIGHTS.back() + 80, "screenshot-31-game-tuna-dragon.png"]]
 	for shot in shots:
 		if _failed:
 			return
 		await _clear()
 		_fresh_state()
-		GameState.total_scales = 1000
+		GameState.total_scales = Species.price_of(shot[0])
 		Progress.buy(shot[0])
 		Progress.equip(shot[0])
 		var game: Node = _start_game_at(shot[1])
@@ -410,13 +512,12 @@ func _shot_fish_grid() -> void:
 ## Records and a full leaderboard. The real files are restored at the end.
 func _set_sample_records() -> void:
 	_fresh_state()
-	GameState.high_score = 2210
 	GameState.best_height_m = 1460
 	GameState.total_scales = 137
-	var rows: Array[Array] = [["AKI", 2210, 1460, 4], ["MEI", 1640, 1090, 4],
-			["REN", 1105, 780, 4], ["KOI", 720, 420, 3], ["SUI", 310, 185, 2]]
+	var rows: Array[Array] = [["AKI", 1460, 4], ["MEI", 1090, 4], ["REN", 780, 4],
+			["KOI", 420, 3], ["SUI", 185, 2]]
 	for row in rows:
-		Progress.add_leaderboard_entry(row[0], row[1], row[2], row[3])
+		Progress.add_leaderboard_entry(row[0], row[1], row[2])
 
 
 ## Some unlocked, partly filled and locked achievements.
@@ -491,7 +592,7 @@ func _shot_evolution() -> void:
 		# one second is enough to finish the evolution flash.
 		koi.call("_process", 1.0)
 		koi.scale = Vector2(1.5, 1.5)
-		var text: String = "%s\ngold %.1f" % [Config.EVOLUTION_NAMES[i], golds[i]]
+		var text: String = "%s\n%d%% gold leaf" % [Config.EVOLUTION_NAMES[i], roundi(golds[i] * 100.0)]
 		_add_label(stage, text, Vector2(places[i].x, label_ys[i]))
 	await _capture("screenshot-22-evolution-stages.png")
 
@@ -758,10 +859,10 @@ func _fresh_state() -> void:
 
 
 func _reload_autoloads() -> void:
-	GameState.high_score = 0
 	GameState.best_height_m = 0
 	GameState.total_scales = 0
 	GameState.sound_on = true
+	GameState.break_clock = BreakClock.new()
 	GameState.load_data()
 	GameState.set("_unsaved", false)
 	GameState.call("_apply_sound")

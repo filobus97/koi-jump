@@ -18,7 +18,8 @@ import random
 import sys
 
 sys.dont_write_bytecode = True
-from gen import INK, Ids, antler, barbel, bez, brush, defs, eye, f, fan, flame, leg, path, svg  # noqa: E402
+from gen import (INK, Ids, antler, barbel, bez, brush, defs, edge_points, eye, f, fan, flame, flip,  # noqa: E402
+                 joined_tail, leg, limb, path, poly, shoulder, side_antler, stroke, svg)
 
 GOLD_FIN = "#e7b64a"
 CREAM = "#f6dc92"
@@ -93,13 +94,14 @@ def body_outline(name, top, bottom, w):
     for (t0, _), (t1, _) in zip(PROFILES[name], PROFILES[name][1:]):
         ts += [t0, (t0 + t1) / 2]
     ts.append(1.0)
-    left = [(-width_of(name, t) * w, top + (bottom - top) * t) for t in ts]
-    right = [(width_of(name, t) * w, top + (bottom - top) * t) for t in ts[1:]]
-    return left, right
-
-
-def poly(points):
-    return "M" + " L".join("%s %s" % (f(x), f(y)) for x, y in points) + " Z"
+    right = [(width_of(name, t) * w, top + (bottom - top) * t) for t in ts]
+    if name == "salmon":
+        # The hooked jaw is part of the outline, so the head has no seam.
+        right = [(0.0, top - 8.0), (1.7, top - 6.6), (3.1, top - 3.4), (4.5, top + 0.6), (6.0, top + 4.6)] + [
+            p for p in right if p[1] > top + 7.0]
+    if name == "swordfish":
+        right = [(0.0, top)] + right
+    return flip(right), right[1:]
 
 
 def mirror(points, side):
@@ -144,28 +146,14 @@ def sickle(side, root_y, root_x, out, back, chord, colour, tip, line=1.3):
                  [(side * (x + out * k), y + back * k + chord * (1 - k) * 0.4) for k in (0.5, 0.75)], line)
 
 
-def forked_tail(y0, span, length, neck, colour, tip, notch=0.42):
-    side_edge = bez((neck, y0), (neck + 1.5, y0 + length * 0.4), (span * 0.8, y0 + length * 0.55),
-                    (span, y0 + length), 14)
-    inner = bez((span, y0 + length), (span * 0.55, y0 + length * 0.86), (span * 0.22, y0 + length * 0.66),
-                (0, y0 + length * notch + 2), 12)
-    half = side_edge + inner[1:]
-    pts = half + mirror(half[::-1], -1)[1:]
-    rays = [(x, y0 + length * k) for x, k in ((-span * 0.7, 0.82), (-span * 0.35, 0.66), (span * 0.35, 0.66),
-                                             (span * 0.7, 0.82))]
-    return blade(pts, (0, y0), (0, y0 + length), colour, tip, rays, 1.4)
-
-
-def lunate_tail(y0, span, length, neck, colour, tip):
-    """A thin crescent: wide, with pointed tips trailing behind."""
-    outer = bez((neck, y0), (span * 0.55, y0 + length * 0.12), (span * 0.95, y0 + length * 0.55),
-                (span, y0 + length), 14)
-    inner = bez((span, y0 + length), (span * 0.72, y0 + length * 0.68), (span * 0.35, y0 + length * 0.44),
-                (0, y0 + length * 0.42), 14)
-    half = outer + inner[1:]
-    pts = half + mirror(half[::-1], -1)[1:]
-    return blade(pts, (0, y0), (span, y0 + length), colour, tip,
-                 [(-span * 0.7, y0 + length * 0.6), (span * 0.7, y0 + length * 0.6)], 1.6)
+def spine_fin(y0, y1, half, colour, edge="#8fc0f0"):
+    """A back fin seen from above: a slim blade standing along the spine."""
+    length = y1 - y0
+    one = bez((0, y0), (half * 0.9, y0 + length * 0.18), (half * 1.25, y0 + length * 0.55), (0, y1), 16)
+    pts = one + flip(one[::-1])[1:]
+    s = '<path d="%s" fill="%s" filter="url(#ink)"/>' % (poly(pts), colour)
+    s += stroke(flip(one), [0.8, 1.7, 1.5, 0.6]) + stroke(one, [0.8, 1.5, 1.3, 0.6])
+    return s + stroke([(0, y0 + length * k) for k in (0.1, 0.35, 0.6, 0.86)], [0.5, 1.3, 1.1, 0.3], edge, 0.95)
 
 
 def finlet(side, x, y, size, colour=FINLET):
@@ -207,12 +195,17 @@ def lantern(start, bend, end, r=4.6):
 
 
 def bill(base_y, length, half):
-    """The swordfish's sword."""
-    tip = (0, base_y - length)
-    pts = [(-half, base_y), (-half * 0.45, base_y - length * 0.5), (-0.55, tip[1]), (0.55, tip[1]),
-           (half * 0.45, base_y - length * 0.5), (half, base_y)]
-    s = shape_of(poly(pts), "#3a5c8c", 1.5)
-    return s + brush([(-0.4, base_y - length * k) for k in (0.1, 0.35, 0.6, 0.85)], 1.1, "#cfe0f2", 0.85, flt=None)
+    """The swordfish's sword, growing out of the snout."""
+    tip = base_y - length
+    one = bez((half * 1.5, base_y + 7), (half * 0.8, base_y - 2), (half * 0.45, base_y - length * 0.5), (0.6, tip), 14)
+    gid = Ids.new()
+    s = ('<linearGradient id="%s" gradientUnits="userSpaceOnUse" x1="0" y1="%s" x2="0" y2="%s">'
+         '<stop offset="0" stop-color="#3a5c8c"/><stop offset="0.6" stop-color="#2c4a7a"/>'
+         '<stop offset="1" stop-color="#1c3560" stop-opacity="0"/></linearGradient>' % (gid, f(tip), f(base_y + 8)))
+    s += '<path d="%s" fill="url(#%s)" filter="url(#ink)"/>' % (poly(one + flip(one[::-1])), gid)
+    for side in (flip(one), one):
+        s += stroke(side, [0.3, 1.5, 1.4, 1.1])
+    return s + brush([(-0.3, base_y - length * k) for k in (0.0, 0.3, 0.55, 0.85)], 1.1, "#cfe0f2", 0.85, flt=None)
 
 
 def dots(rng, count, x_half, y0, y1, r0, r1, colour, opacity):
@@ -273,7 +266,7 @@ def skin(name, top, bottom, w, shape):
 
 
 def fins_under(name, stage, top, bottom, w, grow):
-    """Tail and side fins, painted below the body."""
+    """Side fins, painted below the body."""
     c = COLOURS[name]
     length = bottom - top
     tip = GOLD_FIN if stage >= 1 else c["fin_tip"]
@@ -281,32 +274,51 @@ def fins_under(name, stage, top, bottom, w, grow):
     at = lambda t: top + length * t
     wat = lambda t: width_of(name, t) * w
     if name == "salmon":
-        s += forked_tail(bottom - 4, 15.0 * grow ** 0.8, 23.0 * grow, wat(1.0) * 0.8, c["fin"], tip)
         for side in (-1, 1):
             s += sickle(side, at(0.28), wat(0.28) * 0.8, 11.0 * grow, 15.0 * grow, 9.0, c["fin"], tip)
-            s += sickle(side, at(0.64), wat(0.64) * 0.75, 6.5 * grow, 10.0 * grow, 6.0, c["fin"], tip)
+            s += sickle(side, at(0.62), wat(0.62) * 0.75, 6.5 * grow, 10.0 * grow, 6.0, c["fin"], tip)
     elif name == "puffer":
         v = dict(fin=c["fin"], fin_tip=tip)
-        s += fan((0, bottom - 4), 90, 14.0 * grow ** 1.25, 38, v, 6, 0.0)
         for side in (-1, 1):
             base = (side * wat(0.48) * 0.92, at(0.48))
             s += fan(base, 90 - side * 72, 13.0 * grow ** 1.4, 36, v, 6)
     elif name == "tuna":
-        s += lunate_tail(bottom - 4, 22.0 * grow ** 0.85, 19.0 * grow ** 1.1, 3.0, c["fin"], tip)
         for side in (-1, 1):
-            s += sickle(side, at(0.3), wat(0.3) * 0.85, 13.0 * grow, 24.0 * grow, 10.0, c["fin"], tip)
-            s += sickle(side, at(0.6), wat(0.6) * 0.8, 7.0 * grow, 14.0 * grow, 8.0, "#e8ae18", "#fbd84a")
+            s += sickle(side, at(0.28), wat(0.28) * 0.85, 13.0 * grow, 22.0 * grow, 10.0, c["fin"], tip)
+            s += sickle(side, at(0.53), wat(0.53) * 0.8, 5.5 * grow, 8.0 * grow, 6.0, "#e8ae18", "#fbd84a")
     elif name == "swordfish":
-        s += lunate_tail(bottom - 4, 21.0 * grow ** 0.9, 22.0 * grow, 2.4, c["fin"], tip)
         for side in (-1, 1):
             s += sickle(side, at(0.34), wat(0.34) * 0.85, 17.0 * grow, 27.0 * grow, 8.0, c["fin"], tip)
     else:
         v = dict(fin=c["fin"], fin_tip=tip)
-        s += fan((0, bottom - 5), 90, 18.0 * grow ** 1.3, 36, v, 6, 0.0)
         for side in (-1, 1):
             base = (side * wat(0.42) * 0.82, at(0.42))
-            s += fan(base, 90 - side * 66, 18.0 * grow ** 1.15, 33, v, 5, 0.22)
+            s += fan(base, 90 - side * 66, 18.0 * grow ** 1.15, 33, v, 5, 0.12)
     return s
+
+
+def tail_of(name, stage, top, bottom, w):
+    """The tail, growing out of the stalk."""
+    c = COLOURS[name]
+    grow = FIN_GROWTH[stage]
+    tip = GOLD_FIN if stage >= 1 else c["fin_tip"]
+    t0 = {"puffer": 0.9, "tuna": 0.88}.get(name, 0.85)
+    stalk = edge_points(lambda t: width_of(name, t) * w, top, bottom, t0, 1.0, 6)
+    kind, span, length, join = {
+        "salmon": ("forked", 15.0 * grow ** 0.8, 23.0 * grow - 3, c["back"]),
+        "puffer": ("fan", 9.0 * grow ** 1.25, 14.0 * grow ** 1.25 - 2, c["band"]),
+        "tuna": ("lunate", 22.0 * grow ** 0.85, 19.0 * grow ** 1.1 - 2, c["back"]),
+        "swordfish": ("lunate", 21.0 * grow ** 0.9, 22.0 * grow - 2, c["back"]),
+        "angler": ("fan", 11.0 * grow ** 1.3, 18.0 * grow ** 1.3 - 6.5, c["back"]),
+    }[name]
+    return joined_tail(stalk, kind, span, length, join, c["fin"], tip, (2.4, 1.8), 4 if kind == "lunate" else 6)
+
+
+def kype(tip):
+    """The small hook at the end of a salmon's lower jaw, showing past the nose."""
+    hook = [(-1.3, tip + 1.6), (-0.7, tip - 0.8), (1.0, tip - 1.7), (2.6, tip - 0.6), (2.2, tip + 0.8),
+            (1.1, tip - 0.1), (1.2, tip + 1.6)]
+    return shape_of(poly(hook), "#3d5c64", 1.1) + brush([(-2.0, tip + 6.5), (0, tip + 4.6), (2.0, tip + 6.5)], 0.9, INK, 0.55)
 
 
 def carp(name, stage):
@@ -331,39 +343,45 @@ def carp(name, stage):
     if name == "angler":
         # Ragged skin flaps along the sides.
         for side in (-1, 1):
-            for t, size in ((0.14, 7.0), (0.25, 8.5), (0.36, 7.5), (0.6, 6.0), (0.72, 5.0)):
+            for t, size in ((0.14, 7.0), (0.25, 8.5), (0.62, 6.0), (0.73, 5.0)):
                 s += flame(side * wat(t) * 0.85, at(t), side * size * 1.15, size * 0.7, 5.0, c["limb"], 0.9)
     if stage == 3:
         for side in (-1, 1):
             for dy, dx in ((0, 13), (6, 10), (12, 7)):
                 s += flame(side * wat(0.26) * 0.8, at(0.26) + dy, side * dx, 14, 6.5, c["mane"])
 
+    if stage == 3:
+        t_eye, x_eye, r_eye = {"salmon": (0.15, None, 2.8), "puffer": (0.19, 0.72, 6.4), "tuna": (0.15, None, 3.3),
+                               "swordfish": (0.17, None, 3.4), "angler": (0.2, 0.42, 3.2)}[name]
+        if x_eye is None:
+            x_eye = width_of(name, t_eye) * {"salmon": 0.78, "tuna": 0.76, "swordfish": 0.8}[name]
+        for side in (-1, 1):
+            s += side_antler(side, wat(t_eye + (r_eye + 3.0) / length), x_eye * w, at(t_eye), r_eye)
     left, right = body_outline(name, top, bottom, w)
     shape = path(left + right[::-1])
     s += skin(name, top, bottom, w, shape)
     if name != "puffer":
-        s += brush([(0, at(t)) for t in (0.4, 0.52, 0.64, 0.76, 0.88, 0.96)], 1.5, INK, 0.45)
+        s += brush([(0, at(t)) for t in (0.4, 0.52, 0.64, 0.74, 0.84)], 1.5, INK, 0.45)
         hy = at(0.3)
         for side in (-1, 1):
             gill = wat(0.27)
             s += brush(bez((side * gill * 0.9, hy - 6), (side * gill * 0.75, hy + 2), (side * gill * 0.45, hy + 3),
                            (side * gill * 0.16, hy + 1), 10), 1.3, INK, 0.55)
-    # Contour: heavy on one side, lighter on the other.
-    s += brush(left, 2.8, INK, 0.94)
-    s += brush(right, 2.0, INK, 0.85)
+    # Contour down to the tail: heavy on one side, lighter on the other.
+    stop = at({"puffer": 0.9, "tuna": 0.88}.get(name, 0.85)) + 0.3
+    upper = [p for p in right if p[1] < stop]
+    if upper[0][0] > 0.01:
+        upper.insert(0, (0.0, left[0][1]))
+    s += stroke(flip(upper), [1.8, 2.8, 2.8, 2.6, 2.4])
+    s += stroke(upper, [1.8, 2.0, 2.0, 1.9, 1.8])
+    s += tail_of(name, stage, top, bottom, w)
 
     # Head, markings and fins on top.
     if name == "salmon":
-        # The hooked jaw: a snout that ends in a curled knob.
-        hook = [(-5.2, top + 9), (-3.4, top + 1), (-2.0, top - 5), (1.0, top - 7.5), (4.2, top - 5.5),
-                (2.0, top - 4.2), (3.0, top + 1), (5.2, top + 9)]
-        s += shape_of(poly(hook), "#5b7f86")
-        s += brush(hook, 1.8, INK, 0.95, taper=False)
-        s += brush([(-2.6, top + 2), (0.4, top - 1.5), (2.8, top + 1.6)], 1.2, INK, 0.8)
+        s += kype(top - 8.0)
         eyes = (wat(0.15) * 0.78, at(0.15), 2.8, "#f0e6c0")
-        s += sickle(1, at(0.46), 0.3, 3.4, 11.0 * grow, 9.0, c["fin"], c["fin_tip"], 1.0)
-        s += blade([(-1.3, at(0.8)), (0.2, at(0.8) + 7), (1.3, at(0.8) + 1)], (0, at(0.8)), (0, at(0.8) + 7),
-                   c["fin_tip"], c["fin_tip"], line=0.9)
+        s += spine_fin(at(0.44), at(0.66), 2.6, "#4a6a73", "#b8d0d6")
+        s += spine_fin(at(0.76), at(0.86), 1.4, c["fin_tip"], "#8aa4ac")
     elif name == "puffer":
         eyes = (w * 0.72, at(0.19), 6.4, "#f7d65a")
         s += brush(bez((-3.6, top + 3.2), (-1.5, top + 1.4), (1.5, top + 1.4), (3.6, top + 3.2), 8), 2.2, INK, 0.9)
@@ -372,23 +390,14 @@ def carp(name, stage):
                 s += spike(x, at(t), x * 0.02, 1.0, 4.6, 3.2)
     elif name == "tuna":
         eyes = (wat(0.15) * 0.76, at(0.15), 3.3, "#e8eef2")
-        s += sickle(1, at(0.38), 0.2, 3.8, 14.0 * grow, 10.0, c["fin"], c["fin_tip"], 1.0)
-        for k, t in enumerate((0.66, 0.75, 0.84, 0.92)):
+        s += spine_fin(at(0.36), at(0.6), 3.0, "#274a72", "#9cc0e4")
+        for k, t in enumerate((0.68, 0.79, 0.9)):
             for side in (-1, 1):
-                s += finlet(side, wat(t) * 0.8, at(t), 5.8 - k * 0.55)
-        for side in (-1, 1):
-            # The keel on the tail stalk.
-            s += brush([(side * 1.6, at(0.9)), (side * 4.4, at(0.98)), (side * 1.4, at(1.0))], 1.4, INK, 0.9)
+                s += finlet(side, wat(t) * 0.9 + 0.6, at(t), 4.6 - k * 0.5)
     elif name == "swordfish":
         eyes = (wat(0.17) * 0.8, at(0.17), 3.4, "#d5e6f6")
         s += bill(top + 4, 36.0 + 3.0 * stage, 3.4)
-        # The tall back fin, leaning over to one side.
-        lean = 1.0 + 0.16 * stage
-        lead = bez((0, at(0.22)), (11 * lean, at(0.2)), (21 * lean, at(0.36)), (22 * lean, at(0.62) + 3 * stage), 14)
-        trail = bez(lead[-1], (16 * lean, at(0.45)), (8 * lean, at(0.42)), (0, at(0.55)), 12)
-        s += blade(lead + trail[1:], (0, at(0.36)), lead[-1], "#1f3f70", GOLD_FIN if stage else "#4a78b4",
-                   [(15 * lean, at(0.4)), (19 * lean, at(0.5))], 1.6)
-        s += brush(lead, 1.3, "#8fc0f0", 0.95, flt=None)
+        s += spine_fin(at(0.27), at(0.66), 3.4 + 0.3 * stage, "#1f3f70")
     else:
         eyes = (w * 0.42, at(0.2), 3.2, "#d8e86a")
         # The wide mouth, open a little, full of teeth.
@@ -406,30 +415,25 @@ def carp(name, stage):
     # Whiskers.
     if stage >= 2:
         for side in (-1, 1):
-            nose = {"salmon": (side * 3, top + 4), "puffer": (side * 7, top + 4), "tuna": (side * 5, top + 4),
-                    "swordfish": (side * 3, top + 2), "angler": (side * w * 0.82, at(0.1))}[name]
-            reach = 27.0 if name != "puffer" else 30.0
+            nose = {"salmon": (side * 3, top - 1), "puffer": (side * 6, top + 2), "tuna": (side * 4, top + 2.5),
+                    "swordfish": (side * 3, top + 1), "angler": (side * w * 0.86, at(0.12))}[name]
+            reach = {"puffer": 30.0, "angler": 18.0}.get(name, 27.0)
             if stage >= 3:
-                s += barbel(side, nose, reach + 8, 2.3, "#f1d58a", 1.8)
+                s += barbel(side, nose, reach + 6, 2.0, "#f1d58a", 2.2)
             else:
                 s += barbel(side, nose, reach, 2.0, INK)
     ex, ey, er, iris = eyes
-    for side in (-1, 1):
-        s += eye(side * ex, ey, er, iris)
-
     if stage == 3:
         for i in range(6):
             t = 0.42 + 0.09 * i
             size = 1.0 - 0.45 * i / 6
             sway = (i % 2 * 2 - 1) * 2.0 * size
-            if name == "swordfish" and i < 2:
+            if name == "swordfish" and i < 3:
                 continue
             s += flame(0, at(t) - 4, sway, 10 * size, 4.4 * size, c["mane"], 0.6)
             s += flame(0, at(t) - 3, 0, 4.5 * size, 1.6 * size, CREAM, 0.2)
-        ax, ay = {"salmon": (4.5, 16), "puffer": (5.0, 15), "tuna": (5.5, 17), "swordfish": (4.5, 15),
-                  "angler": (11.0, 19)}[name]
-        for side in (-1, 1):
-            s += antler(side, (side * ax, top + ay), 27)
+    for side in (-1, 1):
+        s += eye(side * ex, ey, er, iris)
     if name == "angler":
         start = (0, at(0.24))
         s += lantern(start, (-6, top - 14), (8 + stage, top - 18 - stage * 2.5), 4.6 + 0.3 * stage)
@@ -442,28 +446,6 @@ def carp(name, stage):
 FROG_BODY = [(0, -31), (8, -30), (15, -26), (20, -18), (20.5, -9), (16, -1), (12, 7), (13.5, 14), (12, 22), (7, 26),
              (0, 27)]
 FROG_GROW = [1.0, 1.03, 1.06, 1.08]
-
-
-def frog_limb(points, widths, colour):
-    """A leg: overlapping tapered segments, all outlines first so joints merge."""
-    under, over = "", ""
-    for (a, b), (wa, wb) in zip(zip(points, points[1:]), zip(widths, widths[1:])):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        length = math.hypot(dx, dy) or 1.0
-        nx, ny = -dy / length, dx / length
-        pts = [(a[0] + nx * wa / 2, a[1] + ny * wa / 2), (b[0] + nx * wb / 2, b[1] + ny * wb / 2),
-               (b[0] - nx * wb / 2, b[1] - ny * wb / 2), (a[0] - nx * wa / 2, a[1] - ny * wa / 2)]
-        for sink, pad, fill in (("under", 1.7, INK), ("over", 0.0, colour)):
-            part = shape_of(poly(pts), fill)
-            if pad:
-                part = shape_of(poly(pts), INK, pad * 2)
-            for (x, y), r in ((a, wa / 2), (b, wb / 2)):
-                part += '<circle cx="%s" cy="%s" r="%s" fill="%s" filter="url(#ink)"/>' % (f(x), f(y), f(r + pad), fill)
-            if sink == "under":
-                under += part
-            else:
-                over += part
-    return under + over
 
 
 def webbed_foot(at, angle, spread, length, toes, web, colour, claws=False):
@@ -495,10 +477,10 @@ def frog_legs(stage, colour, web, claws=False):
         m = lambda x, y: (side * x, y)
         # Hind leg, folded: hip, knee out and forward, heel back in, long foot out.
         s += webbed_foot(m(23, 32), 90 - side * 58, 40, 15 * grow, 4, web, colour, claws)
-        s += frog_limb([m(8, 18), m(32, 7), m(23, 32)], [11.0, 6.5, 4.4], colour)
+        s += limb([m(8, 18), m(32, 7), m(23, 32)], [11.0, 6.5, 4.4], colour)
         # Front leg with its hand turned forward.
         s += webbed_foot(m(27, -5), 270 + side * 28, 46, 9.5 * grow, 4, web, colour, claws)
-        s += frog_limb([m(14, -6), m(26, 4), m(27, -5)], [8.5, 6.0, 4.4], colour)
+        s += limb([m(14, -6), m(26, 4), m(27, -5)], [8.5, 6.0, 4.4], colour)
         s += brush([m(14, 14), m(22, 11), m(29, 8)], 1.8, COLOURS["frog"]["shade"], 0.85)
     return s
 
@@ -563,6 +545,10 @@ def frog(stage):
         for side in (-1, 1):
             for x, y, dx, dy in ((15, -16, 16, 9), (15, -8, 13, 14), (12, 0, 9, 16)):
                 s += flame(side * x, y, side * dx, dy, 7, c["mane"])
+    if stage == 3:
+        for side in (-1, 1):
+            eye_y = -22.5 * k
+            s += side_antler(side, frog_width(stage, eye_y + 11.4), 15.0 * k, eye_y, 8.4)
     s += frog_body(half, 11, stage)
     s += frog_face(-31 * k)
     if stage >= 2:
@@ -576,8 +562,6 @@ def frog(stage):
             size = 1.0 - 0.1 * i
             s += flame(0, -10 + 7.5 * i, (i % 2 * 2 - 1) * 2.0, 11 * size, 4.6 * size, c["mane"], 0.6)
             s += flame(0, -9 + 7.5 * i, 0, 5 * size, 1.8 * size, CREAM, 0.2)
-        for side in (-1, 1):
-            s += antler(side, (side * 6, -18), 29)
     for side in (-1, 1):
         s += frog_eye(side * 15.0 * k, -22.5 * k, 8.4, side)
     return svg(RECTS["frog"][stage], defs() + s)
@@ -600,10 +584,10 @@ def frog_dragon():
         m = lambda x, y: (side * x, y)
         s += flame(side * 40, 14, side * 13, 16, 9, mane)
         s += webbed_foot(m(34, 57), 90 - side * 52, 46, 22, 4, GOLD_FIN, c["limb"], True)
-        s += frog_limb([m(12, 26), m(46, 12), m(34, 57)], [21.0, 13.0, 8.0], c["limb"])
+        s += limb([m(12, 26), m(46, 12), m(34, 57)], [21.0, 13.0, 8.0], c["limb"])
         s += flame(side * 41, 3, side * 13, 12, 8, mane)
         s += webbed_foot(m(49, -13), 270 + side * 56, 50, 16, 4, GOLD_FIN, c["limb"], True)
-        s += frog_limb([m(20, -3), m(44, 7), m(49, -13)], [14.0, 10.0, 7.0], c["limb"])
+        s += limb([m(20, -3), m(44, 7), m(49, -13)], [14.0, 10.0, 7.0], c["limb"])
     for side in (-1, 1):
         for x, y, dx, dy, wd in ((24, -34, 16, 4, 10), (23, -24, 17, 15, 11), (19, -14, 13, 24, 11),
                                  (15, -4, 9, 28, 10)):
@@ -645,7 +629,7 @@ D_END = {"salmon": 138, "puffer": 108, "tuna": 138, "swordfish": 138, "angler": 
 
 # Right half of each dragon's head, from the snout to the neck.
 HEADS = {
-    "salmon": [(0, -72), (3.5, -70), (5, -63), (9, -55), (14, -45), (15, -36), (12, -28), (8, -22), (0, -19)],
+    "salmon": [(0, -81), (1.8, -79), (3.4, -74.5), (5.4, -68), (9, -57), (14, -45), (15, -36), (12, -28), (8, -22), (0, -19)],
     "puffer": [(0, -62), (9, -60.5), (16, -55), (21, -45), (20, -34), (14, -26), (8, -22), (0, -19)],
     "tuna": [(0, -68), (6, -65), (12, -57), (17, -46), (17, -36), (13, -27), (8, -22), (0, -19)],
     "swordfish": [(0, -68), (4, -65), (9, -57), (14, -46), (14, -35), (11, -27), (7, -22), (0, -19)],
@@ -656,35 +640,28 @@ HEADS = {
 def dragon_width(name, y):
     end = D_END[name]
     t = min(max((y - D_TOP) / (end - D_TOP), 0.0), 1.0)
-    base = 12.6 * (1.0 - 0.72 * t ** 1.4) * (0.9 + 0.1 * math.sin(math.pi * min(t * 3, 1.0)))
+    base = 16.8 * (1.0 - 0.74 * t ** 1.5) * (0.87 + 0.13 * math.sin(math.pi * min(t * 2.6, 1.0) * 0.75))
     if name == "puffer":
-        return base * 0.95 + 16.0 * math.exp(-((y - 16) / 30.0) ** 2)
+        return base * 0.82 + 13.0 * math.exp(-((y - 16) / 30.0) ** 2)
     if name == "tuna":
-        return base * (1.0 + 0.42 * math.exp(-((y - 8) / 34.0) ** 2)) * (1.0 - 0.3 * t * t)
-    return base * {"salmon": 0.98, "swordfish": 0.9, "angler": 1.05}[name]
+        return base * (1.0 + 0.24 * math.exp(-((y - 8) / 34.0) ** 2)) * (1.0 - 0.18 * t * t)
+    return base * {"salmon": 0.97, "swordfish": 0.92, "angler": 1.04}[name]
 
 
 def dragon_tail(name):
+    """Grows out of the last stretch of the body."""
     c = COLOURS[name]
     end = D_END[name]
-    s = ""
-    if name == "salmon":
-        for dx in (-9, 9):
-            s += flame(0, end - 8, dx * 1.4, 26, 8, c["mane"], 1.0)
-        s += forked_tail(end - 6, 24, 36, 3.0, c["fin"], c["mane"], 0.3)
-    elif name == "puffer":
-        v = dict(fin=c["fin"], fin_tip=c["mane"])
-        s += fan((0, end - 6), 90, 30, 44, v, 8, 0.0)
-    elif name in ("tuna", "swordfish"):
-        s += lunate_tail(end - 8, 32 if name == "tuna" else 30, 32, 3.0, c["fin"], c["fin_tip"])
-        if name == "tuna":
-            s += flame(0, end - 4, 0, 24, 7, c["mane"], 1.0)
-    else:
-        v = dict(fin=c["fin"], fin_tip=c["mane"])
-        s += fan((0, end - 6), 90, 32, 34, v, 7, 0.0)
-        for dx, dy in ((-16, 26), (16, 24), (0, 36)):
-            s += flame(dx * 0.1, end - 8, dx, dy, 7, c["mane"], 1.0)
-    return s
+    body = [(dragon_width(name, y), y) for y in (end - 16 + 16 * i / 6 for i in range(7))]
+    kind, span, length, join = {
+        "salmon": ("forked", 24, 34, c["back"]),
+        "puffer": ("fan", 21, 30, c["band"]),
+        "tuna": ("lunate", 32, 30, c["back"]),
+        "swordfish": ("lunate", 30, 30, c["back"]),
+        "angler": ("flame", 19, 36, c["back"]),
+    }[name]
+    tip = c["fin_tip"] if name in ("tuna", "swordfish") else c["mane"]
+    return joined_tail(body, kind, span, length, join, c["fin"], tip, (2.5, 2.0), 4 if kind == "lunate" else 6)
 
 
 def dragon(name):
@@ -693,19 +670,20 @@ def dragon(name):
     mane = c["mane"]
     width = lambda y: dragon_width(name, y)
     legs = dict(d_mane=mane, d_base=c["limb"])
-    s = dragon_tail(name)
+    s = ""
+    pairs = ((6, 21), (76 if name != "puffer" else 62, 18))
     for side in (-1, 1):
-        # leg() hangs from the koi dragon's width; shift it out to this body.
-        for y, size in ((6, 21), (76 if name != "puffer" else 62, 18)):
-            shift = max(width(y) - 12.0, 0.0) * 0.7
-            s += '<g transform="translate(%s 0)">%s</g>' % (f(side * shift), leg(side, y, size, legs))
+        for y, size in pairs:
+            s += leg(side, y, size, legs, width(y))
     ys = [D_TOP + (end - D_TOP) * i / 24 for i in range(25)]
     left = [(-width(y), y) for y in ys]
     right = [(width(y), y) for y in ys]
     shape = path(left + right[::-1])
     y = D_TOP + 10
-    while y < end - 8:
+    while y < end - 12:
         for side in (-1, 1):
+            if any(abs(y - leg_y) <= 9 for leg_y, _ in pairs):
+                continue
             if name == "puffer":
                 s += spike(side * width(y) * 0.92, y, side, 0.35, 9.0, 6.0)
             elif name == "tuna" and y > 62:
@@ -745,15 +723,17 @@ def dragon(name):
         for side in (-1, 1):
             s += brush([(side * width(y) * 0.66, y) for y in ys[1:-1]], 1.8, "#eaf2fb", 0.9, flt="blur1")
     s += "</g></g>"
-    s += brush(left, 2.8, INK, 0.95)
-    s += brush(right, 2.1, INK, 0.85)
+    upper = [(width(y), y) for y in (D_TOP + (end - 16 - D_TOP) * i / 30 for i in range(31))]
+    s += stroke(flip(upper), [2.8, 2.8, 2.6, 2.5])
+    s += stroke(upper, [2.2, 2.2, 2.1, 2.0])
+    s += dragon_tail(name)
+    for side in (-1, 1):
+        for y, size in pairs:
+            s += shoulder(side, y, size, legs, width(y))
 
     # Spine: each species keeps its own.
     if name == "swordfish":
-        lead = bez((0, -12), (14, -8), (30, 14), (34, 48), 16)
-        trail = bez((34, 48), (22, 24), (12, 26), (2, 52), 14)
-        s += blade(lead + trail[1:], (0, 12), (34, 48), "#1f3f70", "#5a92d0", [(20, 12), (27, 28)], 1.7)
-        s += brush(lead, 1.8, "#8fc0f0", 0.95, flt=None)
+        s += spine_fin(-18, 56, 6.5, "#1f3f70")
     y, i = (62 if name == "swordfish" else D_TOP + 14), 0
     while y < end - 8:
         size = 1.0 - 0.55 * (y - D_TOP) / (end - D_TOP)
@@ -774,6 +754,11 @@ def dragon(name):
             s += flame(side * bx * spread, by, side * dx, dy, wd, mane, 1.1)
             s += flame(side * (bx - 1) * spread, by + 1, side * dx * 0.55, dy * 0.55, wd * 0.35, CREAM, 0.3)
     for side in (-1, 1):
+        nose = dict(salmon=(4, -62), puffer=(9, -57), tuna=(7, -61), swordfish=(5, -60), angler=(19, -50))[name]
+        whisker = bez((side * nose[0], nose[1]), (side * 42, nose[1] - 12), (side * 60, -38), (side * 45, -12), 16)
+        whisker += bez((side * 45, -12), (side * 36, 4), (side * 49, 14), (side * 56, 3), 10)[1:]
+        s += brush(whisker, 4.2, INK, 0.9) + brush(whisker, 2.4, CREAM, 1.0)
+    for side in (-1, 1):
         s += antler(side, (side * 9, -40), 34)
     if name == "swordfish":
         s += bill(-61, 50, 4.6)
@@ -790,8 +775,15 @@ def dragon(name):
     ex, ey, er = dict(salmon=(9.0, -42, 4.0), puffer=(15.0, -46, 6.4), tuna=(10.5, -42, 4.3),
                       swordfish=(9.0, -44, 4.4), angler=(10.0, -44, 3.8))[name]
     if name == "salmon":
-        hook = [(-5, -66), (-3.4, -74), (-1.6, -80), (1.6, -82), (5, -79.5), (2.4, -78), (3.4, -73), (5, -66)]
-        s += shape_of(poly(hook), "#5b7f86") + brush(hook, 2.0, INK, 0.95, taper=False)
+        gid = Ids.new()
+        s += ('<linearGradient id="%s" gradientUnits="userSpaceOnUse" x1="0" y1="-81" x2="0" y2="-55">'
+              '<stop offset="0.15" stop-color="#5b7f86"/><stop offset="1" stop-color="#5b7f86" stop-opacity="0"/>'
+              '</linearGradient>' % gid)
+        nose = half_head[:5] + [(-x, y) for x, y in half_head[1:5][::-1]]
+        s += '<path d="%s" fill="url(#%s)" filter="url(#ink)"/>' % (poly(nose), gid)
+        s += brush([(-x, y) for x, y in half_head[:6]], 2.0, INK, 0.95, taper=False)
+        s += brush(half_head[:6], 1.8, INK, 0.95, taper=False)
+        s += kype(-81.0)
         s += dots(random.Random(5), 14, 8, -55, -28, 0.7, 1.3, "#12191c", 0.9)
     elif name == "puffer":
         s += brush(bez((-4.5, -57), (-1.5, -60), (1.5, -60), (4.5, -57), 8), 2.6, INK, 0.95)
@@ -814,14 +806,10 @@ def dragon(name):
             s += brush(bez((side * 3, -63), (side * 10, -56), (side * 13, -48), (side * 14, -36), 10), 2.0,
                        "#e3e9ee", 0.9)
     for side in (-1, 1):
-        s += brush(bez((side * 2, ey - 2), (side * (ex - 3), ey - er - 6), (side * (ex + 3), ey - er - 4),
-                       (side * (ex + er + 2), ey + 1), 10), 3.0, INK, 0.95)
+        s += brush(bez((side * (ex - er), ey - er - 1), (side * (ex - 1), ey - er - 4), (side * (ex + 3), ey - er - 3),
+                       (side * (ex + er + 1.5), ey - 1), 10), 2.8, INK, 0.95)
         s += eye(side * ex, ey, er, "#ffe27a")
         s += brush([(side * ex, ey - 3), (side * ex, ey), (side * ex, ey + 3)], 1.3, INK, 1.0)
-        nose = dict(salmon=(4, -62), puffer=(9, -57), tuna=(7, -61), swordfish=(5, -60), angler=(19, -50))[name]
-        whisker = bez((side * nose[0], nose[1]), (side * 46, nose[1] - 14), (side * 60, -34), (side * 42, -10), 16)
-        whisker += bez((side * 42, -10), (side * 32, 4), (side * 46, 16), (side * 54, 5), 10)[1:]
-        s += brush(whisker, 4.2, INK, 0.9) + brush(whisker, 2.4, CREAM, 1.0)
     if name == "angler":
         s += lantern((0, -38), (-8, -82), (11, -84), 6.2)
     elif name != "puffer":
@@ -850,7 +838,8 @@ def gold(name, stage):
     while y < y1:
         x = -30.0 + (step * 0.55 if row % 2 else 0)
         while x <= 30:
-            if abs(x) < width_at(y) - 2.0 and abs(x) > 1.0:
+            spine = {"swordfish": 4.5, "tuna": 3.2, "salmon": 3.0}.get(name, 1.0)
+            if abs(x) < width_at(y) - 2.0 and abs(x) > spine:
                 cells.append((x, y))
             x += step * 1.1
         y += step * 0.85
