@@ -113,8 +113,9 @@ func _build() -> void:
 	_scroll.follow_focus = true
 	# A small finger movement still counts as a tap, a larger one scrolls.
 	_scroll.scroll_deadzone = 12
-	_scroll.resized.connect(_show_selected_row, CONNECT_DEFERRED)
 	_content.add_child(_scroll)
+	# Emitted when the scroll range is up to date, not on scrolling.
+	_scroll.get_v_scroll_bar().changed.connect(_show_selected_row, CONNECT_DEFERRED)
 
 	var rows := VBoxContainer.new()
 	rows.name = "Rows"
