@@ -30,7 +30,16 @@ reads the setting (see "Rules for new content").
 
 The evolution meter tells progress by length and filled or hollow marks, never by
 colour alone; with reduced motion it is still. The break reminder ignores presses
-for a moment, so a tap meant for another button cannot dismiss it.
+for a moment, so a tap or the Android back button meant for something else cannot
+dismiss it.
+
+The Tilt choice needs a tilt sensor. Where there is none (desktops, browsers),
+dragging steers as well. With reduced motion the koi and other fish still move a
+little in a run (less wobble, not none); the Fish Pond preview stands still.
+
+The gamepad's B (or Esc) closes screens, resumes from the pause menu and leaves
+the results for the main menu, though not in the first moment after they appear.
+The Android back button with the initials showing confirms them and stays.
 
 ## How this maps to the guidelines
 
@@ -55,7 +64,7 @@ The game has not been certified against any of them.
   against every background, including space.
 - No more than three flashes per second, and no full-screen flashes.
 - High contrast: clear dark and light outlines, calmer background.
-- Reduced motion: no wobble, flashes, screen shake, parallax drift or
+- Reduced motion: less wobble, no flashes, screen shake, parallax drift or
   screen-wide fades. Keep the motion that is needed to play.
 - Text size: multiply font sizes by `Settings.text_scale` and check the largest.
 - Touch targets: at least 92 px high.

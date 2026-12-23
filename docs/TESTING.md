@@ -59,6 +59,12 @@ everything except tilt steering works there.
 
 **Fish Pond**
 
+- [ ] A stage not yet reached with a fish is an ink blot that says how to see it;
+      after reaching it in a run it shows. "Visit your pond" opens and returns.
+- [ ] Restart or Main Menu from pause keeps a new best height (no leaderboard entry).
+- [ ] In menus, pause and results the screen can sleep; during a run it stays on.
+- [ ] Settings, About, Credits: scrolls by finger, keys and gamepad; Back returns.
+
 - [ ] The list shows what is owned first, then the rest from cheap to dear, then
       the locked "???" rows; it re-sorts on buying. Every row says its price, "Owned" or
       "Swimming".

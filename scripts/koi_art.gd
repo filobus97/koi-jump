@@ -144,6 +144,9 @@ const KICK_SPEED := 800.0
 
 ## False when the owner (the player) calls advance() itself.
 var auto_advance := true
+## False where only one stage is ever shown (the pond view): the textures of the
+## other stages are not loaded. Set it before adding the node to the tree.
+var keep_all_stages := true
 
 # --- Private state -----------------------------------------------------------
 
@@ -304,7 +307,7 @@ func advance(delta: float) -> void:
 ## Loads the current variant only; the previous one is let go.
 func _keep_textures() -> void:
 	var kept: Array[Texture2D] = []
-	for stage in STAGE_COUNT:
+	for stage in (STAGE_COUNT if keep_all_stages else 0):
 		kept.append(load(BODY_PATH % [stage, _variant]) as Texture2D)
 		kept.append(_gold_texture(stage))
 	_kept = kept

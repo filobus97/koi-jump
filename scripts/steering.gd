@@ -38,7 +38,8 @@ func read_axis(koi_x: float) -> float:
 	var mode: int = Settings.control_mode
 	if mode == Settings.ControlMode.BUTTONS:
 		return _buttons.get_axis()
-	if mode != Settings.ControlMode.TILT and not _touches.is_empty():
+	# Tilt mode ignores fingers, unless there is nothing to tilt with.
+	if not _touches.is_empty() and (mode != Settings.ControlMode.TILT or not _has_tilt_sensor()):
 		# Keep the target inside the column: a finger on the side cliffs of a
 		# wide screen must not make the koi wrap around again and again.
 		var finger_x: float = _touches.values().back()
@@ -49,6 +50,11 @@ func read_axis(koi_x: float) -> float:
 		var axis: float = tilt_to_axis(Input.get_accelerometer().x, Settings.tilt_sensitivity)
 		return -axis if Settings.invert_tilt else axis
 	return 0.0
+
+
+## False on desktops and in browsers. A real sensor always feels gravity.
+func _has_tilt_sensor() -> bool:
+	return OS.has_feature("mobile") and Input.get_accelerometer() != Vector3.ZERO
 
 
 ## Forgets every finger and on-screen button press.

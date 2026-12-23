@@ -189,6 +189,17 @@ jobs:
           SETTINGS
 
       # ---- All targets -------------------------------------------------------
+      - name: Check the version of a release
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)"
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+              || [[ "${GITHUB_REF_NAME#v}" != "$version" && "${GITHUB_REF_NAME#v}" != "$version"-* ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not fit version $version in project.godot"
+            exit 1
+          fi
+
       # The exit code of --import is not reliable, so its log is checked for
       # script errors after the export.
       - name: Import project
@@ -217,6 +228,9 @@ jobs:
             if ! grep -qx "version/code=${GITHUB_RUN_NUMBER}" export_presets.cfg; then
               echo "::error::Could not set version/code in export_presets.cfg"
               exit 1
+            fi
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              sed -i "s/^version\/name=.*/version\/name=\"${GITHUB_REF_NAME#v}\"/" export_presets.cfg
             fi
             keystore="$RUNNER_TEMP/signing.keystore"
             umask_before="$(umask)"
@@ -349,6 +363,7 @@ jobs:
             asset="${EXPORT_NAME}-${TARGET}-${version}.apk"
             cp "$OUTPUT" "$asset"
           else
+            cp LICENSE ASSETS.md "$(dirname "$OUTPUT")/"
             asset="${EXPORT_NAME}-${TARGET}-${version}.zip"
             (cd "$(dirname "$OUTPUT")" && zip -r "$GITHUB_WORKSPACE/$asset" .)
           fi
@@ -362,7 +377,7 @@ jobs:
           if-no-files-found: error
 
   # Renders the game in a virtual X server with Mesa software OpenGL and saves
-  # PNG screenshots, which are attached to releases.
+  # PNG screenshots; a few of them are attached to releases.
   screenshots:
     name: Screenshots
     runs-on: ubuntu-latest
@@ -422,7 +437,7 @@ jobs:
             exit 1
           fi
 
-      # Every release asset is named screenshot-*.png.
+      # Every picture is named screenshot-*.png.
       - name: Collect screenshots
         run: |
           set -euo pipefail
@@ -454,13 +469,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+          path: files
 
       - name: List files
-        run: ls -lh
+        run: ls -lh files
 
       # Uses the GitHub CLI that is preinstalled on the runner. A release for
       # this tag may already exist (made in the web UI): then only add the files.
@@ -469,6 +490,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          cd files
           for name in linux windows web; do
             if [ ! -s "${EXPORT_NAME}-${name}-${GITHUB_REF_NAME}.zip" ]; then
               echo "::error::Missing build: ${EXPORT_NAME}-${name}-${GITHUB_REF_NAME}.zip"
@@ -479,13 +501,17 @@ jobs:
             echo "::error::Missing build: ${EXPORT_NAME}-android-${GITHUB_REF_NAME}.apk"
             exit 1
           fi
-          shopt -s nullglob
-          screenshots=(screenshot-*.png)
-          if [ "${#screenshots[@]}" -eq 0 ]; then
-            echo "::error::No screenshot-*.png file"
-            exit 1
-          fi
-          files=(*.zip *.apk "${screenshots[@]}")
+          # A few pictures only: the others would give away the hidden characters.
+          screenshots=(screenshot-01-menu.png screenshot-04-biome-2-river.png
+            screenshot-07-biome-5-sky.png screenshot-09-biome-7-solar-system.png)
+          for name in "${screenshots[@]}"; do
+            if [ ! -s "$name" ]; then
+              echo "::error::Missing screenshot: $name"
+              exit 1
+            fi
+          done
+          sha256sum ./*.zip ./*.apk | sed 's|\./||' > SHA256SUMS.txt
+          files=(*.zip *.apk SHA256SUMS.txt "${screenshots[@]}")
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
@@ -494,7 +520,8 @@ jobs:
               flags+=(--prerelease)
             fi
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --generate-notes "${flags[@]}"
+              --verify-tag --title "Koi Jump ${GITHUB_REF_NAME#v}" \
+              --notes-file ../.github/RELEASE_NOTES.md "${flags[@]}"
           fi
 
   # ---------------------------------------------------------------------------

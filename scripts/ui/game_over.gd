@@ -18,6 +18,8 @@ const SILLY_NAME := "LOL"
 const ROWS_IN_VIEW := 3
 ## Size of the small medal of a row, before the text size setting.
 const MEDAL_SIZE := Vector2(44.0, 50.0)
+## The gamepad's B cannot leave sooner than this after the results appear.
+const RESULTS_ARM_MSEC := 700
 
 @onready var _root: Control = $Root
 @onready var _panel: Control = $Root/Center/Panel
@@ -44,6 +46,7 @@ var _total: Control = null
 var _entry: NameEntry = null
 var _reminder: BreakReminder = null
 var _reveal: SecretReveal = null
+var _results_at := 0
 
 
 func _ready() -> void:
@@ -123,6 +126,39 @@ func _save_entry() -> int:
 	return Progress.add_leaderboard_entry(initials, GameState.height_m, GameState.stage)
 
 
+## The Android back button with the initials showing: confirms them and stays.
+func back_confirms_entry() -> bool:
+	if _entry == null:
+		return false
+	# Deferred, so a reveal that opens does not get this same press.
+	_confirm_on_back.call_deferred()
+	return true
+
+
+## It is the player's own OK only if the entry was ready for one.
+func _confirm_on_back() -> void:
+	if _entry == null:
+		return
+	if _entry.is_armed():
+		AudioManager.play_sfx(&"click")
+		_on_player_confirmed(_entry.initials())
+	else:
+		_on_name_confirmed(_entry.initials())
+
+
+## True when B (or Esc) may leave the results for the main menu.
+func can_cancel() -> bool:
+	return visible and _buttons.visible and _entry == null and _reveal == null \
+			and not _reminder.is_open() \
+			and Time.get_ticks_msec() - _results_at >= RESULTS_ARM_MSEC
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and can_cancel():
+		get_viewport().set_input_as_handled()
+		_on_menu_pressed()
+
+
 ## Only the player's own OK counts, not a name saved while the app is left.
 func _on_player_confirmed(initials: String) -> void:
 	var found: bool = initials == SILLY_NAME and Progress.unlock_secret(&"sole")
@@ -174,6 +210,7 @@ func _show_table(rank: int) -> void:
 	# The table already shows the best height.
 	_best_label.visible = entries.is_empty()
 	_buttons.visible = true
+	_results_at = Time.get_ticks_msec()
 	_fit_panel.call_deferred()
 	_restart_button.grab_focus()
 	_reminder.offer()

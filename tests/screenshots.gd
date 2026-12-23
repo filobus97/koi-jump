@@ -121,6 +121,8 @@ func _run() -> void:
 	if not _failed:
 		await _shot_screen("%LeaderboardButton", "screenshot-18-leaderboard.png")
 	if not _failed:
+		await _shot_credits()
+	if not _failed:
 		await _shot_game_over()
 	if not _failed:
 		await _shot_hud_heights()
@@ -158,6 +160,8 @@ func _run() -> void:
 	if not _failed:
 		await _shot_landing_line()
 	if not _failed:
+		await _shot_pond()
+	if not _failed:
 		await _clear()
 	_finish()
 
@@ -192,6 +196,19 @@ func _shot_screen(button_path: String, file_name: String) -> void:
 	var button: Button = menu.get_node(button_path)
 	button.pressed.emit()
 	await _capture(file_name)
+
+
+## The settings' About section, then the credits.
+func _shot_credits() -> void:
+	await _clear()
+	var menu: Node = _add_scene(MENU_SCENE)
+	await _frames(3)
+	(menu.get_node("%SettingsButton") as Button).pressed.emit()
+	await _frames(3)
+	var button: Button = menu.get_node("SettingsScreen").find_child("CreditsButton", true, false)
+	button.pressed.emit()
+	await _frames(5)
+	await _capture("screenshot-53-credits.png")
 
 
 ## A run just after the start, in whatever shape the window has now.
@@ -410,6 +427,11 @@ func _shot_shop() -> void:
 	var screen: Node = await _open_shop()
 	_pick(screen, &"tuna")
 	await _capture("screenshot-25-shop.png")
+	# A stage not reached yet with this fish.
+	var next: Button = screen.find_child("NextStage", true, false)
+	next.pressed.emit()
+	next.pressed.emit()
+	await _capture("screenshot-54-shop-locked-stage.png")
 	_pick(screen, &"salmon")
 	await _capture("screenshot-26-shop-owned.png")
 	_pick(screen, &"frog")
@@ -574,6 +596,30 @@ func _shot_landing_line() -> void:
 		_hide_news(game)
 		await _capture(shot[2])
 	Settings.reset_to_defaults()
+	_fresh_state()
+
+
+## Your Pond with a few swimmers, then with all of them, scrolled down.
+func _shot_pond() -> void:
+	for many: bool in [false, true]:
+		await _clear()
+		_fresh_state()
+		_set_shop_progress()
+		if many:
+			GameState.total_scales = 1000000
+			for id: StringName in Species.ORDER:
+				Progress.buy(id)
+			for id: StringName in Species.SECRETS:
+				Progress.unlock_secret(id)
+		var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
+		add_child(pond)
+		_current = pond
+		pond.call("open")
+		await _frames(20)
+		if many:
+			pond.call("_set_scroll", float(pond.get("_max_scroll")) * 0.55)
+			await _frames(10)
+		await _capture("screenshot-%s.png" % ("56-pond-all" if many else "55-pond-few"))
 	_fresh_state()
 
 
@@ -1011,11 +1057,10 @@ func _finish() -> void:
 # --- Save files ---------------------------------------------------------------
 
 func _save_paths() -> Array[String]:
-	return [
-		Config.SAVE_PATH, Config.SAVE_PATH + ".tmp",
-		Progress.SAVE_PATH, Progress.BACKUP_PATH, Progress.TEMP_PATH,
-		Settings.PATH, Settings.PATH + ".tmp",
-	]
+	var paths: Array[String] = []
+	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH]:
+		paths.append_array([path, path + ".tmp", path + ".bak"])
+	return paths
 
 
 func _backup_saves() -> void:

@@ -143,9 +143,6 @@ JSON, owned by `Progress`: `{ "spent": 210, "owned": ["ogon", "asagi"], "equippe
 equipped must be owned, spent clamped to 0..lifetime; write to a temp file, then rename.
 Editing the file is possible and harmless offline.
 
-Gap to fix first: lifetime scales are saved at run end (and on sound toggle). A run left from
-the pause menu and followed by closing the app loses its scales. Save on leaving too.
-
 ### Fairness and risks
 - **Grind:** keep prices low; do not raise them when content grows.
 - **Variety hidden by evolution:** gold covers the body as you climb and the last stage is a

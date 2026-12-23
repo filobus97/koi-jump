@@ -1,9 +1,10 @@
 extends Node
 ## Autoload "Progress": achievements and their prizes, local best-5 leaderboard
-## (by height), hints already seen, golden scales spent and the fish bought.
+## (by height), hints already seen, golden scales spent, the fish bought and the
+## stages each fish has been seen in.
 ##
-## Saved as JSON at SAVE_PATH. Every field is checked when loading, the file is
-## written to a temp file first and the previous good file is kept as BACKUP_PATH.
+## Saved as JSON at SAVE_PATH with safe_file.gd. Every field is checked when
+## loading; keys and ids of a newer version are kept and written back.
 ## It is written when a run ends or is left, when an achievement unlocks outside a
 ## run, when a leaderboard entry is added and when the app goes to the background.
 ##
@@ -13,10 +14,13 @@ signal achievement_unlocked(id: StringName)
 signal balance_changed(balance: int)
 ## The equipped fish changed.
 signal fish_changed(id: StringName)
+## A fish reached a later stage in a run than ever before.
+signal stage_seen(id: StringName, stage: int)
 
 const Config := preload("res://scripts/config.gd")
 const Achievements := preload("res://scripts/achievements.gd")
 const Species := preload("res://scripts/species.gd")
+const SafeFile := preload("res://scripts/safe_file.gd")
 
 const SAVE_PATH := "user://progress.json"
 const BACKUP_PATH := "user://progress.json.bak"
@@ -27,6 +31,9 @@ const MAX_FILE_BYTES := 65536
 const MAX_COUNT := 1000000000
 const MAX_HINTS := 32
 const MAX_HINT_LENGTH := 32
+## Limits for ids of a newer version that are only carried along.
+const MAX_UNKNOWN_IDS := 256
+const MAX_ID_LENGTH := 64
 
 const BOARD_SIZE := 5
 const NAME_LENGTH := 3
@@ -47,11 +54,13 @@ var _hints: Array[String] = []
 var _spent: int = 0
 var _owned: Dictionary = {Species.DEFAULT: true}   # id -> true
 var _equipped: StringName = Species.DEFAULT
+var _seen: Dictionary = {}         # fish id -> highest stage reached in a run
+var _run_fish: StringName = Species.DEFAULT
 
 var _run_active: bool = false
 var _dirty: bool = false
-## True while the file at SAVE_PATH is known to be good (safe to keep as backup).
-var _main_is_good: bool = false
+## The loaded file, for what this version does not understand.
+var _loaded: Dictionary = {}
 
 
 func _ready() -> void:
@@ -62,6 +71,7 @@ func _ready() -> void:
 	load_data()
 	_seed_leaderboard()
 	GameState.scales_changed.connect(_on_scales_changed)
+	GameState.stage_changed.connect(_on_stage_changed)
 	# Players who already got far keep what they earned.
 	_evaluate_all()
 	save_if_dirty()
@@ -79,6 +89,7 @@ func _notification(what: int) -> void:
 ## Start counting a new run.
 func begin_run() -> void:
 	_run.clear()
+	_run_fish = _equipped
 	_run_active = true
 
 
@@ -227,7 +238,9 @@ func _unlock(id: StringName) -> void:
 func leaderboard() -> Array[Dictionary]:
 	var copy: Array[Dictionary] = []
 	for entry in _board:
-		copy.append(entry.duplicate())
+		var row: Dictionary = entry.duplicate()
+		row.erase("saved")
+		copy.append(row)
 	return copy
 
 
@@ -283,16 +296,52 @@ func _make_entry(initials: String, height_m: int, stage: int, fish: StringName) 
 	}
 
 
-## A player from before the leaderboard finds their record on it.
+## A player from before the leaderboard (no "board" in the file) finds their
+## record on it. Later, a height from a run that never ended adds no entry.
 func _seed_leaderboard() -> void:
-	if not _board.is_empty() or GameState.best_height_m <= 0:
+	if _loaded.has("board") or GameState.best_height_m <= 0:
 		return
+	_board.append(_make_entry(DEFAULT_NAME, GameState.best_height_m,
+			_stage_at(GameState.best_height_m), Species.DEFAULT))
+	_dirty = true
+
+
+func _stage_at(height_m: int) -> int:
 	var stage: int = 0
 	for i in Config.EVOLUTION_HEIGHTS.size():
-		if GameState.best_height_m >= Config.EVOLUTION_HEIGHTS[i]:
+		if height_m >= Config.EVOLUTION_HEIGHTS[i]:
 			stage = i
-	_board.append(_make_entry(DEFAULT_NAME, GameState.best_height_m, stage, Species.DEFAULT))
+	return stage
+
+
+# --- Stages seen ----------------------------------------------------------------
+
+## The latest stage the player has been with this fish in a run; 0 is the base
+## form, which always counts.
+func seen_stage(id: StringName) -> int:
+	return mini(int(_seen.get(id, 0)), Config.EVOLUTION_NAMES.size() - 1)
+
+
+## Only a run counts. Written with the next save (pause, end or leaving).
+func _on_stage_changed(stage: int) -> void:
+	if _run_active and _mark_seen(_run_fish, stage):
+		stage_seen.emit(_run_fish, stage)
+
+
+func _mark_seen(id: StringName, stage: int) -> bool:
+	if stage <= int(_seen.get(id, 0)):
+		return false
+	_seen[id] = stage
 	_dirty = true
+	return true
+
+
+## For saves from before stages were recorded: what the leaderboard shows, and
+## for the koi the best height.
+func _derive_seen() -> void:
+	for entry in _board:
+		_mark_seen(StringName(str(entry["fish"])), int(entry["stage"]))
+	_mark_seen(Species.DEFAULT, _stage_at(GameState.best_height_m))
 
 
 # --- Hints and golden scales ----------------------------------------------------
@@ -375,9 +424,11 @@ func unlock_secret(id: StringName) -> bool:
 	return true
 
 
-## Hides the secret swimmers again (progress was reset).
+## Progress was reset: hides the secret swimmers and the stages seen again.
 func lock_secrets() -> void:
 	var was: StringName = _equipped
+	_seen.clear()
+	_loaded.erase("seen")
 	for id in Species.SECRETS:
 		_owned.erase(id)
 	for entry in _board:
@@ -395,6 +446,11 @@ func lock_secrets() -> void:
 func equip(id: StringName) -> bool:
 	if not _owned.has(id):
 		return false
+	# The player's choice replaces a fish only a newer version knows.
+	var replaced: bool = _loaded.erase("equipped") and id == _equipped
+	if replaced:
+		_dirty = true
+		save_if_dirty()
 	if id != _equipped:
 		_equipped = id
 		_dirty = true
@@ -409,15 +465,19 @@ func _on_scales_changed(_scales: int) -> void:
 
 # --- Persistence ----------------------------------------------------------------
 
-## Reads the save file, or the backup if it is missing or corrupt.
+## Reads the save file, or a copy of it if it is missing or corrupt.
 func load_data() -> void:
 	_reset_fields()
-	var data: Variant = _read_json(SAVE_PATH)
-	_main_is_good = data != null
-	if data == null:
-		data = _read_json(BACKUP_PATH)
-	if data != null:
-		_apply(data)
+	var text: String = SafeFile.read(SAVE_PATH, MAX_FILE_BYTES, _is_valid)
+	if not text.is_empty():
+		_apply(SafeFile.parse_object(text))
+	_dirty = false
+	if not _loaded.has("seen"):
+		_derive_seen()
+
+
+func _is_valid(text: String) -> bool:
+	return SafeFile.parse_object(text) != null
 
 
 func save_if_dirty() -> void:
@@ -426,32 +486,9 @@ func save_if_dirty() -> void:
 
 
 func save_data() -> void:
-	var file := FileAccess.open(TEMP_PATH, FileAccess.WRITE)
-	if file == null:
-		push_warning("Koi Jump: could not write progress (error %d)" % FileAccess.get_open_error())
-		return
-	file.store_string(JSON.stringify(_to_data()))
-	file.flush()
-	var write_error: int = file.get_error()
-	file.close()
-	if write_error != OK:
-		push_warning("Koi Jump: could not write progress (error %d)" % write_error)
-		return
-	# Keep the previous good file as the backup, never a corrupt one.
-	if FileAccess.file_exists(SAVE_PATH):
-		if _main_is_good:
-			if FileAccess.file_exists(BACKUP_PATH):
-				DirAccess.remove_absolute(BACKUP_PATH)
-			DirAccess.rename_absolute(SAVE_PATH, BACKUP_PATH)
-		else:
-			DirAccess.remove_absolute(SAVE_PATH)
-	var err: int = DirAccess.rename_absolute(TEMP_PATH, SAVE_PATH)
-	if err != OK:
-		push_warning("Koi Jump: could not save progress (error %d)" % err)
-		_main_is_good = false
-		return
-	_main_is_good = true
-	_dirty = false
+	var saved: bool = SafeFile.write(SAVE_PATH, JSON.stringify(_to_data()),
+			MAX_FILE_BYTES, _is_valid)
+	_dirty = not saved
 
 
 func _reset_fields() -> void:
@@ -464,51 +501,93 @@ func _reset_fields() -> void:
 	_spent = 0
 	_owned = {Species.DEFAULT: true}
 	_equipped = Species.DEFAULT
+	_seen.clear()
+	_loaded = {}
 	_dirty = false
 
 
-## The file as a Dictionary, or null if missing, too big or not valid.
-func _read_json(path: String) -> Variant:
-	if not FileAccess.file_exists(path):
-		return null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > MAX_FILE_BYTES:
-		return null
-	var json := JSON.new()
-	if json.parse(file.get_as_text()) != OK:
-		return null
-	if not json.data is Dictionary:
-		return null
-	return json.data
-
-
+## The loaded file with everything this version knows written over it.
 func _to_data() -> Dictionary:
-	var unlocked: Array[String] = []
+	var unlocked: Array = []
 	for id in _unlocked:
 		unlocked.append(String(id))
-	return {
-		"version": SAVE_VERSION,
+	unlocked.append_array(_unknown_ids("unlocked", _is_achievement))
+	var owned: Array = owned_fish().map(func(id: StringName) -> String: return String(id))
+	owned.append_array(_unknown_ids("owned", Species.exists))
+	var equipped: String = String(_equipped)
+	var other: Variant = _loaded.get("equipped")
+	if other is String and other.length() <= MAX_ID_LENGTH \
+			and not Species.exists(StringName(other)):
+		equipped = other
+	var data: Dictionary = _loaded.duplicate()
+	data.merge({
+		"version": maxi(SAVE_VERSION, _to_count(_loaded.get("version"))),
 		"unlocked": unlocked,
-		"life": _stats_to_data(_life),
-		"best": _stats_to_data(_best),
-		"board": _board,
+		"life": _stats_to_data(_life, _loaded.get("life")),
+		"best": _stats_to_data(_best, _loaded.get("best")),
+		"board": _board.map(_row_to_data),
 		"last_name": last_name,
 		"hints": _hints,
 		"spent": _spent,
-		"owned": owned_fish().map(func(id: StringName) -> String: return String(id)),
-		"equipped": String(_equipped),
-	}
+		"owned": owned,
+		"equipped": equipped,
+		"seen": _seen_to_data(),
+	}, true)
+	return data
 
 
-func _stats_to_data(stats: Dictionary) -> Dictionary:
-	var out: Dictionary = {}
+## Known fish from here, unknown ones as they were loaded.
+func _seen_to_data() -> Dictionary:
+	var loaded: Variant = _loaded.get("seen")
+	var out: Dictionary = loaded.duplicate() if loaded is Dictionary else {}
+	for id in Species.shop_ids():
+		out.erase(String(id))
+	for id in _seen:
+		out[String(id)] = _seen[id]
+	return out
+
+
+func _is_achievement(id: StringName) -> bool:
+	return _by_id.has(id)
+
+
+## Ids in a loaded list that this version does not know.
+func _unknown_ids(key: String, is_known: Callable) -> Array:
+	var ids: Array = []
+	var list: Variant = _loaded.get(key)
+	if list is Array:
+		for value in list:
+			if value is String and value.length() <= MAX_ID_LENGTH and not ids.has(value) \
+					and ids.size() < MAX_UNKNOWN_IDS and not is_known.call(StringName(value)):
+				ids.append(value)
+	return ids
+
+
+func _stats_to_data(stats: Dictionary, loaded: Variant) -> Dictionary:
+	var out: Dictionary = loaded.duplicate() if loaded is Dictionary else {}
+	for stat in Achievements.STATS:
+		out.erase(String(stat))
 	for stat in stats:
 		out[String(stat)] = stats[stat]
 	return out
 
 
+## A leaderboard row, with the extra fields, fish and stage it was loaded with.
+func _row_to_data(entry: Dictionary) -> Dictionary:
+	var saved: Dictionary = entry.get("saved", {})
+	var row: Dictionary = saved.duplicate()
+	row.merge(entry, true)
+	row.erase("saved")
+	var fish: Variant = saved.get("fish")
+	if fish is String and fish.length() <= MAX_ID_LENGTH and not Species.exists(StringName(fish)):
+		row["fish"] = fish
+	row["stage"] = maxi(int(entry["stage"]), _to_count(saved.get("stage")))
+	return row
+
+
 ## Copy only well-formed values out of the loaded data.
 func _apply(data: Dictionary) -> void:
+	_loaded = data
 	var unlocked: Variant = data.get("unlocked")
 	if unlocked is Array:
 		for value in unlocked:
@@ -528,9 +607,13 @@ func _apply(data: Dictionary) -> void:
 				continue
 			# Entries from before the shop have no fish: they were koi.
 			var fish: Variant = row.get("fish")
-			_insert_entry(_make_entry(sanitize_name(row["name"]), height_m,
+			var entry: Dictionary = _make_entry(sanitize_name(row["name"]), height_m,
 					_to_count(row.get("stage")),
-					StringName(fish) if fish is String else Species.DEFAULT))
+					StringName(fish) if fish is String else Species.DEFAULT)
+			var saved: Dictionary = row.duplicate()
+			saved.erase("score")
+			entry["saved"] = saved
+			_insert_entry(entry)
 	if data.get("last_name") is String:
 		last_name = sanitize_name(data["last_name"])
 	var hints: Variant = data.get("hints")
@@ -540,13 +623,22 @@ func _apply(data: Dictionary) -> void:
 					and not _hints.has(value) and _hints.size() < MAX_HINTS:
 				_hints.append(value)
 	# Never more than was collected and won: if the scale count is lost or
-	# reset, the fish stay and new scales count again.
-	_spent = mini(_to_count(data.get("spent")), GameState.total_scales + achievement_bonus())
+	# reset, the fish stay and new scales count again. A newer version's prizes
+	# cannot be counted here, so then nothing is cut.
+	_spent = _to_count(data.get("spent"))
+	if _to_count(data.get("version")) <= SAVE_VERSION \
+			and _unknown_ids("unlocked", _is_achievement).is_empty() \
+			and _unknown_ids("owned", Species.exists).is_empty():
+		_spent = mini(_spent, GameState.total_scales + achievement_bonus())
 	var owned: Variant = data.get("owned")
 	if owned is Array:
 		for value in owned:
 			if value is String and Species.exists(StringName(value)):
 				_owned[StringName(value)] = true
+	var seen: Variant = data.get("seen")
+	if seen is Dictionary:
+		for id: StringName in Species.shop_ids():
+			_mark_seen(id, _to_count(seen.get(String(id))))
 	var equipped: Variant = data.get("equipped")
 	if equipped is String and _owned.has(StringName(equipped)):
 		_equipped = StringName(equipped)

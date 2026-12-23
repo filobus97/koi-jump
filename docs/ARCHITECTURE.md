@@ -154,16 +154,38 @@ func stage_name(for_stage: int = -1, fish: StringName = &"") -> String
                                           # -1 = current stage, &"" = equipped fish
 func set_sound_on(on: bool) -> void       # mutes the Master bus, saves, emits
 func toggle_sound() -> void
-func save_if_unsaved() -> void            # saves only if scales changed since the last save
+func save_if_unsaved() -> void            # saves only if something is not on disk
 func reset_progress() -> void             # zeroes best height and total scales, locks secrets
 func go_to_game() -> void                 # unpause + change to scenes/game.tscn
 func go_to_menu() -> void                 # unpause + change to scenes/ui/main_menu.tscn
 ```
 
+### Saving (`scripts/safe_file.gd`)
+
+`koi_jump.cfg`, `progress.json` and `settings.json` are all read and written by
+this helper.
+
+- **Write:** text to `<file>.tmp`, read back and compared; then the old file, if
+  valid, is renamed over `<file>.bak` and the `.tmp` to the file. On failure the
+  good copies stay, a warning is printed and the data stays marked unsaved, so
+  the next save or app pause tries again.
+- **Read:** the file, else a valid `.tmp`, else the `.bak`. Valid means a JSON
+  object; for the cfg: it parses, has no `(` (which could create objects), has
+  `progress/total_scales` and `progress/best_height_m` and ends with a line end.
+- **Newer versions:** unknown keys, sections, achievement ids, stats, fish and
+  leaderboard fields are written back; the game shows the koi for an unknown
+  fish, and `version` is never lowered.
+- **Running run:** every save (also the one when the app is paused) writes its
+  height as the best height if higher, so a killed app keeps the record. A run
+  left from the pause menu keeps that height too, with no "New record!" and no
+  leaderboard entry.
+- `tests/smoke_test.gd` holds the three files as 0.1.0 wrote them. They must
+  always load.
+
 ### Autoload `Settings` (`scripts/autoload/settings.gd`, extends `Node`)
 
-Stored as JSON in `user://settings.json`. Every value is checked on load, and
-the file is written through a temporary file.
+Stored as JSON in `user://settings.json`. Every value is checked on load; see
+Saving below.
 
 ```gdscript
 signal changed(key: StringName)           # emitted after a value changed
@@ -188,16 +210,20 @@ The `Music` and `SFX` audio buses are created by `Settings` on start-up.
 
 ### Autoload `Progress` (`scripts/autoload/progress.gd`, extends `Node`)
 
-Stored as JSON in `user://progress.json`, with the previous good file kept as
-`user://progress.json.bak`. Holds achievements, the top five, hints already seen,
-the golden scales spent, the owned fish and the equipped one. Leaderboard rows
+Stored as JSON in `user://progress.json` (see Saving below). Holds achievements, the top five, hints already seen,
+the golden scales spent, the owned fish, the equipped one and `seen`: the highest
+stage each fish has reached in a run (derived once from the leaderboard and, for
+the koi, the best height; cleared by a progress reset). Leaderboard rows
 are ordered by height; rows without a valid height are dropped. On load, unknown ids
-are ignored, the equipped fish must be owned, the koi is always owned and `spent`
-is never more than the scales collected plus achievement prizes. So after `GameState.reset_progress()` the
+have no effect, the equipped fish must be owned, the koi is always owned and `spent`
+is never more than the scales collected plus achievement prizes (not cut for a
+file with ids this version does not know). So after `GameState.reset_progress()` the
 fish stay and new scales count again from the next start.
 
 ```gdscript
 signal achievement_unlocked(id: StringName)
+signal stage_seen(id: StringName, stage: int)   # a run reached a new stage
+func seen_stage(id: StringName) -> int          # 0 = only the base form
 signal balance_changed(balance: int)
 signal fish_changed(id: StringName)       # the equipped fish changed
 
@@ -306,7 +332,9 @@ finger steers the koi towards its world X; the newest finger wins. All fingers
 are forgotten on pause or focus loss.
 
 The Android back button is handled only by `game.gd` during a run: pause,
-resume, or (once the game-over panel shows) main menu.
+resume, or (once the game-over panel shows) main menu; with the initials showing,
+the first press confirms them. Where an overlay opens another one (credits, pond),
+the lower one ignores `close()` until the upper one is gone.
 
 ### Steering (`scripts/steering.gd`, child `Steering` of the player)
 
@@ -476,6 +504,13 @@ the record is above 20 m. Decoration only.
   `leaderboard_screen.tscn` (`static func build_table(entries, highlight, detailed)`),
   `achievements_screen.tscn` and `settings_screen.tscn`, are `CanvasLayer`s at
   layer 30 with `process_mode = ALWAYS`.
+- `scripts/ui/credits_screen.gd` – overlay (created in code, freed on closing),
+  opened from Settings: the licence notices, added over a few frames.
+- `scripts/ui/power.gd` – `static func set_running(on)`: 60 frames per second at
+  most and the screen may sleep, except during a run. Called by the main menu,
+  the game and the pause menu.
+- The Fish Pond shows a stage above `Progress.seen_stage(id)` as an ink blot
+  without loading its picture, and opens `pond_view.gd` ("Visit your pond").
 - `scripts/ui/secret_reveal.gd` – overlay (created in code) that shows a found
   secret and why, over the main menu or the results:
   `setup(id, headline, reason)`, then `open()`.

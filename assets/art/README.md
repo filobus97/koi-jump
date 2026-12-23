@@ -10,6 +10,7 @@ work, dedicated to the public domain under CC0 1.0.
 | `background` | `make_art.py` | skies, scenery, side walls |
 | `wildlife` | `generate.py` (uses `pond_to_summit.py` and `sky_to_deep.py`) | animals and objects in the background |
 | `koi` | `gen.py` (koi colours), `species.py` (other Fish Pond characters) | koi and dragon stages, gold masks, effects |
+| `pond` | `gen.py` | the pond view: repeating water, stones, lily pads, lotus, shadow |
 | `platforms` | `gen.py` | platforms, also high-contrast (`_hc`) versions |
 | `pickups` | `gen.py` | lotus, wind charm, golden scale (single, rare triple, and shining with its rays), halo and sparkle |
 | `brand` | `make_icons.py`, `make_scene.py`, `make_title.py` (shared `brush.py` and `koi.py`) | app icon, main menu, title |

@@ -130,21 +130,21 @@ disables thread support, so no `Cross-Origin-Opener-Policy` /
 
 The release workflow builds an APK you can install directly. On the phone:
 
-1. Open the repository's **Releases** page in the browser (signed in to GitHub
-   while the repository is private) and download `koi-jump-android-<version>.apk`
+1. Open the repository's **Releases** page in the browser and download `koi-jump-android-<version>.apk`
    from the newest release or pre-release.
 2. Open the downloaded file. When Android asks, allow *Install unknown apps*
    for the browser (or file manager) you opened it with, then install. Play
    Protect may warn about an unknown app.
 3. If an older test build is installed and Android refuses to install over it,
-   **uninstall it first**. Uninstalling also erases the local records and
-   progress. This happens with every new build as long as the repository has no
-   permanent signing key, because each build then gets a different throwaway
-   key. Set one up once: see [Permanent signing key](#permanent-signing-key).
+   it was signed with another key (all builds before the permanent key were):
+   uninstall it once. That also erases its records. In a fork, set up your own
+   key: see [Permanent signing key](#permanent-signing-key).
 
 This is a test build only, not suitable for Google Play.
 
-**Maintainers:** push a tag containing a hyphen to publish a pre-release:
+**Maintainers:** a release needs a tag that fits `config/version` in
+`project.godot` (raise it there and in `export_presets.cfg` first). A tag with a
+hyphen publishes a pre-release:
 
 ```bash
 git tag v0.1.0-test.1

@@ -8,6 +8,7 @@ extends Control
 const Palette := preload("res://scripts/palette.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
+const Power := preload("res://scripts/ui/power.gd")
 const SecretReveal := preload("res://scripts/ui/secret_reveal.gd")
 
 ## This many presses of the sound button in a row, none further apart than the
@@ -90,6 +91,7 @@ var _sound_pressed_at := 0
 
 
 func _ready() -> void:
+	Power.set_running(false)
 	_build_art()
 	_style()
 
@@ -369,7 +371,11 @@ func _refresh_texts() -> void:
 func _control_hint() -> String:
 	# Values of Settings.ControlMode: AUTO, TILT, DRAG, BUTTONS.
 	var mode: int = 0 if _settings == null else int(_settings.get(&"control_mode"))
-	if OS.has_feature("mobile"):
+	# A phone browser has no tilt sensor, only the finger.
+	var web_phone: bool = OS.has_feature("web_android") or OS.has_feature("web_ios")
+	if web_phone and mode < 2:
+		return "Drag to steer"
+	if web_phone or OS.has_feature("mobile"):
 		return ["Tilt or drag to steer", "Tilt to steer", "Drag to steer",
 				"Hold the arrow buttons to steer"][clampi(mode, 0, 3)]
 	return ["Arrows or A / D to steer, or drag  -  Esc pauses",

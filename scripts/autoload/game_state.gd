@@ -11,13 +11,14 @@ extends Node
 const Config := preload("res://scripts/config.gd")
 const Species := preload("res://scripts/species.gd")
 const BreakClock := preload("res://scripts/ui/break_clock.gd")
+const SafeFile := preload("res://scripts/safe_file.gd")
 
 ## Scenes used by go_to_game() / go_to_menu().
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 
 ## A real save file is far smaller than this.
-const MAX_SAVE_LENGTH := 4096
+const MAX_SAVE_LENGTH := 65536
 
 signal height_changed(height_m: int)
 signal scales_changed(scales: int)
@@ -38,8 +39,12 @@ var sound_on: bool = true
 ## Play time of this sitting.
 var break_clock: BreakClock = BreakClock.new()
 
-## True while total_scales holds scales that are not on disk yet.
+## True while the file on disk differs from the values here.
 var _unsaved: bool = false
+## True while a run is being played.
+var _run_live: bool = false
+## The loaded file: sections and keys of a newer version are written back.
+var _cfg := ConfigFile.new()
 ## The sitting on disk: seconds played, next reminder, time of saving.
 var _sitting: Array[float] = [0.0, 0.0, 0.0]
 
@@ -57,8 +62,9 @@ func _process(_delta: float) -> void:
 	break_clock.tick(Time.get_ticks_msec())
 
 
-## Android may kill a background app: keep the scales collected so far.
-## The run itself is not finished, so no record is updated here.
+## Android may kill a background app: keep the scales and the height reached.
+## The run goes on, so best_height_m and new_record are left for end_run().
+## (save_data() writes the height of a running run.)
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -67,7 +73,7 @@ func _notification(what: int) -> void:
 			break_clock.come_back(Time.get_ticks_msec(), Time.get_unix_time_from_system())
 	# The sitting is saved too, so that closing the app briefly does not end it.
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if _unsaved or break_clock.played >= 1.0:
+		if _unsaved or break_clock.played >= 1.0 or _height_to_save() > best_height_m:
 			save_data()
 
 
@@ -122,6 +128,7 @@ func start_run() -> void:
 	scales = 0
 	stage = 0
 	new_record = false
+	_run_live = true
 	height_changed.emit(height_m)
 	scales_changed.emit(scales)
 
@@ -152,6 +159,7 @@ func add_scales(amount: int = 1) -> void:
 
 ## Finishes the run: updates records and saves. Safe to call twice.
 func end_run() -> void:
+	_run_live = false
 	new_record = height_m > best_height_m
 	best_height_m = maxi(best_height_m, height_m)
 	save_data()
@@ -173,33 +181,29 @@ func stage_name(for_stage: int = -1, fish: StringName = &"") -> String:
 
 ## Loads the save file. A missing or corrupt file keeps the defaults.
 func load_data() -> void:
-	var cfg := ConfigFile.new()
-	var text: String = _read_save_text()
-	if text.is_empty() or cfg.parse(text) != OK:
+	_cfg = ConfigFile.new()
+	var text: String = SafeFile.read(Config.SAVE_PATH, MAX_SAVE_LENGTH, _is_valid_save)
+	if text.is_empty() or _cfg.parse(text) != OK:
 		return
-	best_height_m = _read_count(cfg, "best_height_m")
-	total_scales = _read_count(cfg, "total_scales")
-	var sound: Variant = cfg.get_value("settings", "sound_on", true)
+	best_height_m = _read_count(_cfg, "best_height_m")
+	total_scales = _read_count(_cfg, "total_scales")
+	var sound: Variant = _cfg.get_value("settings", "sound_on", true)
 	sound_on = sound if sound is bool else true
 	var keys: Array[String] = ["played", "next_due", "saved_at"]
 	for i in keys.size():
-		var value: Variant = cfg.get_value("sitting", keys[i], 0.0)
+		var value: Variant = _cfg.get_value("sitting", keys[i], 0.0)
 		_sitting[i] = float(value) if (value is float or value is int) and is_finite(value) else 0.0
 
 
-## The save file as text, or "" when it is missing or not safe to parse.
-## ConfigFile can create objects while parsing, so a tampered file must not
-## reach it. Objects need "(", which our numbers and booleans never contain.
-func _read_save_text() -> String:
-	var path: String = Config.SAVE_PATH
-	# Only the temporary file is left if a save stopped before the rename.
-	if not FileAccess.file_exists(path):
-		path += ".tmp"
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > MAX_SAVE_LENGTH:
-		return ""
-	var text: String = file.get_as_text()
-	return "" if text.contains("(") else text
+## A complete save file. ConfigFile can create objects while parsing, so a
+## tampered file must not reach it: objects need "(", which our numbers and
+## booleans never contain. A file cut short lacks a key or the last line end.
+func _is_valid_save(text: String) -> bool:
+	if text.contains("(") or not text.ends_with("\n"):
+		return false
+	var cfg := ConfigFile.new()
+	return cfg.parse(text) == OK and cfg.has_section_key("progress", "total_scales") \
+			and cfg.has_section_key("progress", "best_height_m")
 
 
 ## A saved statistic as a non-negative int; anything else is 0.
@@ -219,24 +223,21 @@ func save_if_unsaved() -> void:
 
 
 func save_data() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("progress", "best_height_m", best_height_m)
-	cfg.set_value("progress", "total_scales", total_scales)
-	cfg.set_value("settings", "sound_on", sound_on)
-	cfg.set_value("sitting", "played", break_clock.played)
-	cfg.set_value("sitting", "next_due", break_clock.next_due)
-	cfg.set_value("sitting", "saved_at", Time.get_unix_time_from_system())
-	# Write a temporary file first, so that a crash while writing cannot leave a
-	# half-written save behind.
-	var temp_path: String = Config.SAVE_PATH + ".tmp"
-	var err: int = cfg.save(temp_path)
-	if err == OK:
-		err = DirAccess.rename_absolute(temp_path, Config.SAVE_PATH)
-	if err != OK:
-		push_warning("Koi Jump: could not save progress (error %d)" % err)
-		_unsaved = true
-		return
-	_unsaved = false
+	_cfg.set_value("progress", "best_height_m", _height_to_save())
+	_cfg.set_value("progress", "total_scales", total_scales)
+	_cfg.set_value("settings", "sound_on", sound_on)
+	_cfg.set_value("sitting", "played", break_clock.played)
+	_cfg.set_value("sitting", "next_due", break_clock.next_due)
+	_cfg.set_value("sitting", "saved_at", Time.get_unix_time_from_system())
+	var saved: bool = SafeFile.write(Config.SAVE_PATH, _cfg.encode_to_text(),
+			MAX_SAVE_LENGTH, _is_valid_save)
+	_unsaved = not saved
+
+
+## The best height, or the height of a running run if that is already higher:
+## the app may be killed before the run ends.
+func _height_to_save() -> int:
+	return maxi(best_height_m, height_m) if _run_live else best_height_m
 
 
 ## Zeroes the persistent statistics (keeps the sound setting), hides the secret

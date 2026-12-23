@@ -2,7 +2,8 @@ extends Node
 ## Autoload "Settings": comfort and accessibility options.
 ##
 ## Stored as JSON in user://settings.json. Every field is validated on load, so
-## a missing or damaged file only falls back to the defaults. Listen to
+## a missing or damaged file only falls back to the defaults; keys it does not
+## know are written back unchanged. Listen to
 ## [signal changed] to react at once. It also creates the "Music" and "SFX"
 ## audio buses. The sound on/off switch stays in GameState.
 
@@ -15,6 +16,8 @@ signal changed(key: StringName)
 enum ControlMode { AUTO, TILT, DRAG, BUTTONS }
 
 const PATH := "user://settings.json"
+const MAX_FILE_BYTES := 65536
+const SafeFile := preload("res://scripts/safe_file.gd")
 
 const TEXT_SCALES: Array[float] = [1.0, 1.15, 1.3]
 const DEFAULTS := {
@@ -54,12 +57,24 @@ var text_scale: float = 1.0
 var break_reminder: bool = true
 var landing_line: bool = false
 
+## The loaded file, with the keys of other versions.
+var _loaded: Dictionary = {}
+## True after a save that failed.
+var _unsaved: bool = false
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_bus(MUSIC_BUS)
 	_ensure_bus(SFX_BUS)
 	load_data()
+
+
+func _notification(what: int) -> void:
+	if _unsaved and (what == NOTIFICATION_APPLICATION_PAUSED
+			or what == NOTIFICATION_APPLICATION_FOCUS_OUT
+			or what == NOTIFICATION_WM_CLOSE_REQUEST):
+		save_data()
 
 
 ## Validates, stores, saves and announces one setting. Unknown keys and values
@@ -89,7 +104,9 @@ func vibrate(duration_ms: int) -> void:
 func load_data() -> void:
 	for key: StringName in DEFAULTS:
 		set(key, DEFAULTS[key])
-	var data: Dictionary = _read_file()
+	_loaded = _read_file()
+	_unsaved = false
+	var data: Dictionary = _loaded
 	for key: StringName in DEFAULTS:
 		if data.has(String(key)):
 			var clean: Variant = _validate(key, data[String(key)])
@@ -98,35 +115,20 @@ func load_data() -> void:
 	_apply_audio()
 
 
-## Writes to a temporary file first, so a crash cannot leave half a file.
 func save_data() -> void:
-	var data := {}
+	var data: Dictionary = _loaded.duplicate()
 	for key: StringName in DEFAULTS:
 		data[String(key)] = get(key)
-	var tmp_path: String = PATH + ".tmp"
-	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
-	if file == null:
-		push_warning("Koi Jump: could not save settings (error %d)" % FileAccess.get_open_error())
-		return
-	file.store_string(JSON.stringify(data, "\t"))
-	file.close()
-	var err: int = DirAccess.rename_absolute(tmp_path, PATH)
-	if err != OK:
-		push_warning("Koi Jump: could not save settings (error %d)" % err)
+	_unsaved = not SafeFile.write(PATH, JSON.stringify(data, "\t"), MAX_FILE_BYTES, _is_valid)
 
 
 func _read_file() -> Dictionary:
-	if not FileAccess.file_exists(PATH):
-		return {}
-	var file := FileAccess.open(PATH, FileAccess.READ)
-	# A real settings file is tiny; skip anything strange.
-	if file == null or file.get_length() > 65536:
-		return {}
-	# JSON.parse() reports bad data without printing an engine error.
-	var json := JSON.new()
-	if json.parse(file.get_as_text()) != OK or not json.data is Dictionary:
-		return {}
-	return json.data
+	var text: String = SafeFile.read(PATH, MAX_FILE_BYTES, _is_valid)
+	return {} if text.is_empty() else SafeFile.parse_object(text)
+
+
+func _is_valid(text: String) -> bool:
+	return SafeFile.parse_object(text) != null
 
 
 ## Returns the value in the right type and range, or null if it cannot be used.

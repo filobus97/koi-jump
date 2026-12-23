@@ -186,8 +186,13 @@ func _input(event: InputEvent) -> void:
 		ok_button.grab_focus()
 
 
+## False right after appearing, so a press meant for the game does nothing.
+func is_armed() -> bool:
+	return Time.get_ticks_msec() - _shown_at >= ARM_MSEC
+
+
 func _confirm() -> void:
-	if Time.get_ticks_msec() - _shown_at < ARM_MSEC:
+	if not is_armed():
 		return
 	AudioManager.play_sfx(&"click")
 	confirmed.emit(initials())

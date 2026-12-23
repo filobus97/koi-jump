@@ -8,13 +8,14 @@ extends "res://scripts/ui/overlay_screen.gd"
 const RADIO_ON := preload("res://assets/art/ui/radio_on.png")
 const RADIO_OFF := preload("res://assets/art/ui/radio_off.png")
 
+const CreditsScreen := preload("res://scripts/ui/credits_screen.gd")
 const TARGET := 92.0
 const STEPPER_WIDTH := 150.0
 
 const CONTROL_NAMES: Array[String] = ["Auto", "Tilt", "Drag", "Buttons"]
 const CONTROL_HINTS: Array[String] = [
 	"Drag a finger, or tilt the phone when not touching.",
-	"Tilt the phone to steer. Touches do not steer.",
+	"Tilt the phone to steer. Without a tilt sensor, drag.",
 	"Touch where the koi should go. Tilt is ignored.",
 	"Hold the large arrows at the bottom. Tilt is ignored.",
 ]
@@ -24,6 +25,9 @@ var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _control_hint: Label
 var _first: Button
+var _credits_button: Button
+## Only there while the credits are open.
+var _credits: CreditsScreen = null
 ## Callables that copy the current values into the widgets.
 var _refreshers: Array[Callable] = []
 ## Buttons line by line, top to bottom, for keyboard and gamepad focus.
@@ -74,6 +78,7 @@ func _build() -> void:
 	_add_sound()
 	_add_controls()
 	_add_comfort()
+	_add_about()
 
 	var reset := _button(_content, Button.new(), "Reset to defaults")
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -127,6 +132,49 @@ func _add_sound() -> void:
 	_refreshers.append(func() -> void: _show_switch(sound, GameState.sound_on))
 	_stepper(&"music_volume", "Music volume", 0.1, "Only the music.")
 	_stepper(&"sfx_volume", "Effects volume", 0.1, "Jumps, pickups and clicks.")
+
+
+func _add_about() -> void:
+	_section("About")
+	_hint("Version %s" % ProjectSettings.get_setting("application/config/version", "?"))
+	_credits_button = _button(_list, Button.new(), "Credits")
+	_credits_button.name = "CreditsButton"
+	_credits_button.pressed.connect(_on_credits_pressed)
+	_focus_rows.append([_credits_button])
+
+
+func _on_credits_pressed() -> void:
+	if _credits != null:
+		return
+	AudioManager.play_sfx(&"click")
+	_credits = CreditsScreen.new()
+	_credits.name = "Credits"
+	add_child(_credits)
+	_credits.closed.connect(_on_credits_closed)
+	_credits.open()
+
+
+func _on_credits_closed() -> void:
+	_credits.queue_free()
+	# Kept until after this frame's back press has been handled.
+	_forget_credits.call_deferred()
+
+
+func _forget_credits() -> void:
+	_credits = null
+	if is_open():
+		_credits_button.grab_focus()
+
+
+## The Android back button reaches both screens; only the top one closes.
+func close() -> void:
+	if _credits == null:
+		super()
+
+
+func _on_focus_changed(control: Control) -> void:
+	if _credits == null:
+		super(control)
 
 
 func _section(text: String) -> void:

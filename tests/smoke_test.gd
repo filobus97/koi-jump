@@ -27,6 +27,7 @@ const LevelGenerator := preload("res://scripts/level_generator.gd")
 const KoiArt := preload("res://scripts/koi_art.gd")
 const BreakClock := preload("res://scripts/ui/break_clock.gd")
 const BreakReminder := preload("res://scripts/ui/break_reminder.gd")
+const Power := preload("res://scripts/ui/power.gd")
 const EvolutionMeter := preload("res://scripts/ui/evolution_meter.gd")
 
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
@@ -129,6 +130,8 @@ func _run() -> void:
 		_test_settings,
 		_test_progress,
 		_test_old_saves,
+		_test_safe_saves,
+		_test_seen_stages,
 		_test_prizes,
 		_test_break_clock,
 		_test_meter,
@@ -138,6 +141,7 @@ func _run() -> void:
 		_test_shop,
 		_test_main_menu,
 		_test_pond_order,
+		_test_pond_view,
 		_test_secret_shop,
 		_test_secret_bass,
 		_test_secret_sole,
@@ -159,6 +163,9 @@ func _run() -> void:
 		_test_break_reminder,
 		_test_music_places,
 		_test_pause_settings,
+		_test_back_and_battery,
+		_test_credits,
+		_test_locked_stages,
 	]
 	var failed_stages: int = 0
 	for stage in stages:
@@ -314,6 +321,7 @@ func _test_settings() -> void:
 			and Settings.invert_tilt and Settings.high_contrast, "settings were not saved and loaded")
 
 	# Damaged files fall back to the defaults, field by field.
+	DirAccess.remove_absolute(Settings.PATH + ".bak")
 	for garbage in ["{not json", "[1, 2]", ""]:
 		_write_text(Settings.PATH, garbage)
 		Settings.load_data()
@@ -483,6 +491,302 @@ func _test_old_saves() -> void:
 	GameState.set_height(101.0)
 	GameState.end_run()
 	_check(GameState.new_record and GameState.best_height_m == 101, "101 m should be a record")
+	_fresh_state()
+
+
+# --- Safe saving ----------------------------------------------------------------
+
+## The three files as version 0.1.0 wrote them. Players' files of 0.1.0 must
+## always load: add new fixtures when the format grows, never change these.
+const OLD_CFG := """[progress]
+
+best_height_m=640
+total_scales=1234
+
+[settings]
+
+sound_on=false
+
+[sitting]
+
+played=300.5
+next_due=1200.0
+saved_at=1766000000.0
+"""
+const OLD_PROGRESS := """{"best":{"bounce":80,"height":640},"board":[{"fish":"ogon","height_m":640,"name":"ABC","stage":3}],"equipped":"ogon","hints":["slippery"],"last_name":"ABC","life":{"bounce":500,"runs":12},"owned":["kohaku","ogon"],"spent":100,"unlocked":["first_ripple","first_glint"],"version":1}"""
+const OLD_SETTINGS := """{
+	"break_reminder": false,
+	"control_mode": 2,
+	"game_speed": 0.8,
+	"high_contrast": true,
+	"invert_tilt": false,
+	"landing_line": true,
+	"music_volume": 0.5,
+	"reduced_motion": false,
+	"sfx_volume": 1.0,
+	"text_scale": 1.15,
+	"tilt_sensitivity": 1.5,
+	"vibration": true
+}"""
+
+
+func _test_safe_saves() -> void:
+	print("[smoke] safe saving")
+	_check_old_files()
+	_check_damaged_files()
+	_check_full_disk()
+	_check_newer_version()
+	_check_record_after_pause()
+	_fresh_state()
+
+
+func _check_old_files() -> void:
+	_fresh_state()
+	_write_files(OLD_CFG, OLD_PROGRESS, OLD_SETTINGS)
+	for pass_number in 2:  # as found, then as written back
+		_reload_autoloads()
+		_check(GameState.best_height_m == 640 and GameState.total_scales == 1234
+				and not GameState.sound_on, "0.1.0 cfg, pass %d" % pass_number)
+		_check(Progress.equipped_fish() == &"ogon" and Progress.is_unlocked(&"first_glint")
+				and Progress.last_name == "ABC" and Progress.has_seen_hint(&"slippery")
+				and _board_heights() == [640] and Progress.balance()
+				== 1234 + Progress.achievement_bonus() - 100, "0.1.0 progress, pass %d" % pass_number)
+		_check(Settings.control_mode == 2 and Settings.landing_line and not Settings.break_reminder
+				and is_equal_approx(Settings.text_scale, 1.15), "0.1.0 settings, pass %d" % pass_number)
+		GameState.save_data()
+		Progress.save_data()
+		Settings.save_data()
+
+
+func _check_damaged_files() -> void:
+	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH]:
+		var good: String = {Config.SAVE_PATH: OLD_CFG, Progress.SAVE_PATH: OLD_PROGRESS,
+				Settings.PATH: OLD_SETTINGS}[path]
+		# (The cfg is cut inside a number, where both keys are still there.)
+		var cut: String = good.left(good.find("total_scales=") + 14
+				if path == Config.SAVE_PATH else good.length() / 2)
+		# Cut short, with a good backup: the backup loads and stays good.
+		_fresh_state()
+		_remove_saves()
+		_write_text(path, cut)
+		_write_text(path + ".bak", good)
+		_reload_autoloads()
+		_check_loaded(path, "from the backup")
+		_save(path)
+		_check(FileAccess.get_file_as_string(path + ".bak") == good,
+				"a damaged file replaced the backup of " + path)
+		_reload_autoloads()
+		_check_loaded(path, "after the repair")
+		# Stopped before the rename: only the .tmp is left.
+		_remove_saves()
+		_write_text(path + ".tmp", good)
+		_reload_autoloads()
+		_check_loaded(path, "from the .tmp")
+		_save(path)
+		_check(FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".tmp"),
+				"saving should finish the interrupted write of " + path)
+		# A damaged .tmp is passed over.
+		_remove_saves()
+		_write_text(path + ".tmp", cut)
+		_write_text(path + ".bak", good)
+		_reload_autoloads()
+		_check_loaded(path, "past a damaged .tmp")
+
+
+## A directory where the .tmp should go makes every write fail.
+func _check_full_disk() -> void:
+	_fresh_state()
+	_write_files(OLD_CFG, OLD_PROGRESS, OLD_SETTINGS)
+	_reload_autoloads()
+	var paths: Array[String] = [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH]
+	for path in paths:
+		DirAccess.make_dir_absolute(path + ".tmp")
+	GameState.add_scales(5)
+	GameState.save_if_unsaved()
+	Progress.mark_hint_seen(&"new_hint")
+	Progress.save_if_dirty()
+	Settings.set_value(&"game_speed", 0.9)
+	_check(FileAccess.get_file_as_string(Config.SAVE_PATH) == OLD_CFG
+			and FileAccess.get_file_as_string(Progress.SAVE_PATH) == OLD_PROGRESS
+			and FileAccess.get_file_as_string(Settings.PATH) == OLD_SETTINGS,
+			"a failed save must leave the good files alone")
+	_check(GameState.get("_unsaved") and Progress.get("_dirty") and Settings.get("_unsaved"),
+			"a failed save must be tried again")
+	for path in paths:
+		DirAccess.remove_absolute(path + ".tmp")
+	GameState.save_if_unsaved()
+	Progress.save_if_dirty()
+	Settings.notification(NOTIFICATION_APPLICATION_PAUSED)
+	_reload_autoloads()
+	_check(GameState.total_scales == 1239 and Progress.has_seen_hint(&"new_hint")
+			and is_equal_approx(Settings.game_speed, 0.9), "the second try should save")
+
+
+func _check_newer_version() -> void:
+	_fresh_state()
+	var progress: String = """{"version":7,"future":{"a":[1,2]},"unlocked":["first_ripple","moon_ripple"],
+"life":{"bounce":3,"warp":9},"best":{"warp":2},"owned":["kohaku","narwhal"],"equipped":"narwhal",
+"spent":999999,"board":[{"name":"NEW","height_m":500,"stage":2,"fish":"narwhal","hat":"red"}]}"""
+	_write_files("[progress]\n\nbest_height_m=10\ntotal_scales=5\nstars=3\n\n[future]\n\nname=\"x\"\n",
+			progress, '{"game_speed": 0.8, "new_option": "yes"}')
+	_reload_autoloads()
+	_check(Progress.equipped_fish() == &"kohaku" and Progress.balance() == 0
+			and str(Progress.leaderboard()[0]["fish"]) == "kohaku", "unknown things show as the koi")
+	GameState.save_data()
+	Progress.save_data()
+	Settings.save_data()
+	var before: Dictionary = JSON.parse_string(progress)
+	var after: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Progress.SAVE_PATH))
+	for key: String in ["version", "future", "equipped", "spent"]:
+		_check(after[key] == before[key], "a newer version's %s changed: %s" % [key, after[key]])
+	_check(after["unlocked"].has("moon_ripple") and after["owned"].has("narwhal")
+			and after["life"]["warp"] == 9 and after["best"]["warp"] == 2
+			and after["board"][0]["fish"] == "narwhal" and after["board"][0]["hat"] == "red",
+			"a newer version's ids were lost: %s" % after)
+	var cfg := ConfigFile.new()
+	cfg.load(Config.SAVE_PATH)
+	_check(cfg.get_value("progress", "stars", 0) == 3 and cfg.get_value("future", "name", "") == "x",
+			"a newer version's cfg keys were lost")
+	_check(FileAccess.get_file_as_string(Settings.PATH).contains("new_option"),
+			"a newer version's setting was lost")
+	_check(Progress.equip(&"kohaku"), "the koi can be chosen")
+	after = JSON.parse_string(FileAccess.get_file_as_string(Progress.SAVE_PATH))
+	_check(after["equipped"] == "kohaku", "the player's own choice should be saved")
+
+
+## Killed in the background: the height reached is on disk, the run goes on.
+func _check_record_after_pause() -> void:
+	_fresh_state()
+	GameState.best_height_m = 100
+	GameState.start_run()
+	GameState.set_height(150.0)
+	_pause_app()
+	_check(_saved_best() == 150 and GameState.best_height_m == 100,
+			"pausing should write the height and keep the record to beat")
+	_check(Progress.leaderboard().is_empty() and Progress.progress_of(&"runs_10") == 0,
+			"pausing is not the end of a run")
+	GameState.end_run()
+	_check(GameState.new_record and GameState.best_height_m == 150, "still a new record")
+	GameState.start_run()
+	GameState.set_height(300.0)
+	_pause_app()
+	GameState.end_run()  # what leaving from the pause menu does
+	_check(_saved_best() == 300 and GameState.best_height_m == 300
+			and Progress.leaderboard().is_empty(), "a left run keeps its height, nothing else")
+	# Any save during a run writes the height, not only the pause.
+	GameState.start_run()
+	GameState.set_height(400.0)
+	GameState.set_sound_on(true)
+	_check(_saved_best() == 400 and GameState.best_height_m == 300, "a save during a run")
+	GameState.end_run()
+	_check(GameState.new_record, "that run still ends as a record")
+
+
+func _pause_app() -> void:
+	GameState.notification(NOTIFICATION_APPLICATION_PAUSED)
+	GameState.notification(NOTIFICATION_APPLICATION_RESUMED)
+
+
+func _saved_best() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(Config.SAVE_PATH)
+	return int(cfg.get_value("progress", "best_height_m", 0))
+
+
+func _write_files(cfg: String, progress: String, settings: String) -> void:
+	_remove_saves()
+	_write_text(Config.SAVE_PATH, cfg)
+	_write_text(Progress.SAVE_PATH, progress)
+	_write_text(Settings.PATH, settings)
+
+
+func _remove_saves() -> void:
+	for path in _save_paths():
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+
+
+## Whether the file at `path` (or a copy of it) was the one read.
+func _check_loaded(path: String, how: String) -> void:
+	var loaded: bool = Settings.control_mode == 2
+	if path == Config.SAVE_PATH:
+		loaded = GameState.total_scales == 1234
+	elif path == Progress.SAVE_PATH:
+		loaded = Progress.last_name == "ABC"
+	_check(loaded, "%s not loaded %s" % [path, how])
+
+
+func _save(path: String) -> void:
+	if path == Config.SAVE_PATH:
+		GameState.save_data()
+	elif path == Progress.SAVE_PATH:
+		Progress.save_data()
+	else:
+		Settings.save_data()
+
+
+func _test_seen_stages() -> void:
+	print("[smoke] stages seen")
+	_fresh_state()
+	var top: int = Config.EVOLUTION_NAMES.size() - 1
+	var announced: Array[String] = []
+	var on_seen := func(id: StringName, stage: int) -> void: announced.append("%s %d" % [id, stage])
+	Progress.stage_seen.connect(on_seen)
+	# Climbing outside a run is not seeing a stage.
+	Progress.set("_run_active", false)
+	GameState.start_run()
+	GameState.set_height(Config.EVOLUTION_HEIGHTS[top])
+	_check(Progress.seen_stage(&"kohaku") == 0 and announced.is_empty(), "only a run counts")
+
+	GameState.total_scales = 100000
+	_check(Progress.buy(&"salmon") and Progress.equip(&"salmon"), "the salmon should be bought")
+	GameState.start_run()
+	Progress.begin_run()
+	GameState.set_height(Config.EVOLUTION_HEIGHTS[2])
+	_check(Progress.seen_stage(&"salmon") == 2 and Progress.seen_stage(&"kohaku") == 0
+			and announced == ["salmon 2"], "the fish of the run sees the stage, got %s" % [announced])
+	# Left from the pause menu.
+	Progress.end_run()
+	GameState.end_run()
+	Progress.load_data()
+	_check(Progress.seen_stage(&"salmon") == 2, "a left run should keep the stage")
+	# A restart from the bottom lowers nothing.
+	GameState.start_run()
+	Progress.begin_run()
+	GameState.set_height(Config.EVOLUTION_HEIGHTS[1])
+	Progress.end_run()
+	Progress.load_data()
+	_check(Progress.seen_stage(&"salmon") == 2 and announced.size() == 1, "a restart lowered the stage")
+	Progress.stage_seen.disconnect(on_seen)
+
+	# The koi scene can show a stage without it being seen.
+	var koi: Node2D = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	add_child(koi)
+	koi.call("set_evolution", top, 1.0)
+	_check(Progress.seen_stage(&"salmon") == 2, "set_evolution alone must not count")
+	koi.queue_free()
+
+	# A save from before: leaderboard fish and stages, the best height for the koi.
+	_fresh_state()
+	GameState.best_height_m = int(Config.EVOLUTION_HEIGHTS[3])
+	_write_text(Progress.SAVE_PATH, '{"owned": ["salmon"], "board": [{"name": "A", "height_m": 70,'
+			+ ' "stage": 1, "fish": "salmon"}]}')
+	Progress.load_data()
+	_check(Progress.seen_stage(&"salmon") == 1 and Progress.seen_stage(&"kohaku") == 3
+			and Progress.seen_stage(&"tuna") == 0, "an old save should keep what was seen")
+	# Damaged values, and a fish this version does not know.
+	_write_text(Progress.SAVE_PATH, '{"seen": {"salmon": 99, "tuna": "x", "narwhal": 3}}')
+	Progress.load_data()
+	_check(Progress.seen_stage(&"salmon") == top and Progress.seen_stage(&"tuna") == 0
+			and Progress.seen_stage(&"kohaku") == 0, "damaged stages")
+	Progress.save_data()
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Progress.SAVE_PATH))
+	_check(saved["seen"]["narwhal"] == 3, "a newer version's fish was lost")
+
+	GameState.reset_progress()
+	Progress.load_data()
+	_check(Progress.seen_stage(&"salmon") == 0 and Progress.seen_stage(&"kohaku") == 0,
+			"reset should hide the stages again")
 	_fresh_state()
 
 
@@ -890,6 +1194,8 @@ func _test_shop() -> void:
 		var frog_row: Control = screen.find_child("Fish_frog", true, false)
 		_check(list.get_global_rect().grow(1.0).encloses(frog_row.get_global_rect()),
 				"the revealed row should stay in view at text size %.2f" % text_scale)
+		# As if a run had reached the dragon with it.
+		Progress.call("_mark_seen", &"frog", KoiArt.STAGE_COUNT - 1)
 		for i in KoiArt.STAGE_COUNT:
 			next.pressed.emit()
 		var stage_label: Label = screen.find_child("StageName", true, false)
@@ -1026,6 +1332,73 @@ func _check_row_order(screen: Node, first: StringName, second: StringName) -> vo
 		if i + 1 < ids.size():
 			_check(row.get_node(row.focus_neighbor_bottom) == rows.get_child(i + 1),
 					"the focus order is off at row %d" % i)
+
+
+# --- Your Pond ----------------------------------------------------------------------
+
+## Only owned swimmers, in stage 0, each in its own water; scrolls when they are
+## many; reacts to taps and arrows; closes with Back and leaves nothing behind.
+func _test_pond_view() -> void:
+	print("[smoke] Your Pond")
+	for count: int in [1, 3, 13]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", 1.3 if count == 13 else 1.0)
+		GameState.total_scales = 1000000
+		for id: StringName in Species.ORDER.slice(0, mini(count, Species.ORDER.size())):
+			Progress.buy(id)
+		if count > Species.ORDER.size():
+			for id: StringName in Species.SECRETS:
+				Progress.unlock_secret(id)
+		var owned: Array[StringName] = Progress.owned_fish()
+		_check(owned.size() == count, "expected %d swimmers to be owned" % count)
+		var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
+		add_child(pond)
+		var closes: Array[int] = [0]
+		pond.connect(&"closed", func() -> void: closes[0] += 1)
+		pond.call("open")
+		await _frames(3)
+		var back: Button = pond.find_child("BackButton", true, false)
+		_check(get_viewport().gui_get_focus_owner() == back, "Back should have the focus")
+		var swimmers: Array = pond.get("_swimmers")
+		_check(swimmers.size() == count, "%d swimmers for %d owned" % [swimmers.size(), count])
+		for i in mini(swimmers.size(), count):
+			var art: Node2D = swimmers[i].art
+			_check(swimmers[i].id == owned[i] and art.get("_variant") == owned[i],
+					"swimmer %d is not %s" % [i, owned[i]])
+			_check(art.get("_stage") == 0 and art.get("_gold") == 0.0,
+					"%s should be in its first form" % owned[i])
+		var longest: float = pond.get("_max_scroll")
+		_check((longest > 0.0) == (count > 3), "%d swimmers, scroll range %d" % [count, longest])
+
+		for step in 200:
+			pond.call("_process", 0.1)
+		for fish in swimmers:
+			_check((fish.bounds as Rect2).grow(0.5).has_point(fish.at), "%s left its water" % fish.id)
+		if count == 13:
+			_check(not swimmers.back().node.visible, "a swimmer out of sight should be hidden")
+			var wheel := InputEventMouseButton.new()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = true
+			pond.call("_on_pointer", wheel)
+			_check(pond.get("_scroll") > 0.0, "the wheel should scroll the pond")
+
+		var label: Label = pond.find_child("NameLabel", true, false)
+		_action(&"ui_right", true)
+		_action(&"ui_right", false)
+		_check(label.visible and label.text == Species.name_of(owned[0]), "right should name a swimmer")
+		for step in 30:
+			pond.call("_process", 0.1)
+		_check(not label.visible, "the name should go away")
+
+		_action(&"ui_cancel", true)
+		_action(&"ui_cancel", false)
+		await _frames(3)
+		_check(not pond.call("is_open") and closes[0] == 1, "Back should close the pond once")
+		_check(pond.find_child("Scene", true, false) == null and not pond.is_processing(),
+				"a closed pond should keep and run nothing")
+		pond.queue_free()
+		await _frames(2)
+	_fresh_state()
 
 
 # --- Hidden swimmers ----------------------------------------------------------------
@@ -1808,7 +2181,8 @@ func _test_control_modes() -> void:
 		_check(player.position.x > middle + 30.0, mode_name + ": the keys should steer")
 
 		var dx: float = await _finger_move(_screen_pos(middle + 250.0))
-		if mode == Settings.ControlMode.AUTO or mode == Settings.ControlMode.DRAG:
+		# Tilt counts too: without a tilt sensor, as here, dragging must steer.
+		if mode != Settings.ControlMode.BUTTONS:
 			_check(dx > 30.0, mode_name + ": a finger should steer")
 		else:
 			_check(absf(dx) < 0.5, mode_name + ": a finger should not steer")
@@ -1853,15 +2227,17 @@ func _test_game_speed_and_abandon() -> void:
 	Settings.set_value(&"game_speed", 0.8)
 	_check(is_equal_approx(Engine.time_scale, 0.8), "a new game speed should apply at once")
 	GameState.add_scales(3)
+	GameState.set_height(12.0)
 	await _end_game()
 	_check(is_equal_approx(Engine.time_scale, 1.0), "leaving a run should restore normal speed")
 
-	# The run was abandoned: its scales are on disk, its height is not a record.
+	# The run was abandoned: scales and height are on disk, no leaderboard entry.
 	GameState.total_scales = 0
+	GameState.best_height_m = 0
 	GameState.load_data()
 	_check(GameState.total_scales == 3, "an abandoned run should keep its scales")
-	_check(GameState.best_height_m == 0 and Progress.leaderboard().is_empty(),
-			"an abandoned run must not set a record")
+	_check(GameState.best_height_m == 12 and Progress.leaderboard().is_empty(),
+			"an abandoned run keeps its height without a leaderboard entry")
 
 	_start_game(load(GAME_SCENE))
 	await _physics_frames(3)
@@ -2561,6 +2937,195 @@ func _wait_until(condition: Callable, what: String) -> bool:
 	return true
 
 
+# --- Back, B, reduced motion and battery ------------------------------------------
+
+func _test_back_and_battery() -> void:
+	print("[smoke] back button, B, reduced motion and battery")
+	_fresh_state()
+	var menu: Control = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	await _frames(2)
+	_check(not Power.running, "the menu should save battery")
+	menu.queue_free()
+
+	# Back with the initials showing confirms them; too soon is not the player's OK.
+	for armed: bool in [false, true]:
+		_fresh_state()
+		Progress.last_name = "LOL"
+		if not await _lose_run(80, 0):
+			return
+		var game_over: CanvasLayer = _game.get_node("GameOver")
+		_check(not Power.running, "the results should save battery")
+		var holder: Node = game_over.get_node("%EntryHolder")
+		var entry: Node = holder.get_node("NameEntry")
+		if armed and not await _wait_until(Callable(entry, "is_armed"), "the name entry to arm"):
+			return
+		_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+		await _frames(3)
+		_check(game_over.visible and holder.get_child_count() == 0
+				and Progress.leaderboard().size() == 1, "back should confirm the initials and stay")
+		_check(Progress.is_owned(&"sole") == armed, "only an armed entry is the player's OK")
+		if not armed:
+			_check(not game_over.can_cancel(), "B must not leave right after the results appear")
+			_action(&"ui_cancel", true)
+			_action(&"ui_cancel", false)
+			await _frames(3)
+			_check(game_over.visible, "an early B left the results")
+			await _wait_until(Callable(game_over, "can_cancel"), "B to be ready on the results")
+		await _end_game()
+
+	# Pause: B resumes, and the frame cap follows.
+	_fresh_state()
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_check(Power.running, "a run should not be capped")
+	var pause_menu: Node = _game.get_node("PauseMenu")
+	pause_menu.open()
+	_check(not Power.running, "pause should save battery")
+	_action(&"ui_cancel", true)
+	_action(&"ui_cancel", false)
+	await _frames(2)
+	_check(not pause_menu.is_open() and not get_tree().paused and Power.running, "B should resume")
+	await _end_game()
+
+	# Reduced motion: the Fish Pond preview stands still.
+	Settings.set_value(&"reduced_motion", true)
+	var shop: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
+	add_child(shop)
+	shop.call("open")
+	await _frames(2)
+	var art: Node2D = shop.find_child("Art", true, false)
+	_check(art.visible and not art.get("auto_advance"), "the preview should stand still")
+	shop.queue_free()
+
+	# Back does not close the break reminder before it is armed.
+	_fresh_state()
+	GameState.break_clock.played = BreakClock.REMIND_SEC + 30.0
+	menu = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	var reminder: BreakReminder = menu.get_node("BreakReminder")
+	if not await _wait_until(reminder.is_open, "the break reminder"):
+		return
+	# Armed again from now, however long the frames took.
+	reminder.set("_shown_at", Time.get_ticks_msec())
+	menu.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(reminder.is_open(), "back closed the reminder too soon")
+	menu.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
+# --- Credits ------------------------------------------------------------------------
+
+func _test_credits() -> void:
+	print("[smoke] credits")
+	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+	Settings.set_value(&"high_contrast", true)
+	var menu: Control = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	await _frames(2)
+	(menu.get_node("%SettingsButton") as Button).pressed.emit()
+	await _frames(2)
+	await _check_credits(menu.get_node("SettingsScreen"), menu)
+	menu.queue_free()
+	await _frames(2)
+
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	var pause_menu: Node = _game.get_node("PauseMenu")
+	pause_menu.open()
+	(pause_menu.get_node("%SettingsButton") as Button).pressed.emit()
+	await _frames(2)
+	await _check_credits(pause_menu.get_node("SettingsScreen"), _game)
+	_check(pause_menu.is_open() and get_tree().paused, "the game should still be paused")
+	await _end_game()
+	_fresh_state()
+
+
+## Opens the credits from open settings and closes them with the back button.
+func _check_credits(settings: Node, scene: Node) -> void:
+	var button: Button = settings.find_child("CreditsButton", true, false)
+	button.pressed.emit()
+	var credits: Node = settings.get_node_or_null("Credits")
+	_check(credits != null and credits.is_open(), "the credits should open")
+	if credits == null or not await _wait_until(Callable(credits, "is_complete"), "all of the credits"):
+		return
+	await _frames(3)
+	var texts: PackedStringArray = []
+	for label: Label in credits.find_child("List", true, false).get_children():
+		texts.append(label.text)
+	var all: String = "\n".join(texts)
+	for wanted: String in ["Godot Engine contributors", "FreeType", "Open Sans", "Open Font License"]:
+		_check(all.contains(wanted), "the credits lack " + wanted)
+	_check_panel_fits(credits.find_child("Panel", true, false), "credits")
+	scene.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(4)
+	_check(not is_instance_valid(credits), "back should close and free the credits")
+	_check(settings.is_open(), "back closed the settings too")
+	_check(get_viewport().gui_get_focus_owner() == button, "Credits should have the focus again")
+	settings.close()
+	await _frames(2)
+
+
+# --- Fish Pond: stages to discover and the pond ----------------------------------------
+
+func _test_locked_stages() -> void:
+	print("[smoke] stages to discover and the pond")
+	_fresh_state()
+	var shop: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
+	add_child(shop)
+	shop.call("open")
+	await _frames(2)
+	var art: Node2D = shop.find_child("Art", true, false)
+	var blot: Control = shop.find_child("Blot", true, false)
+	var next: Button = shop.find_child("NextStage", true, false)
+	var stage_label: Label = shop.find_child("StageName", true, false)
+	var description: Label = shop.find_child("Description", true, false)
+	var metres: int = Config.EVOLUTION_HEIGHTS[1]
+
+	# Not owned.
+	_press_row(shop, &"tuna")
+	_check(art.visible and not blot.visible, "the base form is always shown")
+	next.pressed.emit()
+	_check(not art.visible and blot.visible, "an unseen stage should be an ink blot")
+	_check(stage_label.text == "???\nStage 2 of 5", "the locked stage reads " + stage_label.text)
+	_check(description.text == "Get this fish, then reach %d m to see it." % metres,
+			"unowned fish: " + description.text)
+	_check(not ResourceLoader.has_cached(KoiArt.BODY_PATH % [1, "tuna"]),
+			"a locked stage was loaded")
+
+	# Owned, then seen. Another fish starts at its first stage.
+	_press_row(shop, &"kohaku")
+	_check(stage_label.text.ends_with("Stage 1 of 5") and art.visible, "a new fish starts at 1")
+	next.pressed.emit()
+	_check(description.text == "Reach %d m as the %s to see this form."
+			% [metres, Species.short_name_of(&"kohaku").to_lower()], "owned fish: " + description.text)
+	Progress.call("_mark_seen", &"kohaku", 1)
+	(shop.find_child("PreviousStage", true, false) as Button).pressed.emit()
+	next.pressed.emit()
+	_check(art.visible and not blot.visible, "a seen stage should be shown")
+
+	# The visit to the pond and back.
+	var pond_button: Button = shop.find_child("PondButton", true, false)
+	_check(pond_button.is_visible_in_tree(), "there should be a way to the pond")
+	pond_button.pressed.emit()
+	await _frames(3)
+	var pond: Node = shop.get_node_or_null("PondView")
+	_check(pond != null and pond.is_open(), "the pond should open")
+	_check_panel_fits(shop.find_child("Panel", true, false), "the Fish Pond with the pond button")
+	shop.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(4)
+	_check(not is_instance_valid(pond), "back should close and free the pond")
+	_check(shop.call("is_open"), "back closed the Fish Pond too")
+	_check(get_viewport().gui_get_focus_owner() == pond_button, "focus should return")
+	shop.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
 func _finish() -> void:
 	if _done:
 		return
@@ -2583,11 +3148,10 @@ func _finish() -> void:
 # --- Save files ---------------------------------------------------------------
 
 func _save_paths() -> Array[String]:
-	return [
-		Config.SAVE_PATH, Config.SAVE_PATH + ".tmp",
-		Progress.SAVE_PATH, Progress.BACKUP_PATH, Progress.TEMP_PATH,
-		Settings.PATH, Settings.PATH + ".tmp",
-	]
+	var paths: Array[String] = []
+	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH]:
+		paths.append_array([path, path + ".tmp", path + ".bak"])
+	return paths
 
 
 func _backup_saves() -> void:

@@ -46,7 +46,9 @@ calm pentatonic soundtrack.
   colours, then a salmon, pufferfish, tuna, swordfish and anglerfish, and a
   mystery character. They only look different: same size and physics. Prices rise
   along the list ([docs/BALANCE.md](docs/BALANCE.md) explains the pacing).
-  Stage names follow the fish ("Golden Salmon").
+  Stage names follow the fish ("Golden Salmon"). A later stage stays an ink
+  blot until a run has reached it with that fish. "Visit your pond" shows the
+  fish you own swimming.
 - **Achievements:** 48 achievements, five of them secret, each with a prize in
   golden scales, shown with medals on the achievements screen. Nothing about
   them interrupts a run.
@@ -75,7 +77,7 @@ calm pentatonic soundtrack.
 |---|---|
 | Desktop | Left/Right arrows or A/D to steer, Esc or P to pause, mouse click-drag also steers |
 | Mobile | Auto mode (default): drag a finger, or tilt the phone. Settings can choose Tilt, Drag or Buttons. The Android back button pauses |
-| Gamepad | D-pad or left stick to steer, Start to pause; A confirms and B goes back in menus |
+| Gamepad | D-pad or left stick to steer, Start to pause; A confirms; B goes back in menus, resumes from pause and leaves the results |
 
 In **Buttons** mode (Settings → Steering → Controls) two large buttons appear in
 the bottom corners. Hold the left or right one to steer that way.
@@ -112,7 +114,8 @@ use *Project → Export…* or the command line. Presets live in
   (for ARM use `"Windows ARM64"` and `build/windows-arm64/koi-jump.exe`).
 - **macOS** (universal, Apple Silicon + Intel): ad-hoc signed zip; unsigned apps need right-click → Open.
   `godot --headless --path . --export-release "macOS" build/macos/koi-jump.zip`
-- **Android** (arm64-v8a, armeabi-v7a, x86_64): needs JDK 17 and the Android SDK.
+- **Android** (arm64-v8a, armeabi-v7a, x86_64): needs JDK 17, the Android SDK and a
+  signing key (see [docs/EXPORTING.md](docs/EXPORTING.md)).
   `godot --headless --path . --export-release "Android" build/android/koi-jump.apk`
 - **iOS** (arm64): needs a Mac with Xcode and your Apple team ID; exports an Xcode project.
   `godot --headless --path . --export-release "iOS" build/ios/koi-jump.ipa`
@@ -185,3 +188,5 @@ contributions are very welcome. Planned work is listed in
 ## Licence
 
 Code: [MIT](LICENSE). Assets: CC0 unless noted otherwise in [ASSETS.md](ASSETS.md).
+The licence notices of the engine, its components and the font are in the game
+under Settings, About, Credits.

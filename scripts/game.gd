@@ -7,6 +7,7 @@ extends Node2D
 ## the level generator and background, and ends the run when the koi falls
 ## below the screen. Also handles pausing.
 
+const Power := preload("res://scripts/ui/power.gd")
 const Config := preload("res://scripts/config.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const BestMarkerScript := preload("res://scripts/effects/best_marker.gd")
@@ -64,6 +65,7 @@ var _best_to_beat: int = 0
 func _ready() -> void:
 	generator.setup(platforms_node, pickups_node)
 	GameState.start_run()
+	Power.set_running(true)
 	Progress.begin_run()
 	_add_wildlife()
 
@@ -92,10 +94,11 @@ func _exit_tree() -> void:
 		GameState.stage_changed.disconnect(_on_stage_changed)
 	if Settings.changed.is_connected(_on_setting_changed):
 		Settings.changed.disconnect(_on_setting_changed)
-	# A run left from the pause menu keeps its scales and counters, not its height.
+	# A run left from the pause menu counts like a finished one, a new record
+	# included, but it asks for no leaderboard entry.
 	if not run_over:
 		Progress.end_run()
-		GameState.save_if_unsaved()
+		GameState.end_run()
 
 
 func _add_wildlife() -> void:
@@ -306,6 +309,7 @@ func _end_run() -> void:
 	if run_over:
 		return
 	run_over = true
+	Power.set_running(false)
 	player.die()
 	# Back to normal speed before the game-over delay and screen.
 	_apply_game_speed()
@@ -362,8 +366,9 @@ func _on_back_requested() -> void:
 	if _overlay_open(get_tree().root):
 		return
 	if run_over:
-		# Ignored until the game-over panel has appeared.
-		if game_over.visible:
+		# Ignored until the game-over panel has appeared. With the initials
+		# showing, the first press confirms them.
+		if game_over.visible and not game_over.call(&"back_confirms_entry"):
 			AudioManager.play_sfx(&"click")
 			GameState.go_to_menu()
 	elif pause_menu.is_open():

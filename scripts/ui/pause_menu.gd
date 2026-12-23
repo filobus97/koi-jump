@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Runs with process_mode ALWAYS so it keeps working while the tree is paused.
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const Power := preload("res://scripts/ui/power.gd")
 const SETTINGS_PATH := "res://scenes/ui/settings_screen.tscn"
 
 @onready var _root: Control = $Root
@@ -39,6 +40,7 @@ func open() -> void:
 	visible = true
 	_root.visible = true
 	get_tree().paused = true
+	Power.set_running(false)
 	_refresh_sound_text(GameState.sound_on)
 	_resume_button.grab_focus()
 
@@ -51,6 +53,7 @@ func close() -> void:
 		return
 	visible = false
 	get_tree().paused = false
+	Power.set_running(true)
 
 
 func is_open() -> bool:
@@ -63,7 +66,9 @@ func _input(event: InputEvent) -> void:
 		return
 	# _input runs before game.gd's _unhandled_input, so one key press cannot
 	# both close and re-open the menu.
-	if is_open() and InputMap.has_action("pause") and event.is_action_pressed("pause"):
+	# ui_cancel is Esc and the gamepad's B.
+	if is_open() and (event.is_action_pressed("ui_cancel")
+			or (InputMap.has_action("pause") and event.is_action_pressed("pause"))):
 		close()
 		get_viewport().set_input_as_handled()
 

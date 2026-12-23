@@ -80,6 +80,12 @@ func _refresh() -> void:
 	_message.text = TEXT % GameState.break_clock.minutes()
 
 
+## Nothing closes it in the arming time, the Android back button included.
+func close() -> void:
+	if is_armed():
+		super()
+
+
 func _on_close_pressed() -> void:
 	if is_armed():
 		super()

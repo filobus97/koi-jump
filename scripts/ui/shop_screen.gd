@@ -3,21 +3,25 @@ extends "res://scripts/ui/overlay_screen.gd"
 ## catalogue (owned first, then from cheap to dear), and one button to buy or
 ## swim. Golden scales
 ## only. The mystery character stays hidden until it is bought; a secret one is
-## not for sale and shows as "???" until it is owned.
+## not for sale and shows as "???" until it is owned. A later stage stays an ink
+## blot until a run has reached it with that fish.
 
 const Palette := preload("res://scripts/palette.gd")
 const Species := preload("res://scripts/species.gd")
 const KoiArt := preload("res://scripts/koi_art.gd")
 const RippleTex := preload("res://assets/art/koi/fx_ripple.webp")
+const Config := preload("res://scripts/config.gd")
+
+const PondView := preload("res://scripts/ui/pond_view.gd")
 
 const PREVIEW_HEIGHT := 260.0
 const PREVIEW_MARGIN := 12.0
 const PREVIEW_MAX_SCALE := 2.2
 ## Gold shown per stage, as at the height where the stage starts.
 const PREVIEW_GOLD: Array[float] = [0.0, 0.12, 0.3, 0.6, 1.0]
-const ROW_HEIGHT := 88.0
+const ROW_HEIGHT := 92.0
 const ROW_FONT := 30
-const LIST_MIN_HEIGHT := 2.0 * ROW_HEIGHT
+const LIST_MIN_HEIGHT := 176.0
 const LIST_MAX_HEIGHT := 640.0
 ## A second tap sooner than this does not count, so a double tap cannot buy.
 const CONFIRM_ARM_MSEC := 350
@@ -45,6 +49,9 @@ var _next_button: Button = null
 var _stage_label: Label = null
 var _description: Label = null
 var _buy_button: Button = null
+var _pond_button: Button = null
+## The visit to the pond, only there while it is open.
+var _pond: PondView = null
 var _scroll: ScrollContainer = null
 var _rows: Dictionary = {}   # id -> Button
 var _row_box: VBoxContainer = null
@@ -73,6 +80,9 @@ func open() -> void:
 
 func close() -> void:
 	_confirming = false
+	# The Android back button reaches both screens; only the pond closes.
+	if _pond != null:
+		return
 	_end_reveal()
 	if _art != null:
 		_art.set("auto_advance", false)
@@ -97,6 +107,7 @@ func _build() -> void:
 	_art = KoiArt.new()
 	_art.name = "Art"
 	_art.set("auto_advance", false)
+	_art.set("keep_all_stages", false)
 	_preview.add_child(_art)
 	_build_blot()
 
@@ -148,6 +159,25 @@ func _build() -> void:
 	_buy_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_buy_button.pressed.connect(_on_buy_pressed)
 	_content.add_child(_buy_button)
+	_build_pond_button()
+
+
+## Back and "Visit your pond" share the bottom line, so the list keeps its room.
+func _build_pond_button() -> void:
+	var box: Node = _close_button.get_parent()
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(line)
+	box.remove_child(_close_button)
+	line.add_child(_close_button)
+	_close_button.custom_minimum_size.x = 180.0
+	_pond_button = Button.new()
+	_pond_button.name = "PondButton"
+	_pond_button.text = "Visit your pond"
+	_pond_button.custom_minimum_size = Vector2(340, 96)
+	_pond_button.pressed.connect(_on_pond_pressed)
+	line.add_child(_pond_button)
 
 
 ## An ink blot with a question mark, over the water.
@@ -202,10 +232,23 @@ func _refresh() -> void:
 		row.add_theme_font_size_override("font_size", UITheme.scaled(ROW_FONT))
 	var mark: Label = _blot.get_node("Mark")
 	mark.add_theme_color_override("font_color", Color.WHITE if UITheme.high_contrast() else Palette.PAPER)
-	_art.set("auto_advance", true)
+	_art.set("auto_advance", not UITheme.reduced_motion())
+	_pond_button.add_theme_font_size_override("font_size", UITheme.scaled(ROW_FONT))
 	_update()
 	_preview.queue_redraw()
 	_blot.queue_redraw()
+
+
+## The highest stage a run has reached with this fish; 0 is the base form.
+func _seen_stage(id: StringName) -> int:
+	return Progress.seen_stage(id)
+
+
+func _how_to_see(id: StringName) -> String:
+	var metres: int = Config.EVOLUTION_HEIGHTS[_stage]
+	if not Progress.is_owned(id):
+		return "Get this fish, then reach %d m to see it." % metres
+	return "Reach %d m as the %s to see this form." % [metres, Species.short_name_of(id).to_lower()]
 
 
 func _is_hidden(id: StringName) -> bool:
@@ -232,8 +275,9 @@ func _update() -> void:
 		row.set_pressed_no_signal(id == _selected)
 
 	var hidden: bool = _is_hidden(_selected)
-	_art.visible = not hidden
-	_blot.visible = hidden or (_reveal != null and _reveal.is_running())
+	var unseen: bool = not hidden and _stage > _seen_stage(_selected)
+	_art.visible = not hidden and not unseen
+	_blot.visible = hidden or unseen or (_reveal != null and _reveal.is_running())
 	_previous_button.visible = not hidden
 	_next_button.visible = not hidden
 	if hidden:
@@ -243,14 +287,19 @@ func _update() -> void:
 		_description.text = " " if secret else "???"
 		(_blot.get_node("Mark") as Label).text = "???" if secret else "?"
 	else:
-		_art.call("set_variant", _selected)
-		_art.call("set_evolution", _stage, PREVIEW_GOLD[_stage])
-		_place_art()
-		_stage_label.text = "%s\nStage %d of %d" % [Species.stage_name(_selected, _stage),
+		if not unseen:
+			_art.call("set_variant", _selected)
+			_art.call("set_evolution", _stage, PREVIEW_GOLD[_stage])
+			# Drawn once even when it stands still.
+			_art.call("advance", 0.0)
+			_place_art()
+		(_blot.get_node("Mark") as Label).text = "?"
+		_stage_label.text = "%s\nStage %d of %d" % [
+				"???" if unseen else Species.stage_name(_selected, _stage),
 				_stage + 1, KoiArt.STAGE_COUNT]
 		_previous_button.disabled = _stage <= 0
 		_next_button.disabled = _stage >= KoiArt.STAGE_COUNT - 1
-		_description.text = Species.description_of(_selected)
+		_description.text = _how_to_see(_selected) if unseen else Species.description_of(_selected)
 	_update_buy_button()
 	_link_focus()
 
@@ -396,12 +445,17 @@ func _link_focus() -> void:
 	_buy_button.focus_neighbor_top = _buy_button.get_path_to(selected)
 	_buy_button.focus_neighbor_bottom = _buy_button.get_path_to(_close_button)
 	_close_button.focus_neighbor_top = _close_button.get_path_to(_buy_button)
+	_close_button.focus_neighbor_right = _close_button.get_path_to(_pond_button)
+	_pond_button.focus_neighbor_left = _pond_button.get_path_to(_close_button)
+	_pond_button.focus_neighbor_top = _pond_button.get_path_to(_buy_button)
 
 
 # --- Actions ----------------------------------------------------------------------
 
 func _on_row_pressed(id: StringName) -> void:
 	AudioManager.play_sfx(&"click")
+	if id != _selected:
+		_stage = 0
 	_selected = id
 	_confirming = false
 	_end_reveal()
@@ -411,6 +465,7 @@ func _on_row_pressed(id: StringName) -> void:
 func _on_stage_pressed(step: int) -> void:
 	AudioManager.play_sfx(&"click")
 	_stage = clampi(_stage + step, 0, KoiArt.STAGE_COUNT - 1)
+	_end_reveal()
 	_update()
 
 
@@ -436,6 +491,34 @@ func _on_buy_pressed() -> void:
 				_stage = 0
 				_start_reveal()
 	_update()
+
+
+func _on_pond_pressed() -> void:
+	if _pond != null:
+		return
+	AudioManager.play_sfx(&"click")
+	_pond = PondView.new()
+	_pond.name = "PondView"
+	add_child(_pond)
+	_pond.closed.connect(_on_pond_closed)
+	_pond.open()
+
+
+func _on_pond_closed() -> void:
+	_pond.queue_free()
+	# Kept until after this frame's back press has been handled.
+	_forget_pond.call_deferred()
+
+
+func _forget_pond() -> void:
+	_pond = null
+	if visible:
+		_pond_button.grab_focus()
+
+
+func _on_focus_changed(control: Control) -> void:
+	if _pond == null:
+		super(control)
 
 
 func _on_balance_changed(_value: int) -> void:
