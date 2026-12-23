@@ -9,6 +9,8 @@ extends RefCounted
 const STATS: Array[StringName] = [
 	&"bounce", &"lotus", &"charm", &"wet_rock", &"crumble", &"wrap",
 	&"scale", &"height", &"pure_height", &"beat_best", &"runs",
+	# Read from what is owned in the Fish Pond (see Progress).
+	&"fish_bought", &"species_owned", &"mystery_owned",
 ]
 
 ## id, title, description, stat, target, per_run, secret, icon
@@ -64,6 +66,11 @@ const ROWS: Array[Array] = [
 			&"runs", 10, false, false, &"ripple"],
 	[&"runs_50", "The Patient Koi", "Play 50 runs.",
 			&"runs", 50, false, false, &"fish"],
+	# The Fish Pond.
+	[&"first_fish_bought", "A New Friend", "Get a new swimmer in the Fish Pond.",
+			&"fish_bought", 1, false, false, &"fish"],
+	[&"all_species", "Every Fin", "Own the salmon, pufferfish, tuna, swordfish and anglerfish.",
+			&"species_owned", 5, false, false, &"fish"],
 	# Secrets.
 	[&"three_blossoms", "Three Blossoms", "Spring from 3 lotus flowers in one run.",
 			&"lotus", 3, true, true, &"lotus"],
@@ -73,6 +80,8 @@ const ROWS: Array[Array] = [
 			&"charm", 3, true, true, &"charm"],
 	[&"thousand_leaps", "A Thousand Leaps", "Bounce 1000 times in total.",
 			&"bounce", 1000, false, true, &"dragon"],
+	[&"mystery_friend", "Behind the Blot", "Find out who was hiding in the Fish Pond.",
+			&"mystery_owned", 1, false, true, &"star"],
 ]
 
 

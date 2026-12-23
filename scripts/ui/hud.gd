@@ -12,6 +12,7 @@ signal pause_requested
 
 const Config := preload("res://scripts/config.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const Species := preload("res://scripts/species.gd")
 const Medal := preload("res://scripts/ui/medal.gd")
 
 ## Base outer margin in pixels (top margin grows on notched phones).
@@ -185,7 +186,9 @@ func _on_stage_changed(stage: int) -> void:
 	_refresh()
 	if stage <= 0:
 		return
-	_push(PRIORITY_EVOLUTION, "The koi becomes a\n%s!" % GameState.stage_name(stage),
+	var became: String = GameState.stage_name(stage)
+	var fish: String = Species.short_name_of(Progress.equipped_fish()).to_lower()
+	_push(PRIORITY_EVOLUTION, "The %s becomes %s\n%s!" % [fish, Species.article_for(became), became],
 			TIME_EVOLUTION, &"evolution")
 
 

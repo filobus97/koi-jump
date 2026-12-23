@@ -9,7 +9,7 @@ work, dedicated to the public domain under CC0 1.0.
 |---|---|---|
 | `background` | `make_art.py` | skies, scenery, side walls |
 | `wildlife` | `generate.py` (uses `pond_to_summit.py` and `sky_to_deep.py`) | animals and objects in the background |
-| `koi` | `gen.py` | koi and dragon stages, gold masks, effects |
+| `koi` | `gen.py` (koi colours), `species.py` (other Fish Pond characters) | koi and dragon stages, gold masks, effects |
 | `platforms` | `gen.py` | platforms, also high-contrast (`_hc`) versions |
 | `pickups` | `gen.py` | lotus, wind charm, golden scale, halo and sparkle |
 | `brand` | `make_icons.py`, `make_scene.py`, `make_title.py` (shared `brush.py` and `koi.py`) | app icon, main menu, title |
@@ -30,8 +30,9 @@ You need Python 3, Node.js and Playwright with Chromium.
    node tools/render_art.js tools/art/ui assets/art/ui
    ```
 
-   The koi gold masks (`gold_<stage>.png`) must stay PNG (lossless), because the
-   game reads their values as data.
+   The gold masks must stay lossless (`gold_<stage>.png`, and lossless WebP
+   `gold_<stage>_<id>.webp` for the other characters), because the game reads
+   their values as data.
 3. Keep the file names. Some sizes must match constants in the game scripts; the
    source script says which.
 4. Commit the sources and the rendered images together.

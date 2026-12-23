@@ -49,6 +49,17 @@ everything except tilt steering works there.
 - [ ] Score = metres climbed + 25 x golden scales.
 - [ ] A line marks your best height (above 20 m).
 
+**Fish Pond**
+
+- [ ] The list runs from cheap to dear. Every row says its price, "Owned" or
+      "Swimming".
+- [ ] The arrows show all five stages of the selected fish before buying.
+- [ ] Buying needs two taps; a quick double tap does not buy. Too few scales:
+      the button is off and says how many are needed.
+- [ ] The last entry stays hidden (no name, picture or stages) until bought,
+      then appears with a short reveal (none with reduced motion).
+- [ ] The next run, the banner, game over and leaderboard use the chosen fish.
+
 **Menus and saving**
 
 - [ ] Pause with Esc or P and with the HUD button; resume works.
@@ -58,11 +69,12 @@ everything except tilt steering works there.
       and gamepad; Esc closes them.
 - [ ] Every setting applies at once: controls, game speed, high contrast, reduced
       motion, text size, volumes (see [ACCESSIBILITY.md](ACCESSIBILITY.md)).
-- [ ] Sound on/off, settings, high score, leaderboard and achievements persist
-      after restarting the game.
+- [ ] Sound on/off, settings, high score, leaderboard, achievements, owned and
+      equipped fish persist after restarting the game.
 
 The save files are `koi_jump.cfg` (high score, sound), `progress.json` with its
-backup `progress.json.bak` (achievements, leaderboard) and `settings.json`:
+backup `progress.json.bak` (achievements, leaderboard, fish and scales spent)
+and `settings.json`:
 
 | OS | Folder |
 |---|---|
@@ -105,7 +117,8 @@ godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn
 
 It covers scripts and scenes, score and evolution, settings, progress and the
 leaderboard, the menu screens, HUD messages, a bot that climbs, pause, game over
-and name entry, every control mode, game speed, biomes and platform skins.
+and name entry, every control mode, game speed, biomes and platform skins, and
+the Fish Pond (catalogue, buying, saving, damaged files and the run as a fish).
 
 It prints `SMOKE TEST PASSED` and exits with code 0 on success. Any
 `SCRIPT ERROR`, `Parse Error` or `Failed to load script` in the output also
@@ -114,8 +127,8 @@ counts as a failure in CI. It fails by itself after 150 seconds.
 **Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu (also
 wide), all nine biomes, the evolution banner, the wet rock hint, pause, settings
 (also high contrast with large text), achievements, leaderboard, name entry,
-game over, all platforms and pickups, the evolution stages and tall and wide
-windows. It needs a renderer, so do not use `--headless`; on a server run it
+game over, all platforms and pickups, the evolution stages, tall and wide
+windows, the Fish Pond, play as other fish and every fish in every stage. It needs a renderer, so do not use `--headless`; on a server run it
 under xvfb with a large virtual screen. The files go to `$SCREENSHOT_DIR`
 (default `user://screenshots`), and it prints `SCREENSHOTS DONE` on success:
 

@@ -57,6 +57,7 @@ func _ready() -> void:
 	_steering = Steering.new()
 	_steering.name = "Steering"
 	add_child(_steering)
+	_art.set_variant(Progress.equipped_fish())
 	prev_feet_y = feet_y()
 
 
@@ -72,8 +73,9 @@ func reset(start_position: Vector2) -> void:
 	_slip_timer = 0.0
 	_charm_timer = 0.0
 	_clear_input()
-	# A new run starts as a plain koi again.
+	# A new run starts at the first stage again, as the equipped fish.
 	_stage = 0
+	_art.set_variant(Progress.equipped_fish())
 	_art.reset()
 	_art.set_evolution(0, 0.0)
 	prev_feet_y = feet_y()

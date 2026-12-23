@@ -36,10 +36,11 @@ calm pentatonic soundtrack.
   | 300 m | Dragon Koi |
   | 500 m | Dragon |
 
-- **Golden scales:** the main menu shows how many you have collected. Spending
-  them in a shop is planned (see [docs/ROADMAP.md](docs/ROADMAP.md)) and is not
-  in this version.
-- **Achievements:** 27 achievements, four of them secret, with medals on the
+- **Fish Pond:** spend golden scales on who you swim as: the koi in four more
+  colours, then a salmon, pufferfish, tuna, swordfish and anglerfish, and a
+  mystery character. They only look different: same size, physics and score.
+  Stage names follow the fish ("Golden Salmon").
+- **Achievements:** 30 achievements, five of them secret, with medals on the
   achievements screen.
 - **Leaderboard:** the best five climbs on this device. A qualifying run asks for
   three-character initials.
@@ -49,7 +50,7 @@ calm pentatonic soundtrack.
   [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 - Endless, procedurally generated and always climbable; difficulty rises with
   height and is at its maximum at 900 m.
-- Menus: main menu (Play, Leaderboard, Achievements, Settings, Sound), pause menu
+- Menus: main menu (Play, Fish Pond, Leaderboard, Achievements, Settings, Sound), pause menu
   (Resume, Restart, Sound, Settings, Main Menu), and game over with Try Again.
 - Portrait 720x1280 design size that adapts to any screen shape.
 

@@ -7,6 +7,7 @@ extends Node
 ## `sound_on`) are stored with ConfigFile at `Config.SAVE_PATH`.
 
 const Config := preload("res://scripts/config.gd")
+const Species := preload("res://scripts/species.gd")
 
 ## Scenes used by go_to_game() / go_to_menu().
 const GAME_SCENE := "res://scenes/game.tscn"
@@ -148,11 +149,11 @@ func gold_amount() -> float:
 	return clampf(float(height_m) / Config.FULL_GOLD_HEIGHT, 0.0, 1.0)
 
 
-## Name of a stage; -1 means the current stage.
-func stage_name(for_stage: int = -1) -> String:
+## Name of a stage for a fish ("Golden Salmon"). -1 means the current stage,
+## an empty `fish` the equipped one.
+func stage_name(for_stage: int = -1, fish: StringName = &"") -> String:
 	var idx: int = stage if for_stage < 0 else for_stage
-	idx = clampi(idx, 0, Config.EVOLUTION_NAMES.size() - 1)
-	return Config.EVOLUTION_NAMES[idx]
+	return Species.stage_name(Progress.equipped_fish() if fish == &"" else fish, idx)
 
 
 func _recompute_score() -> void:

@@ -1,5 +1,6 @@
 extends Node2D
-## The painted koi: five evolution stages, drawn with the origin at the centre of
+## The painted koi (or another species, or the frog): five evolution stages,
+## drawn with the origin at the centre of
 ## the carp's body, nose up. Used by player.gd and by the menus.
 ##
 ## The body is one texture on a small grid mesh; assets/art/koi/koi.gdshader
@@ -16,30 +17,92 @@ const DropletTex := preload("res://assets/art/koi/fx_droplet.webp")
 
 const BODY_PATH := "res://assets/art/koi/koi_%d_%s.webp"
 const GOLD_PATH := "res://assets/art/koi/gold_%d.png"
+const SPECIES_GOLD_PATH := "res://assets/art/koi/gold_%d_%s.webp"
 
 const STAGE_COUNT := 5
-const VARIANTS: Array[StringName] = [&"kohaku", &"showa", &"asagi", &"ogon", &"tancho"]
+## Koi colours first, then the other species; the order is not the shop's.
+const VARIANTS: Array[StringName] = [&"kohaku", &"showa", &"asagi", &"ogon", &"tancho",
+		&"salmon", &"puffer", &"tuna", &"swordfish", &"angler", &"frog"]
 
 # --- Tunables ----------------------------------------------------------------
 
-## Area covered by each stage's texture (must match tools/art/koi/gen.py).
-const RECTS: Array[Rect2] = [
-	Rect2(-40, -46, 80, 114),
-	Rect2(-44, -46, 88, 136),
-	Rect2(-58, -48, 116, 140),
-	Rect2(-60, -68, 120, 180),
-	Rect2(-68, -82, 136, 262),
-]
-## Shader values per stage, in the order of SHAPE_PARAMS.
+## Body shapes. The koi colours share &"koi"; every other variant has its own.
+## "rects": area covered by each stage's texture (must match tools/art/koi/gen.py
+## and species.py). "shapes": shader values per stage, in the order of SHAPE_PARAMS.
 const SHAPE_PARAMS: Array[StringName] = [&"head_y", &"body_len", &"tail_y", &"tail_len",
 		&"tail_bend", &"sway", &"waves", &"serpent", &"flap", &"body_half"]
-const SHAPES: Array[Array] = [
-	[-35.0, 63.0, 24.0, 30.0, 8.0, 3.5, 3.5, 0.0, 0.16, 14.0],
-	[-36.0, 64.0, 24.0, 50.0, 14.0, 4.0, 3.5, 0.0, 0.16, 15.0],
-	[-37.0, 67.0, 26.0, 52.0, 15.0, 4.0, 3.5, 0.0, 0.17, 16.0],
-	[-40.0, 82.0, 38.0, 58.0, 16.0, 5.0, 4.0, 0.0, 0.16, 17.0],
-	[-24.0, 162.0, 128.0, 40.0, 7.0, 18.0, 7.0, 1.0, 0.09, 14.0],
-]
+const BODIES: Dictionary = {
+	&"koi": {
+		"rects": [Rect2(-40, -46, 80, 114), Rect2(-44, -46, 88, 136), Rect2(-58, -48, 116, 140), Rect2(-60, -68, 120, 180), Rect2(-68, -82, 136, 262)],
+		"shapes": [
+			[-35.0, 63.0, 24.0, 30.0, 8.0, 3.5, 3.5, 0.0, 0.16, 14.0],
+			[-36.0, 64.0, 24.0, 50.0, 14.0, 4.0, 3.5, 0.0, 0.16, 15.0],
+			[-37.0, 67.0, 26.0, 52.0, 15.0, 4.0, 3.5, 0.0, 0.17, 16.0],
+			[-40.0, 82.0, 38.0, 58.0, 16.0, 5.0, 4.0, 0.0, 0.16, 17.0],
+			[-24.0, 162.0, 128.0, 40.0, 7.0, 18.0, 7.0, 1.0, 0.09, 14.0],
+		],
+	},
+	&"salmon": {
+		"rects": [Rect2(-38, -52, 76, 114), Rect2(-40, -53, 80, 126), Rect2(-50, -55, 100, 132), Rect2(-54, -66, 108, 156), Rect2(-68, -86, 136, 266)],
+		"shapes": [
+			[-38.0, 66.0, 24.0, 23.0, 8.0, 3.8, 3.5, 0.0, 0.16, 16.0],
+			[-39.0, 68.0, 25.0, 31.0, 12.0, 4.3, 3.5, 0.0, 0.16, 16.0],
+			[-40.0, 70.0, 26.0, 35.0, 12.0, 4.3, 3.5, 0.0, 0.16, 17.0],
+			[-41.0, 79.0, 34.0, 37.0, 12.0, 4.3, 3.5, 0.0, 0.16, 17.0],
+			[-24.0, 162.0, 128.0, 40.0, 7.0, 18.0, 7.0, 1.0, 0.09, 14.0],
+		],
+	},
+	&"puffer": {
+		"rects": [Rect2(-42, -42, 84, 88), Rect2(-46, -44, 92, 96), Rect2(-52, -46, 104, 100), Rect2(-54, -66, 108, 132), Rect2(-68, -82, 136, 232)],
+		"shapes": [
+			[-30.0, 52.0, 18.0, 14.0, 4.0, 1.8, 3.5, 0.0, 0.16, 30.0],
+			[-31.0, 54.0, 19.0, 20.0, 6.0, 2.3, 3.5, 0.0, 0.16, 31.0],
+			[-31.0, 55.0, 20.0, 22.0, 6.0, 2.3, 3.5, 0.0, 0.16, 31.0],
+			[-33.0, 62.0, 25.0, 24.0, 6.0, 2.3, 3.5, 0.0, 0.16, 31.0],
+			[-24.0, 132.0, 98.0, 40.0, 7.0, 10.0, 7.0, 1.0, 0.09, 27.0],
+		],
+	},
+	&"tuna": {
+		"rects": [Rect2(-42, -46, 84, 112), Rect2(-50, -48, 100, 126), Rect2(-54, -50, 108, 132), Rect2(-58, -64, 116, 160), Rect2(-68, -82, 136, 262)],
+		"shapes": [
+			[-36.0, 66.0, 26.0, 19.0, 7.0, 3.0, 3.5, 0.0, 0.16, 21.0],
+			[-37.0, 68.0, 27.0, 26.0, 10.0, 3.5, 3.5, 0.0, 0.16, 21.0],
+			[-38.0, 70.0, 28.0, 29.0, 10.0, 3.5, 3.5, 0.0, 0.16, 22.0],
+			[-40.0, 80.0, 36.0, 31.0, 10.0, 3.5, 3.5, 0.0, 0.16, 23.0],
+			[-24.0, 162.0, 128.0, 40.0, 7.0, 17.0, 7.0, 1.0, 0.09, 18.0],
+		],
+	},
+	&"swordfish": {
+		"rects": [Rect2(-40, -78, 80, 144), Rect2(-50, -82, 100, 160), Rect2(-52, -84, 104, 166), Rect2(-56, -92, 112, 188), Rect2(-68, -116, 136, 296)],
+		"shapes": [
+			[-33.0, 63.0, 26.0, 22.0, 8.0, 3.2, 3.5, 0.0, 0.16, 15.0],
+			[-34.0, 65.0, 27.0, 30.0, 12.0, 3.7, 3.5, 0.0, 0.16, 15.0],
+			[-35.0, 67.0, 28.0, 33.0, 12.0, 3.7, 3.5, 0.0, 0.16, 15.0],
+			[-37.0, 77.0, 36.0, 36.0, 12.0, 3.7, 3.5, 0.0, 0.16, 16.0],
+			[-24.0, 162.0, 128.0, 40.0, 7.0, 18.0, 7.0, 1.0, 0.09, 14.0],
+		],
+	},
+	&"angler": {
+		"rects": [Rect2(-42, -62, 84, 108), Rect2(-46, -66, 92, 120), Rect2(-52, -70, 104, 126), Rect2(-56, -80, 112, 146), Rect2(-68, -100, 136, 280)],
+		"shapes": [
+			[-31.0, 57.0, 22.0, 18.0, 6.0, 2.4, 3.5, 0.0, 0.16, 27.0],
+			[-32.0, 59.0, 23.0, 25.0, 9.0, 2.9, 3.5, 0.0, 0.16, 28.0],
+			[-33.0, 61.0, 24.0, 29.0, 9.0, 2.9, 3.5, 0.0, 0.16, 28.0],
+			[-35.0, 69.0, 30.0, 31.0, 9.0, 2.9, 3.5, 0.0, 0.16, 29.0],
+			[-24.0, 162.0, 128.0, 40.0, 7.0, 17.0, 7.0, 1.0, 0.09, 18.0],
+		],
+	},
+	&"frog": {
+		"rects": [Rect2(-42, -40, 84, 92), Rect2(-44, -42, 88, 98), Rect2(-52, -44, 104, 102), Rect2(-54, -62, 108, 124), Rect2(-76, -84, 152, 174)],
+		"shapes": [
+			[-31.0, 60.0, 14.0, 30.0, 0.0, 1.0, 1.2, 0.0, 0.06, 24.0],
+			[-31.93, 61.0, 14.0, 30.0, 0.0, 1.0, 1.2, 0.0, 0.06, 24.0],
+			[-32.86, 63.0, 14.0, 30.0, 0.0, 1.0, 1.2, 0.0, 0.06, 24.0],
+			[-33.48, 64.0, 14.0, 30.0, 0.0, 1.0, 1.2, 0.0, 0.06, 24.0],
+			[-40.0, 83.0, 22.0, 40.0, 0.0, 1.6, 1.5, 0.0, 0.06, 33.0],
+		],
+	},
+}
 ## Mesh subdivisions across and along.
 const COLUMNS := 12
 const ROWS := 36
@@ -52,13 +115,18 @@ const MAX_TILT := 0.28
 ## Wobble while slipping.
 const SLIP_WOBBLE := 0.12
 const SLIP_DROPS := 7
+## The frog's hind legs: how far they stretch while rising and tuck after a bounce.
+const KICK_STRETCH := 0.4
+const KICK_TUCK := 0.2
+## Upward speed (px/s) at which the legs are fully stretched.
+const KICK_SPEED := 800.0
 
 ## False when the owner (the player) calls advance() itself.
 var auto_advance := true
 
 # --- Private state -----------------------------------------------------------
 
-static var _meshes: Dictionary = {}   # stage -> ArrayMesh
+static var _meshes: Dictionary = {}   # "body/stage" -> ArrayMesh
 
 var _stage := 0
 var _gold := 0.0
@@ -198,6 +266,7 @@ func advance(delta: float) -> void:
 	_ghost.scale = body_scale
 	_ghost.position = Vector2(_wrap_x, 0.0)
 	_material.set_shader_parameter(&"phase", _time)
+	_material.set_shader_parameter(&"kick", _leg_kick())
 
 	# The effect layers are only redrawn while something is on them.
 	var busy: bool = _charm or _slipping or _flash_t >= 0.0
@@ -216,20 +285,20 @@ func _keep_textures() -> void:
 	var kept: Array[Texture2D] = []
 	for stage in STAGE_COUNT:
 		kept.append(load(BODY_PATH % [stage, _variant]) as Texture2D)
-		kept.append(load(GOLD_PATH % stage) as Texture2D)
+		kept.append(_gold_texture(stage))
 	_kept = kept
 
 
 func _apply_stage() -> void:
 	var texture := load(BODY_PATH % [_stage, _variant]) as Texture2D
-	var mesh: ArrayMesh = _mesh_for(_stage)
+	var mesh: ArrayMesh = _mesh_for(_body_id(), _stage)
 	_body.mesh = mesh
 	_body.texture = texture
 	_ghost.mesh = mesh
 	_ghost.texture = texture
 	for i in SHAPE_PARAMS.size():
-		_material.set_shader_parameter(SHAPE_PARAMS[i], SHAPES[_stage][i])
-	_material.set_shader_parameter(&"gold_tex", load(GOLD_PATH % _stage))
+		_material.set_shader_parameter(SHAPE_PARAMS[i], _shape()[i])
+	_material.set_shader_parameter(&"gold_tex", _gold_texture(_stage))
 	_apply_gold()
 	_apply_look()
 
@@ -238,6 +307,7 @@ func _apply_gold() -> void:
 	# The dragon is always mostly gold; less so where the leaf would hide the variety.
 	var gold: float = _gold
 	if _stage >= 4:
+		# The other species keep their own colours, so only a little leaf.
 		gold = maxf(_gold, 0.9) if _variant == &"kohaku" or _variant == &"ogon" else 0.35
 	_material.set_shader_parameter(&"gold", gold)
 
@@ -246,7 +316,7 @@ func _apply_gold() -> void:
 func _apply_look() -> void:
 	var calm: float = 0.45 if _reduced else 1.0
 	for param in [&"tail_bend", &"sway", &"flap"]:
-		var value: float = SHAPES[_stage][SHAPE_PARAMS.find(param)]
+		var value: float = _shape()[SHAPE_PARAMS.find(param)]
 		_material.set_shader_parameter(param, value * calm)
 	_material.set_shader_parameter(&"shimmer", 0.0 if _reduced else 1.0)
 	_material.set_shader_parameter(&"outline", 1.0 if _contrast else 0.0)
@@ -264,11 +334,36 @@ func _on_setting_changed(_key: StringName) -> void:
 	_read_settings()
 
 
-## A flat grid over the stage's rectangle, built once per stage.
-static func _mesh_for(stage: int) -> ArrayMesh:
-	if _meshes.has(stage):
-		return _meshes[stage]
-	var rect: Rect2 = RECTS[stage]
+func _body_id() -> StringName:
+	return _variant if BODIES.has(_variant) else &"koi"
+
+
+func _shape() -> Array:
+	return BODIES[_body_id()]["shapes"][_stage]
+
+
+func _gold_texture(stage: int) -> Texture2D:
+	if BODIES.has(_variant):
+		return load(SPECIES_GOLD_PATH % [stage, _variant]) as Texture2D
+	return load(GOLD_PATH % stage) as Texture2D
+
+
+## Stretch (+) or tuck (-) of the frog's hind legs; nothing else has any.
+func _leg_kick() -> float:
+	if _variant != &"frog" or _reduced or _stage >= 4:
+		return 0.0
+	var kick: float = clampf(-_velocity.y / KICK_SPEED, 0.0, 1.0) * KICK_STRETCH
+	if _squash_t < SQUASH_TIME:
+		kick = lerpf(-KICK_TUCK, kick, _squash_t / SQUASH_TIME)
+	return kick
+
+
+## A flat grid over the stage's rectangle, built once per body and stage.
+static func _mesh_for(body: StringName, stage: int) -> ArrayMesh:
+	var key := "%s/%d" % [body, stage]
+	if _meshes.has(key):
+		return _meshes[key]
+	var rect: Rect2 = BODIES[body]["rects"][stage]
 	var verts := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
@@ -289,7 +384,7 @@ static func _mesh_for(stage: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_meshes[stage] = mesh
+	_meshes[key] = mesh
 	return mesh
 
 

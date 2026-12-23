@@ -2,6 +2,8 @@ extends "res://scripts/ui/overlay_screen.gd"
 ## The best five climbs on this device. build_table() is shared with the game
 ## over screen.
 
+const Species := preload("res://scripts/species.gd")
+
 const COLUMN_RANK := 56.0
 const COLUMN_NAME := 130.0
 const COLUMN_HEIGHT := 150.0
@@ -54,7 +56,12 @@ static func build_table(entries: Array[Dictionary], highlight: int, detailed: bo
 		if detailed:
 			var stage := Label.new()
 			stage.theme_type_variation = &"SmallLabel"
-			stage.text = "      %s" % GameState.stage_name(int(entry["stage"]))
+			var fish := StringName(str(entry.get("fish", Species.DEFAULT)))
+			var reached: String = GameState.stage_name(int(entry["stage"]), fish)
+			# The dragon has one name, so say which fish it was.
+			if reached == "Dragon" and Species.short_name_of(fish) != "Koi":
+				reached = "Dragon (%s)" % Species.short_name_of(fish)
+			stage.text = "      %s" % reached
 			lines.add_child(stage)
 		table.add_child(row)
 	return table

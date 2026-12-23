@@ -1,6 +1,6 @@
 extends Node
 ## Autoload "Progress": achievements, local best-5 leaderboard, hints already
-## seen and golden scales spent.
+## seen, golden scales spent and the fish bought with them.
 ##
 ## Saved as JSON at SAVE_PATH. Every field is checked when loading, the file is
 ## written to a temp file first and the previous good file is kept as BACKUP_PATH.
@@ -11,9 +11,12 @@ extends Node
 
 signal achievement_unlocked(id: StringName)
 signal balance_changed(balance: int)
+## The equipped fish changed.
+signal fish_changed(id: StringName)
 
 const Config := preload("res://scripts/config.gd")
 const Achievements := preload("res://scripts/achievements.gd")
+const Species := preload("res://scripts/species.gd")
 
 const SAVE_PATH := "user://progress.json"
 const BACKUP_PATH := "user://progress.json.bak"
@@ -42,6 +45,8 @@ var _run: Dictionary = {}          # stat -> value in the current run
 var _board: Array[Dictionary] = []
 var _hints: Array[String] = []
 var _spent: int = 0
+var _owned: Dictionary = {Species.DEFAULT: true}   # id -> true
+var _equipped: StringName = Species.DEFAULT
 
 var _run_active: bool = false
 var _dirty: bool = false
@@ -155,6 +160,13 @@ func unlocked_count() -> int:
 ## Best value on record for the counter behind a definition.
 func _saved_value(def: Dictionary) -> int:
 	var stat: StringName = def["stat"]
+	# The shop counters follow what is owned, so they can never disagree with it.
+	if stat == &"fish_bought":
+		return owned_fish().size() - 1
+	if stat == &"species_owned":
+		return Species.FIVE_FISH.filter(is_owned).size()
+	if stat == &"mystery_owned":
+		return Species.MYSTERY_IDS.filter(is_owned).size()
 	if def["per_run"]:
 		var value: int = int(_best.get(stat, 0))
 		if stat == &"height":
@@ -195,7 +207,7 @@ func _unlock(id: StringName) -> void:
 
 # --- Leaderboard ----------------------------------------------------------------
 
-## Best entries, highest first: {name, score, height_m, stage}.
+## Best entries, highest first: {name, score, height_m, stage, fish}.
 func leaderboard() -> Array[Dictionary]:
 	var copy: Array[Dictionary] = []
 	for entry in _board:
@@ -210,11 +222,14 @@ func qualifies(score: int) -> bool:
 
 
 ## Add a result. Returns its rank (0 = best) or -1 if it did not make the board.
-func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int) -> int:
+## `fish` is the fish of the run; empty means the equipped one.
+func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int,
+		fish: StringName = &"") -> int:
 	if not qualifies(score):
 		return -1
 	last_name = sanitize_name(initials)
-	var entry: Dictionary = _make_entry(last_name, score, height_m, stage)
+	var entry: Dictionary = _make_entry(last_name, score, height_m, stage,
+			_equipped if fish == &"" else fish)
 	# Equal scores keep the older entry above.
 	var rank: int = 0
 	while rank < _board.size() and int(_board[rank]["score"]) >= int(entry["score"]):
@@ -238,12 +253,14 @@ func sanitize_name(raw: String) -> String:
 	return DEFAULT_NAME if out.strip_edges().is_empty() else out
 
 
-func _make_entry(initials: String, score: int, height_m: int, stage: int) -> Dictionary:
+func _make_entry(initials: String, score: int, height_m: int, stage: int,
+		fish: StringName) -> Dictionary:
 	return {
 		"name": initials,
 		"score": clampi(score, 0, MAX_COUNT),
 		"height_m": clampi(height_m, 0, MAX_COUNT),
 		"stage": clampi(stage, 0, Config.EVOLUTION_NAMES.size() - 1),
+		"fish": String(Species.valid_id(fish)),
 	}
 
 
@@ -255,7 +272,8 @@ func _seed_leaderboard() -> void:
 	for i in Config.EVOLUTION_HEIGHTS.size():
 		if GameState.best_height_m >= Config.EVOLUTION_HEIGHTS[i]:
 			stage = i
-	_board.append(_make_entry(DEFAULT_NAME, GameState.high_score, GameState.best_height_m, stage))
+	_board.append(_make_entry(DEFAULT_NAME, GameState.high_score, GameState.best_height_m, stage,
+			Species.DEFAULT))
 	_dirty = true
 
 
@@ -279,7 +297,8 @@ func balance() -> int:
 	return maxi(0, GameState.total_scales - _spent)
 
 
-## For a future shop. False (and nothing changes) if the balance is too small.
+## Spend without getting anything. False (and nothing changes) if the balance
+## is too small.
 func spend(amount: int) -> bool:
 	if amount <= 0 or amount > balance():
 		return false
@@ -287,6 +306,55 @@ func spend(amount: int) -> bool:
 	_dirty = true
 	save_if_dirty()
 	balance_changed.emit(balance())
+	return true
+
+
+# --- Fish -----------------------------------------------------------------------
+
+## Owned fish in shop order. The koi is always there.
+func owned_fish() -> Array[StringName]:
+	var list: Array[StringName] = []
+	for id in Species.ORDER:
+		if _owned.has(id):
+			list.append(id)
+	return list
+
+
+func is_owned(id: StringName) -> bool:
+	return _owned.has(id)
+
+
+func equipped_fish() -> StringName:
+	return _equipped
+
+
+## Pay for a fish and own it, saved at once in one write. False (and nothing
+## changes) if it is unknown, already owned or too expensive.
+func buy(id: StringName) -> bool:
+	if not Species.exists(id) or _owned.has(id):
+		return false
+	var price: int = Species.price_of(id)
+	if price > balance():
+		return false
+	_spent += price
+	_owned[id] = true
+	_dirty = true
+	save_if_dirty()
+	balance_changed.emit(balance())
+	for stat: StringName in [&"fish_bought", &"species_owned", &"mystery_owned"]:
+		_evaluate(stat)
+	return true
+
+
+## Swim as an owned fish. False if it is not owned.
+func equip(id: StringName) -> bool:
+	if not _owned.has(id):
+		return false
+	if id != _equipped:
+		_equipped = id
+		_dirty = true
+		save_if_dirty()
+		fish_changed.emit(id)
 	return true
 
 
@@ -349,6 +417,8 @@ func _reset_fields() -> void:
 	_board.clear()
 	_hints.clear()
 	_spent = 0
+	_owned = {Species.DEFAULT: true}
+	_equipped = Species.DEFAULT
 	_dirty = false
 
 
@@ -380,6 +450,8 @@ func _to_data() -> Dictionary:
 		"last_name": last_name,
 		"hints": _hints,
 		"spent": _spent,
+		"owned": owned_fish().map(func(id: StringName) -> String: return String(id)),
+		"equipped": String(_equipped),
 	}
 
 
@@ -408,8 +480,11 @@ func _apply(data: Dictionary) -> void:
 			var score: int = _to_count(row.get("score"))
 			if not row.get("name") is String or score <= 0:
 				continue
+			# Entries from before the shop have no fish: they were koi.
+			var fish: Variant = row.get("fish")
 			_board.append(_make_entry(sanitize_name(row["name"]), score,
-					_to_count(row.get("height_m")), _to_count(row.get("stage"))))
+					_to_count(row.get("height_m")), _to_count(row.get("stage")),
+					StringName(fish) if fish is String else Species.DEFAULT))
 		_board.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] > b["score"])
 		if _board.size() > BOARD_SIZE:
 			_board.resize(BOARD_SIZE)
@@ -421,7 +496,17 @@ func _apply(data: Dictionary) -> void:
 			if value is String and value.length() <= MAX_HINT_LENGTH \
 					and not _hints.has(value) and _hints.size() < MAX_HINTS:
 				_hints.append(value)
-	_spent = _to_count(data.get("spent"))
+	# Never more than was collected: if the scale count is lost or reset, the
+	# fish stay and new scales count again.
+	_spent = mini(_to_count(data.get("spent")), GameState.total_scales)
+	var owned: Variant = data.get("owned")
+	if owned is Array:
+		for value in owned:
+			if value is String and Species.exists(StringName(value)):
+				_owned[StringName(value)] = true
+	var equipped: Variant = data.get("equipped")
+	if equipped is String and _owned.has(StringName(equipped)):
+		_equipped = StringName(equipped)
 
 
 func _apply_stats(source: Variant, target: Dictionary) -> void:

@@ -8,7 +8,7 @@
 One file per stage and variant (koi_<stage>_<variant>) and one gold-leaf mask
 per stage (gold_<stage>: red = light/dark of a scale, green = the gold amount
 at which that scale appears). Units are game pixels, origin = koi centre.
-The rectangles must match RECTS in scripts/koi_art.gd.
+The rectangles must match BODIES in scripts/koi_art.gd.
 """
 import math
 import os

@@ -22,6 +22,11 @@ const PickupScript := preload("res://scripts/pickup.gd")
 const Steering := preload("res://scripts/steering.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const Species := preload("res://scripts/species.gd")
+const KoiArt := preload("res://scripts/koi_art.gd")
+
+const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const SHOP_SCENE := "res://scenes/ui/shop_screen.tscn"
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const HUD_SCENE := "res://scenes/ui/hud.tscn"
@@ -31,6 +36,7 @@ const OVERLAY_SCENES: Array[String] = [
 	"res://scenes/ui/leaderboard_screen.tscn",
 	"res://scenes/ui/achievements_screen.tscn",
 	"res://scenes/ui/settings_screen.tscn",
+	SHOP_SCENE,
 ]
 const SCENES: Array[String] = [
 	"res://scenes/player.tscn",
@@ -46,6 +52,7 @@ const SCENES: Array[String] = [
 	"res://scenes/ui/leaderboard_screen.tscn",
 	"res://scenes/ui/achievements_screen.tscn",
 	"res://scenes/ui/settings_screen.tscn",
+	SHOP_SCENE,
 	"res://scenes/ui/touch_buttons.tscn",
 	"res://scenes/wildlife.tscn",
 	GAME_SCENE,
@@ -115,6 +122,11 @@ func _run() -> void:
 		_test_settings,
 		_test_progress,
 		_test_screens,
+		_test_catalogue,
+		_test_fish_save,
+		_test_shop,
+		_test_main_menu,
+		_test_fish_in_run,
 		_test_hud,
 		_test_gameplay,
 		_test_tilt,
@@ -451,6 +463,245 @@ func _print_sizes(node: Node, depth: int) -> void:
 		print("%s%s %s %s, minimum %s" % ["  ".repeat(depth), control.get_class(), control.name,
 				control.size, control.get_combined_minimum_size()])
 		_print_sizes(control, depth + 1)
+
+
+# --- Fish Pond ----------------------------------------------------------------------
+
+func _test_catalogue() -> void:
+	print("[smoke] fish catalogue")
+	_fresh_state()
+	_check(Species.ORDER.size() == Species.ENTRIES.size(), "every entry must be in the shop order")
+	_check(Species.ORDER[0] == Species.DEFAULT and Species.price_of(Species.DEFAULT) == 0,
+			"the koi comes first and is free")
+	for i in range(1, Species.ORDER.size()):
+		_check(Species.price_of(Species.ORDER[i]) > Species.price_of(Species.ORDER[i - 1]),
+				"prices must strictly rise, see %s" % Species.ORDER[i])
+	for id in Species.ORDER:
+		_check(KoiArt.VARIANTS.has(id), "koi_art.gd cannot draw %s" % id)
+	var mysteries: Array[StringName] = []
+	for id in Species.ORDER:
+		if Species.is_mystery(id, Progress.owned_fish()):
+			mysteries.append(id)
+	_check(mysteries == [Species.ORDER.back()], "exactly the last entry should be a mystery")
+	_check(Species.stage_name(&"salmon", 1) == "Golden Salmon", "stage name of the salmon")
+	_check(Species.stage_name(&"ogon", 2) == "Whiskered Koi", "koi colours keep the koi names")
+	_check(Species.stage_name(&"frog", 3) == "Dragon Frog", "stage name of the last entry")
+	_check(Species.stage_name(&"tuna", 4) == "Dragon", "the last stage is always the dragon")
+	_check(Species.stage_name(&"nothing", 0) == "Koi", "an unknown fish is a koi")
+	_check(Species.article_for("Angler") == "an" and Species.article_for("Golden Koi") == "a", "a / an")
+
+
+func _test_fish_save() -> void:
+	print("[smoke] buying fish and saving them")
+	_fresh_state()
+	_check(Progress.owned_fish() == [&"kohaku"] and Progress.equipped_fish() == &"kohaku",
+			"a new player has the koi only")
+	var equipped: Array[StringName] = []
+	var on_fish := func(id: StringName) -> void: equipped.append(id)
+	Progress.fish_changed.connect(on_fish)
+
+	GameState.total_scales = 99
+	_check(not Progress.buy(&"salmon") and not Progress.is_owned(&"salmon")
+			and Progress.balance() == 99, "too few scales must buy nothing")
+	_check(not Progress.equip(&"salmon") and Progress.equipped_fish() == &"kohaku",
+			"an unowned fish cannot be equipped")
+	_check(not Progress.buy(&"nothing") and not Progress.equip(&"nothing"), "unknown ids are refused")
+	GameState.total_scales = 5000
+	_check(not Progress.buy(&"kohaku"), "the koi is already owned")
+	_check(Progress.buy(&"salmon") and Progress.balance() == 4900, "buying the salmon costs 100")
+	_check(not Progress.buy(&"salmon") and Progress.balance() == 4900, "a fish is paid for once")
+	_check(Progress.is_unlocked(&"first_fish_bought"), "the first purchase is an achievement")
+	_check(Progress.equip(&"salmon") and Progress.equip(&"salmon") and equipped == [&"salmon"],
+			"equip() should report one change")
+	Progress.fish_changed.disconnect(on_fish)
+	Progress.load_data()
+	_check(Progress.is_owned(&"salmon") and Progress.equipped_fish() == &"salmon"
+			and Progress.balance() == 4900, "the purchase was not saved")
+
+	for id in Species.FIVE_FISH:
+		Progress.buy(id)
+	_check(Progress.is_unlocked(&"all_species"), "the five fish are an achievement")
+	_check(not Progress.is_unlocked(&"mystery_friend"), "the secret came too early")
+	_check(Progress.buy(&"frog") and Progress.is_unlocked(&"mystery_friend"), "the secret achievement")
+
+	# A save from before the shop.
+	_fresh_state()
+	GameState.total_scales = 100
+	_write_text(Progress.SAVE_PATH,
+			'{"version": 1, "spent": 10, "board": [{"name": "OLD", "score": 50, "height_m": 40, "stage": 1}]}')
+	Progress.load_data()
+	_check(Progress.balance() == 90 and Progress.owned_fish() == [&"kohaku"]
+			and Progress.equipped_fish() == &"kohaku", "an old save should load")
+	_check(Progress.leaderboard().size() == 1 and str(Progress.leaderboard()[0]["fish"]) == "kohaku",
+			"an old leaderboard entry counts as a koi")
+
+	# Damaged values.
+	_write_text(Progress.SAVE_PATH, '{"owned": ["salmon", 5, null, "nope", ["x"]], "equipped": "frog",'
+			+ ' "board": [{"name": "A", "score": 5, "fish": 7}]}')
+	Progress.load_data()
+	_check(Progress.owned_fish() == [&"kohaku", &"salmon"] and Progress.equipped_fish() == &"kohaku",
+			"bad ids should be ignored and an unowned fish not equipped")
+	_check(str(Progress.leaderboard()[0]["fish"]) == "kohaku", "a bad fish on the board")
+	_write_text(Progress.SAVE_PATH, '{"owned": "frog", "equipped": 3, "spent": 999999}')
+	Progress.load_data()
+	_check(Progress.owned_fish() == [&"kohaku"] and Progress.equipped_fish() == &"kohaku",
+			"wrong types should give the koi")
+	GameState.total_scales += 5
+	_check(Progress.balance() == 5, "spent must not exceed the scales collected")
+	_fresh_state()
+
+
+func _test_shop() -> void:
+	print("[smoke] Fish Pond screen")
+	for text_scale in [1.0, 1.3]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", text_scale)
+		Settings.set_value(&"high_contrast", text_scale > 1.0)
+		Settings.set_value(&"reduced_motion", text_scale > 1.0)
+		GameState.total_scales = 1000
+		var screen: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
+		add_child(screen)
+		screen.call("open")
+		await _frames(4)
+		var panel: Node = screen.find_child("Panel", true, false)
+		var buy: Button = screen.find_child("BuyButton", true, false)
+		var previous: Button = screen.find_child("PreviousStage", true, false)
+		var next: Button = screen.find_child("NextStage", true, false)
+		var art: Node2D = screen.find_child("Art", true, false)
+		var blot: Control = screen.find_child("Blot", true, false)
+		_check(get_viewport().gui_get_focus_owner() == screen.find_child("Fish_kohaku", true, false),
+				"the swimming fish should have the focus")
+		for button: Control in screen.find_children("*", "BaseButton", true, false):
+			_check(button.size.y >= MIN_TARGET - 0.5, "a shop button is only %d px high" % int(button.size.y))
+
+		# The mystery: no name anywhere, no picture, no stages.
+		_press_row(screen, &"frog")
+		await _frames(3)
+		_check(not art.visible and blot.visible, "the mystery should be an ink blot")
+		_check(not previous.visible and not next.visible, "the mystery has no stage preview")
+		_check(art.get("_variant") != &"frog", "the mystery must not be loaded into the preview")
+		_check_name_hidden(screen, "frog")
+		_check_panel_fits(panel, "the mystery in the shop at text size %.2f" % text_scale)
+		buy.pressed.emit()
+		_check(buy.text == "Tap again to buy", "the first tap should ask for a second")
+		_check_name_hidden(screen, "frog")
+		buy.pressed.emit()
+		_check(not Progress.is_owned(&"frog"), "a double tap must not buy")
+		if not await _arm():
+			return
+		buy.pressed.emit()
+		_check(Progress.is_owned(&"frog") and Progress.equipped_fish() == &"frog"
+				and Progress.balance() == 100, "the second tap should buy and equip")
+		_check(art.visible and previous.visible and art.get("_variant") == &"frog",
+				"buying should reveal the mystery")
+		_check(blot.visible == (text_scale == 1.0), "a short reveal, none with reduced motion")
+		if not await _wait_until(func() -> bool: return not blot.visible, "the reveal to end"):
+			return
+		for i in KoiArt.STAGE_COUNT:
+			next.pressed.emit()
+		var stage_label: Label = screen.find_child("StageName", true, false)
+		_check(next.disabled and stage_label.text.begins_with("Dragon"), "the preview ends at the dragon")
+		await _frames(2)
+		_check_panel_fits(panel, "the shop at text size %.2f" % text_scale)
+
+		# Too dear, then owned.
+		_press_row(screen, &"angler")
+		_check(buy.disabled and buy.text == "Needs 600 scales", "too poor: the button says what is needed")
+		_press_row(screen, &"kohaku")
+		_check(not buy.disabled and buy.text == "Swim as this", "an owned fish can be chosen")
+		buy.pressed.emit()
+		_check(Progress.equipped_fish() == &"kohaku" and buy.disabled, "Swim as this should equip")
+
+		_action(&"ui_cancel", true)
+		_action(&"ui_cancel", false)
+		_check(not screen.call("is_open"), "ui_cancel should close the shop")
+		screen.queue_free()
+		await _frames(2)
+
+		# Still revealed after a reload.
+		Progress.load_data()
+		_check(Progress.is_owned(&"frog") and not Species.is_mystery(&"frog", Progress.owned_fish()),
+				"the reveal should last after a reload")
+	_fresh_state()
+
+
+func _press_row(screen: Node, id: StringName) -> void:
+	var row: Button = screen.find_child("Fish_%s" % id, true, false)
+	row.pressed.emit()
+
+
+## Waits long enough for a second tap on "Buy" to count.
+func _arm() -> bool:
+	var from: int = Time.get_ticks_msec()
+	return await _wait_until(func() -> bool: return Time.get_ticks_msec() - from >= 450,
+			"the buy button to arm")
+
+
+## No visible text or tooltip may contain `word`.
+func _check_name_hidden(screen: Node, word: String) -> void:
+	for node: Node in screen.find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree():
+			continue
+		var text: String = control.tooltip_text
+		if control is Label:
+			text += " " + (control as Label).text
+		elif control is Button:
+			text += " " + (control as Button).text
+		_check(not text.containsn(word), "the mystery is named: " + text)
+
+
+func _test_main_menu() -> void:
+	print("[smoke] main menu and Fish Pond")
+	for text_scale in [1.0, 1.3]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", text_scale)
+		var menu: Control = (load(MENU_SCENE) as PackedScene).instantiate()
+		add_child(menu)
+		await _frames(4)
+		var title: Control = menu.get_node("%Title")
+		var column: Control = menu.get_node("%Menu")
+		_check(column.position.y >= title.position.y + title.size.y - 1.0
+				and column.position.y + column.size.y <= menu.size.y + 0.5,
+				"the menu does not fit at text size %.2f" % text_scale)
+		var button: Button = menu.get_node("%ShopButton")
+		_check(button.is_visible_in_tree() and button.size.y >= MIN_TARGET, "the Fish Pond button")
+		button.pressed.emit()
+		var screen: Node = menu.get_node_or_null("ShopScreen")
+		_check(screen != null and screen.call("is_open"), "the button should open the Fish Pond")
+		if _failed:
+			return
+		await _frames(2)
+		menu.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+		await _frames(3)
+		_check(not screen.call("is_open"), "back should close the shop")
+		_check(get_viewport().gui_get_focus_owner() == button, "the focus should return to Fish Pond")
+		menu.queue_free()
+		await _frames(2)
+	_fresh_state()
+
+
+func _test_fish_in_run() -> void:
+	print("[smoke] swimming as the equipped fish")
+	_fresh_state()
+	GameState.total_scales = 100
+	_check(Progress.buy(&"salmon") and Progress.equip(&"salmon"), "could not get the salmon")
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_check(_game.get_player().get_node("Art").get("_variant") == &"salmon",
+			"the player should be the salmon")
+	_check(GameState.stage_name() == "Salmon" and GameState.stage_name(1) == "Golden Salmon",
+			"stage names should follow the fish")
+	var hud: Node = _game.get_node("HUD")
+	GameState.set_height(float(Config.EVOLUTION_HEIGHTS[1]))
+	var current: Dictionary = hud.get("_current")
+	_check(str(current.get("text", "")) == "The salmon becomes a\nGolden Salmon!",
+			"the banner should name the salmon")
+	Progress.add_leaderboard_entry("FIN", 500, 400, 3)
+	Progress.load_data()
+	_check(str(Progress.leaderboard()[0]["fish"]) == "salmon", "the board should remember the fish")
+	await _end_game()
+	_fresh_state()
 
 
 # --- HUD ----------------------------------------------------------------------------

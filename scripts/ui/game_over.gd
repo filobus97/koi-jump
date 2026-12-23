@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const Config := preload("res://scripts/config.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const Species := preload("res://scripts/species.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
 const Leaderboard := preload("res://scripts/ui/leaderboard_screen.gd")
 
@@ -48,7 +49,8 @@ func _notification(what: int) -> void:
 
 ## Fills in the results from GameState and shows the overlay.
 func show_results() -> void:
-	_title.text = "New record!" if GameState.new_record else "The koi falls back..."
+	var fish: String = Species.short_name_of(Progress.equipped_fish()).to_lower()
+	_title.text = "New record!" if GameState.new_record else "The %s falls back..." % fish
 	_score_label.text = str(GameState.score)
 	_height_label.text = "Height: %d m" % GameState.height_m
 	_scales_label.text = "Golden scales: %d  (+%d)" % [GameState.scales, GameState.scales * Config.SCALE_SCORE]

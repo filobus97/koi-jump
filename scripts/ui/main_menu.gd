@@ -22,6 +22,7 @@ const PETAL := "res://assets/art/brand/petal.webp"
 const LEADERBOARD_SCENE := "res://scenes/ui/leaderboard_screen.tscn"
 const ACHIEVEMENTS_SCENE := "res://scenes/ui/achievements_screen.tscn"
 const SETTINGS_SCENE := "res://scenes/ui/settings_screen.tscn"
+const SHOP_SCENE := "res://scenes/ui/shop_screen.tscn"
 
 ## Painting sizes in game units (the textures are larger).
 const FALLS_SIZE := Vector2(720, 840)
@@ -46,6 +47,7 @@ const COLUMN_WIDTH := 656.0
 @onready var _hint_box: PanelContainer = %HintBox
 @onready var _hint: Label = %Hint
 @onready var _play_button: Button = %PlayButton
+@onready var _shop_button: Button = %ShopButton
 @onready var _leaderboard_button: Button = %LeaderboardButton
 @onready var _achievements_button: Button = %AchievementsButton
 @onready var _settings_button: Button = %SettingsButton
@@ -91,6 +93,7 @@ func _ready() -> void:
 	_play_button.pressed.connect(_on_play_pressed)
 	_sound_button.pressed.connect(_on_sound_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
+	_setup_screen_button(_shop_button, SHOP_SCENE)
 	_setup_screen_button(_leaderboard_button, LEADERBOARD_SCENE)
 	_setup_screen_button(_achievements_button, ACHIEVEMENTS_SCENE)
 	_setup_screen_button(_settings_button, SETTINGS_SCENE)
@@ -297,8 +300,8 @@ func _style() -> void:
 	theme = UITheme.make_theme()
 
 	_play_button.add_theme_font_size_override("font_size", UITheme.scaled(58))
-	for button: Button in [_leaderboard_button, _achievements_button, _settings_button,
-			_sound_button, _quit_button]:
+	for button: Button in [_shop_button, _leaderboard_button, _achievements_button,
+			_settings_button, _sound_button, _quit_button]:
 		button.add_theme_font_size_override("font_size", UITheme.scaled(29))
 
 	var high: bool = _flag(&"high_contrast")

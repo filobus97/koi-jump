@@ -21,6 +21,8 @@ const PlatformScript := preload("res://scripts/platform.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const Species := preload("res://scripts/species.gd")
+const KoiArt := preload("res://scripts/koi_art.gd")
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
@@ -129,6 +131,13 @@ func _run() -> void:
 	if not _failed:
 		await _set_window_size(WIDE_SIZE)
 		await _shot_start("screenshot-24-game-wide.png")
+	if not _failed:
+		await _set_window_size(NORMAL_SIZE)
+		await _shot_shop()
+	if not _failed:
+		await _shot_fish_game()
+	if not _failed:
+		await _shot_fish_grid()
 	if not _failed:
 		await _clear()
 	_finish()
@@ -285,6 +294,114 @@ func _shot_game_over() -> void:
 	var ok_button: Button = entry.get("ok_button")
 	ok_button.pressed.emit()
 	await _capture("screenshot-20-game-over.png")
+
+
+## The Fish Pond: a fish to buy, an owned one, the mystery before and after,
+## and high contrast with large text.
+func _shot_shop() -> void:
+	_set_shop_progress()
+	var screen: Node = await _open_shop()
+	_pick(screen, &"tuna")
+	await _capture("screenshot-25-shop.png")
+	_pick(screen, &"salmon")
+	await _capture("screenshot-26-shop-owned.png")
+	_pick(screen, &"frog")
+	await _capture("screenshot-27-shop-mystery.png")
+	var buy: Button = screen.find_child("BuyButton", true, false)
+	buy.pressed.emit()
+	# A second tap right away is ignored.
+	var armed_at: int = Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < armed_at:
+		await get_tree().process_frame
+	buy.pressed.emit()
+	var blot: Control = screen.find_child("Blot", true, false)
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+	while blot.visible:
+		if Time.get_ticks_msec() > deadline:
+			_fail("the reveal did not end")
+			return
+		await get_tree().process_frame
+	await _capture("screenshot-28-shop-revealed.png")
+
+	Settings.set_value(&"high_contrast", true)
+	Settings.set_value(&"text_scale", 1.3)
+	_set_shop_progress()
+	screen = await _open_shop()
+	_pick(screen, &"swordfish")
+	await _capture("screenshot-29-shop-high-contrast-large.png")
+	Settings.reset_to_defaults()
+
+
+func _set_shop_progress() -> void:
+	_set_sample_records()
+	GameState.total_scales = 1300
+	Progress.buy(&"ogon")
+	Progress.buy(&"salmon")
+
+
+func _open_shop() -> Node:
+	await _clear()
+	var menu: Node = _add_scene(MENU_SCENE)
+	await _frames(3)
+	var button: Button = menu.get_node("%ShopButton")
+	button.pressed.emit()
+	await _frames(5)
+	return menu.get_node("ShopScreen")
+
+
+## Selects a row and scrolls the list to it.
+func _pick(screen: Node, id: StringName) -> void:
+	var row: Button = screen.find_child("Fish_%s" % id, true, false)
+	row.pressed.emit()
+	row.grab_focus()
+
+
+## A run as the salmon low down, and as a tuna's dragon higher up.
+func _shot_fish_game() -> void:
+	var shots: Array[Array] = [[&"salmon", 80, "screenshot-30-game-salmon.png"],
+			[&"tuna", 580, "screenshot-31-game-tuna-dragon.png"]]
+	for shot in shots:
+		if _failed:
+			return
+		await _clear()
+		_fresh_state()
+		GameState.total_scales = 1000
+		Progress.buy(shot[0])
+		Progress.equip(shot[0])
+		var game: Node = _start_game_at(shot[1])
+		await _play(game, PLAY_FRAMES)
+		await _freeze(game)
+		var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
+		holder.visible = false
+		await _capture(shot[2])
+	_fresh_state()
+
+
+## Every swimmer (rows) in all five stages (columns).
+func _shot_fish_grid() -> void:
+	await _clear()
+	var stage: Node2D = _new_stage()
+	# The names take the left edge.
+	var names_width := 150.0
+	var column_width: float = (Config.WORLD_WIDTH - names_width) / float(KoiArt.STAGE_COUNT)
+	var row_height: float = 1240.0 / float(Species.ORDER.size())
+	for row in Species.ORDER.size():
+		var id: StringName = Species.ORDER[row]
+		var y: float = -620.0 + row_height * (float(row) + 0.5)
+		for column in KoiArt.STAGE_COUNT:
+			var art: Node2D = KoiArt.new()
+			art.set("auto_advance", false)
+			stage.add_child(art)
+			art.call("set_variant", id)
+			art.call("set_evolution", column, float(column) / float(KoiArt.STAGE_COUNT - 1))
+			var body: StringName = id if KoiArt.BODIES.has(id) else &"koi"
+			var rect: Rect2 = KoiArt.BODIES[body]["rects"][column]
+			var fit: float = minf((column_width - 8.0) / rect.size.x, (row_height - 4.0) / rect.size.y)
+			art.scale = Vector2(fit, fit)
+			var x: float = names_width + column_width * (float(column) + 0.5)
+			art.position = Vector2(x, y) - rect.get_center() * fit
+		_add_label(stage, Species.name_of(id), Vector2(names_width * 0.5, y - 14.0))
+	await _capture("screenshot-32-fish-stages.png")
 
 
 # --- Sample data ---------------------------------------------------------------

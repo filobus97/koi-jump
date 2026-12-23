@@ -1,0 +1,82 @@
+extends RefCounted
+## The catalogue of the Fish Pond shop (data only): every swimmer the player can
+## be. All are cosmetic: same size, physics, score and evolution heights.
+## Progress (autoload) keeps what is owned; koi_art.gd draws the ids listed here.
+##
+## To add an entry, append it to ORDER with a price above the last one. The last
+## entry is always the mystery character, so the previous one then shows openly.
+## A new mystery also goes into MYSTERY_IDS.
+
+const Config := preload("res://scripts/config.gd")
+
+## Always owned, and used when an id is unknown.
+const DEFAULT := &"kohaku"
+
+## Shop order, cheapest first.
+const ORDER: Array[StringName] = [&"kohaku", &"ogon", &"asagi", &"showa", &"tancho",
+		&"salmon", &"puffer", &"tuna", &"swordfish", &"angler", &"frog"]
+## The fish of the "own them all" achievement. Fixed: later entries do not count.
+const FIVE_FISH: Array[StringName] = [&"salmon", &"puffer", &"tuna", &"swordfish", &"angler"]
+## Characters that are or were the mystery, for the secret achievement.
+const MYSTERY_IDS: Array[StringName] = [&"frog"]
+
+## id -> name, short name (used in stage names), price in golden scales, description.
+const ENTRIES := {
+	&"kohaku": ["Koi", "Koi", 0, "The red and white climber."],
+	&"ogon": ["Golden Ogon", "Koi", 30, "A koi of plain, warm gold."],
+	&"asagi": ["Blue Asagi", "Koi", 40, "Blue scales over a red belly."],
+	&"showa": ["Black Showa", "Koi", 50, "Ink black with red and white."],
+	&"tancho": ["Red-cap Tancho", "Koi", 60, "White, with one red sun."],
+	&"salmon": ["Salmon", "Salmon", 100, "Born to leap up waterfalls."],
+	&"puffer": ["Pufferfish", "Puffer", 175, "Round, spiny and pleased."],
+	&"tuna": ["Tuna", "Tuna", 275, "A sleek swimmer of open seas."],
+	&"swordfish": ["Swordfish", "Swordfish", 400, "A long bill that points the way."],
+	&"angler": ["Anglerfish", "Angler", 600, "Brings a little lamp to the dark."],
+	&"frog": ["Frog", "Frog", 900, "Not a fish, and proud to climb."],
+}
+
+
+static func exists(id: StringName) -> bool:
+	return ENTRIES.has(id)
+
+
+## `id`, or the default if it is unknown.
+static func valid_id(id: StringName) -> StringName:
+	return id if ENTRIES.has(id) else DEFAULT
+
+
+static func name_of(id: StringName) -> String:
+	return ENTRIES[valid_id(id)][0]
+
+
+static func short_name_of(id: StringName) -> String:
+	return ENTRIES[valid_id(id)][1]
+
+
+static func price_of(id: StringName) -> int:
+	return ENTRIES[valid_id(id)][2]
+
+
+static func description_of(id: StringName) -> String:
+	return ENTRIES[valid_id(id)][3]
+
+
+## The last entry of the catalogue.
+static func mystery_id() -> StringName:
+	return ORDER[ORDER.size() - 1]
+
+
+## True while the shop must not show who `id` is: the last entry, not yet owned.
+static func is_mystery(id: StringName, owned: Array[StringName]) -> bool:
+	return id == mystery_id() and not owned.has(id)
+
+
+## "Salmon", "Golden Salmon", ... "Dragon"; the koi names are in Config.
+static func stage_name(id: StringName, stage: int) -> String:
+	var index: int = clampi(stage, 0, Config.EVOLUTION_NAMES.size() - 1)
+	return Config.EVOLUTION_NAMES[index].replace("Koi", short_name_of(id))
+
+
+## "a" or "an", for the word that follows.
+static func article_for(word: String) -> String:
+	return "an" if not word.is_empty() and "aeiou".contains(word.left(1).to_lower()) else "a"

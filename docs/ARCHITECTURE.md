@@ -23,6 +23,7 @@ scenes/                  .tscn scenes (small; most behaviour lives in scripts)
   ui/main_menu.tscn      Main scene
   ui/hud.tscn  ui/pause_menu.tscn  ui/game_over.tscn
   ui/leaderboard_screen.tscn  ui/achievements_screen.tscn  ui/settings_screen.tscn
+  ui/shop_screen.tscn    The Fish Pond
   ui/touch_buttons.tscn  On-screen left / right buttons
 scripts/                 .gd scripts, mirroring scenes/
   config.gd              Shared gameplay constants
@@ -32,13 +33,14 @@ scripts/                 .gd scripts, mirroring scenes/
   koi_art.gd             The painted koi
   wildlife.gd            Spawner for the creatures in wildlife.tscn
   achievements.gd        Achievement definitions (data only)
+  species.gd             Fish Pond catalogue (data only)
   game.gd  player.gd  platform.gd  pickup.gd  level_generator.gd
   background.gd  foreground_overlay.gd
   effects/               splash.gd, best_marker.gd (record line)
   ui/                    Menus, HUD, overlay screens, name entry, medal, touch buttons, ui_theme.gd
   autoload/game_state.gd     Autoload "GameState": score, save file, input actions
   autoload/settings.gd       Autoload "Settings": comfort and accessibility options
-  autoload/progress.gd       Autoload "Progress": achievements, top five, hints
+  autoload/progress.gd       Autoload "Progress": achievements, top five, hints, owned fish
   autoload/audio_manager.gd  Autoload "AudioManager": music and sound effects
 assets/art/              Painted art, one folder per area (see assets/art/README.md)
 assets/audio/            Generated CC0 sound effects and music (.wav)
@@ -69,7 +71,7 @@ docs/                    Documentation
   test. This is cheap, deterministic and tunnelling-proof.
 - **Art is painted.** Scripts load the textures in `assets/art/<area>/` by name
   (`preload()` or `load()`). The names and sizes that must match a script are
-  listed in the generator and in the script's comments, for example `RECTS` in
+  listed in the generator and in the script's comments, for example `BODIES` in
   `koi_art.gd` and `MARGIN`, `ART_TOP`, `ART_HEIGHT` and `CUTS` in `platform.gd`.
 - **Input actions** `move_left`, `move_right` and `pause` (keys, joypad button,
   left stick) are registered in code by `GameState` at start-up, together with
@@ -148,7 +150,8 @@ func set_height(meters: float) -> void    # only ever increases height_m
 func add_scales(amount: int = 1) -> void
 func end_run() -> void                    # updates high score + saves
 func gold_amount() -> float               # 0..1, how golden the koi is
-func stage_name(for_stage: int = -1) -> String   # -1 = current stage
+func stage_name(for_stage: int = -1, fish: StringName = &"") -> String
+                                          # -1 = current stage, &"" = equipped fish
 func set_sound_on(on: bool) -> void       # mutes the Master bus, saves, emits
 func toggle_sound() -> void
 func save_if_unsaved() -> void            # saves only if scales changed since the last save
@@ -185,11 +188,16 @@ The `Music` and `SFX` audio buses are created by `Settings` on start-up.
 ### Autoload `Progress` (`scripts/autoload/progress.gd`, extends `Node`)
 
 Stored as JSON in `user://progress.json`, with the previous good file kept as
-`user://progress.json.bak`. Holds achievements, the top five and hints already seen.
+`user://progress.json.bak`. Holds achievements, the top five, hints already seen,
+the golden scales spent, the owned fish and the equipped one. On load, unknown ids
+are ignored, the equipped fish must be owned, the koi is always owned and `spent`
+is never more than the scales collected. So after `GameState.reset_progress()` the
+fish stay and new scales count again from the next start.
 
 ```gdscript
 signal achievement_unlocked(id: StringName)
 signal balance_changed(balance: int)
+signal fish_changed(id: StringName)       # the equipped fish changed
 
 func begin_run() -> void                  # called by game.gd at the start of a run
 func end_run() -> void                    # counts the run if the koi gained height; saves
@@ -197,18 +205,37 @@ func record(event: StringName, amount: int = 1) -> void   # &"height" takes metr
 func all_achievements() -> Array[Dictionary]
 func is_unlocked(id: StringName) -> bool
 func progress_of(id: StringName) -> int
-func leaderboard() -> Array[Dictionary]   # {name, score, height_m, stage}, highest first
+func leaderboard() -> Array[Dictionary]   # {name, score, height_m, stage, fish}, highest first
 func qualifies(score: int) -> bool
-func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int) -> int   # rank, or -1
+func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int,
+        fish: StringName = &"") -> int    # rank, or -1; &"" = equipped fish
 func sanitize_name(raw: String) -> String # up to 3 of A-Z, 0-9, space; blank becomes "KOI"
 func has_seen_hint(id: StringName) -> bool
 func mark_hint_seen(id: StringName) -> void
 func balance() -> int                     # golden scales collected and not yet spent
+func owned_fish() -> Array[StringName]    # in shop order, always with the koi
+func is_owned(id: StringName) -> bool
+func equipped_fish() -> StringName
+func buy(id: StringName) -> bool          # pays and owns, saved in one write
+func equip(id: StringName) -> bool        # owned fish only
 ```
 
 `record()` accepts the counters listed in `STATS` in `scripts/achievements.gd`.
-The 27 achievements are defined as rows in the same file. `spend(amount)`
-exists for the planned shop (see `docs/ROADMAP.md`); no game screen calls it yet.
+The 30 achievements are defined as rows in the same file; the three shop counters
+are read from the owned fish. `spend(amount)` takes scales without giving anything
+and is not used by any screen.
+
+### Fish catalogue (`scripts/species.gd`)
+
+`ORDER` lists the ids from cheap to dear (prices must strictly rise) and
+`ENTRIES` holds name, short name, price and description. Static helpers:
+`name_of`, `short_name_of`, `price_of`, `description_of`, `stage_name(id, stage)`,
+`article_for(word)`, `mystery_id()` and `is_mystery(id, owned)`.
+
+The **last** entry of `ORDER` is the mystery character: until it is owned, the
+shop shows no name, picture, description or stages. To add one, append it with a
+higher price, add it to `MYSTERY_IDS` (secret achievement) and add its art to
+`koi_art.gd`; the previous last entry then shows openly. `FIVE_FISH` is fixed.
 
 ### Autoload `AudioManager` (`scripts/autoload/audio_manager.gd`, extends `Node`)
 
@@ -284,7 +311,10 @@ Buttons mode, and only while the koi can steer.
 
 The body is one texture on a small mesh, bent by `assets/art/koi/koi.gdshader`.
 Textures are `koi_<stage>_<variant>.webp` (variant `kohaku` by default) and the
-gold masks `gold_<stage>.png`.
+gold masks `gold_<stage>.png`. `VARIANTS` must hold every id of `species.gd`.
+The koi colours share the `&"koi"` entry of `BODIES` (texture rectangles and
+shader values per stage); every other character has its own entry and gold masks
+`gold_<stage>_<id>.webp`. The shop preview and the screenshots read `BODIES`.
 
 ```gdscript
 func set_evolution(stage: int, gold: float) -> void   # stage 0..4, gold 0..1
@@ -407,7 +437,7 @@ the record is above 20 m. Decoration only.
 ### UI
 
 - `scenes/ui/main_menu.tscn` – root `Control`, `scripts/ui/main_menu.gd`. Play,
-  Leaderboard, Achievements, Settings, Sound and Quit (desktop only). Shows the
+  Fish Pond, Leaderboard, Achievements, Settings, Sound and Quit (desktop only). Shows the
   best height, the high score and the golden scale balance.
 - `scenes/ui/hud.tscn` – root `CanvasLayer` layer 10, `scripts/ui/hud.gd`.
   `signal pause_requested`, `show_hint(id, text)`, `show_biome(biome_name)`.
@@ -421,7 +451,8 @@ the record is above 20 m. Decoration only.
   Asks for initials when the score makes the top five, then shows the table,
   achievements unlocked this run, Try Again and Main Menu.
 - `scripts/ui/overlay_screen.gd` – base class of the full-screen screens:
-  `open()`, `close()`, `is_open()` and `signal closed`. Its three subclasses,
+  `open()`, `close()`, `is_open()` and `signal closed`. Its four subclasses,
+  `shop_screen.tscn` (the Fish Pond),
   `leaderboard_screen.tscn` (`static func build_table(entries, highlight, detailed)`),
   `achievements_screen.tscn` and `settings_screen.tscn`, are `CanvasLayer`s at
   layer 30 with `process_mode = ALWAYS`.

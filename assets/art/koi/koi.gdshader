@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// Bends the painted koi / dragon (a small grid mesh, vertices in game pixels),
+// Bends the painted koi / fish / frog / dragon (a small grid mesh, vertices in game pixels),
 // flutters its fins, grows the gold leaf and draws a light rim round the ink
 // contour (a heavier dark and light outline for high contrast).
 
@@ -16,6 +16,7 @@ uniform float waves = 3.5;        // radians of wave along the body
 uniform float serpent = 0.0;      // 1 = the whole long body waves
 uniform float flap = 0.16;        // fin flutter
 uniform float body_half = 14.0;   // wider than this is fin, leg or whisker
+uniform float kick = 0.0;         // frog: stretches (+) or tucks (-) what is behind tail_y
 uniform float shimmer = 1.0;
 uniform float outline = 0.0;      // 1 = high contrast
 
@@ -36,6 +37,8 @@ void vertex() {
 	vec2 pos = vec2(cx, VERTEX.y) + side * lx;
 	pos.y += sin(phase * 6.0 - t * 4.0) * reach * flap;
 	pos.x += sign(lx) * sin(phase * 6.0 - t * 4.0 + 1.6) * reach * flap * 0.5;
+	pos.y += max(VERTEX.y - tail_y, 0.0) * kick;
+	pos.x -= sign(lx) * max(abs(lx) - 14.0, 0.0) * kick * 0.6;
 	VERTEX = pos;
 }
 

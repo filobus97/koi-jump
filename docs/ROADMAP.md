@@ -51,6 +51,49 @@ Not recommended: online leaderboards (server, privacy, cheating), shooting or co
 - Prepare `fastlane/metadata/android/` (short and full text, icon, screenshots). Not checked
   against current F-Droid docs.
 
+## Random surprises (plan, not built)
+
+Short events that make a stretch of the climb harder, mostly by an animal of the current
+place covering part of the screen. They should feel like the world being alive, not like bad luck.
+
+### Rules
+- **Announced:** a sound and a shadow or tip at the edge about 1 second before.
+- **Never blind:** at most a third of the screen is covered, and never the koi or the next
+  platform for longer than about half a second.
+- **One at a time**, 3 to 6 seconds long, 25 to 45 seconds apart. None below 60 m, and none
+  during a wind charm, a slip, an evolution or a pause. Slowly more frequent higher up.
+- **Worth something:** getting through one pays 3 golden scales. A wind charm chases it away.
+- **Comfort:** a setting (On, Gentle, Off). Gentle and high contrast make the animal
+  half transparent; reduced motion replaces sweeps with a slow fade.
+- The level itself does not change, so it stays climbable.
+
+### Screen covers
+
+| Place | From an edge | Across the screen |
+|---|---|---|
+| Pond | A big frog hops onto the "glass" and slides down | A shoal of dark carp |
+| River | A heron leans its neck and beak in from the side | A run of salmon leaping past |
+| Gorge | A bear's paw reaches in, fishing | A bank of spray blows through |
+| Summit | A snow-laden branch bends in | An eagle sweeps by, wings wide |
+| Sky | A cloud dragon peers in | A hot-air balloon drifts past |
+| Edge of space | An astronaut bumps against the screen and waves | A satellite tumbles by |
+| Solar system | A UFO hovers in and shines its beam | A comet with a broad tail |
+| Galaxy | Tentacles of a star jellyfish hang down | A star whale crosses slowly |
+| Deep space | A red glow creeps in from the sides | A swarm of embers |
+
+### Other surprises
+- **Ink:** a squid squirts three or four blots that run down and fade.
+- **Wind or current:** pushes the koi gently to one side; drifting leaves show the direction.
+- **Heavy water:** steering is slower for a few seconds, with drops on the koi.
+
+Not recommended: reversed controls (unpleasant, above all with tilt), shaking the screen
+(motion sickness) and a full blackout (unfair).
+
+### Order of work
+1. The event timer, the setting, and two covers (heron, eagle). Test on a phone.
+2. One edge cover and one crossing for every place.
+3. Ink and wind. Two achievements.
+
 ## Shop plan
 
 **Rules:** golden scales from runs are the only currency. No real money, no loot boxes, no
@@ -130,8 +173,12 @@ No effect on stage, score or price. If players still want more, try a bonus in a
 a full gold set in one run gives a golden aura.
 
 ### Decision
-**Build a small version next, after this round's art and save system are merged and play-tested;
-not now.** The smallest useful version:
+**Being built.** The owner chose fish species (salmon, pufferfish, tuna, swordfish, anglerfish) as
+the main items, with the four koi colours as the first, cheapest ones. Prices are in
+`scripts/species.gd` and rise along the list. The last entry is always a **mystery character**:
+hidden until bought, never better, only more expensive than everything before it. Adding a new
+entry at the end reveals the previous mystery.
+The first plan was:
 
 1. One "Koi Pond" screen.
 2. Five varieties (Kohaku free; Ogon, Asagi, Showa, Tancho) through `koi_art.set_variant`.
