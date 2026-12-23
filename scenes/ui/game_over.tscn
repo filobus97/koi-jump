@@ -36,13 +36,14 @@ grow_vertical = 2
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
-custom_minimum_size = Vector2(440, 0)
+custom_minimum_size = Vector2(560, 0)
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 8
 
 [node name="Title" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"HeaderLabel"
 text = "The koi falls back..."
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -50,41 +51,74 @@ autowrap_mode = 3
 [node name="ScoreLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"BigLabel"
 text = "0"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="HeightLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"SmallLabel"
 text = "Height: 0 m"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ScalesLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"SmallLabel"
 text = "Golden scales: 0  (+0)"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="StageLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"SmallLabel"
 text = "Reached: Koi"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="BestLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"SmallLabel"
 text = "Best: 0"
 horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="RestartButton" type="Button" parent="Root/Center/Panel/VBox"]
+[node name="UnlockedLabel" type="Label" parent="Root/Center/Panel/VBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 100)
 layout_mode = 2
+theme_type_variation = &"SmallLabel"
+text = "Unlocked:"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="EntryHolder" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TableHolder" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Buttons" type="VBoxContainer" parent="Root/Center/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="RestartButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(420, 100)
+size_flags_horizontal = 4
 text = "Try Again"
 
-[node name="MenuButton" type="Button" parent="Root/Center/Panel/VBox"]
+[node name="MenuButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 96)
 layout_mode = 2
+custom_minimum_size = Vector2(420, 96)
+size_flags_horizontal = 4
 text = "Main Menu"

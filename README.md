@@ -6,48 +6,63 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Godot 4.3+](https://img.shields.io/badge/Godot-4.3%2B-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/)
 
-> There are no screenshots yet: all art is simple placeholder shapes drawn in code.
-
 ## The legend
 
 In East Asian legend, a koi that swims up the waterfall of the Dragon Gate
 becomes a dragon. In Koi Jump you steer a koi up a never-ending waterfall,
-bouncing from rock to rock. The higher you climb, the more golden scales the
-koi gains, and it visibly evolves along the way. Painted in an ink-wash on paper
-style with a calm pentatonic soundtrack.
+bouncing from rock to rock. The higher you climb, the more golden the koi gets,
+and it evolves along the way. The art is painted in an ink-wash style, with a
+calm pentatonic soundtrack.
 
 ## Features
 
-- **Five platform kinds:** rocks (static), lily pads (static, they dip), floating
-  logs (moving), crumbling rocks (break after one bounce) and slippery wet rocks
+- **Nine places**, from the Quiet Pond to Deep Space. Each has its own painted
+  sky, scenery and wildlife; the platforms take one of four looks (water,
+  mountain, sky, space).
+- **Platforms:** rocks (static), lily pads (static, they dip), floating logs
+  (moving), crumbling rocks (break after one bounce) and slippery wet rocks
   (weak steering for a moment).
 - **Pickups:** lotus spring (big bounce), rare wind charm (short flight) and
   golden scales (+25 score each).
-- **Scoring:** score = metres climbed + 25 x golden scales. The high score is
-  saved locally.
+- **Scoring:** score = metres climbed + 25 x golden scales. The high score and
+  best height are saved on the device.
 - **Evolution:**
 
   | Height | Form |
   |---|---|
   | 0 m | Koi |
-  | 100 m | Golden Koi |
-  | 300 m | Whiskered Koi |
-  | 600 m | Dragon Koi |
-  | 1000 m | Dragon |
+  | 60 m | Golden Koi |
+  | 150 m | Whiskered Koi |
+  | 300 m | Dragon Koi |
+  | 500 m | Dragon |
 
-- Endless, procedurally generated and always climbable; difficulty rises with height.
-- Menus: main menu, pause, game over with restart, sound on/off.
-- Portrait 720x1280 design size that adapts to any screen shape; parallax mist
-  and mountains.
-- Runs on Android, iOS, Linux, Windows, macOS and the Web, on ARM and x86.
+- **Golden scales:** the main menu shows how many you have collected. Spending
+  them in a shop is planned (see [docs/ROADMAP.md](docs/ROADMAP.md)) and is not
+  in this version.
+- **Achievements:** 27 achievements, four of them secret, with medals on the
+  achievements screen.
+- **Leaderboard:** the best five climbs on this device. A qualifying run asks for
+  three-character initials.
+- **Accessibility options:** control mode (Auto, Tilt, Drag or on-screen
+  Buttons), tilt sensitivity and inversion, game speed, high contrast, reduced
+  motion, text size, music and effects volume, and vibration on phones. See
+  [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
+- Endless, procedurally generated and always climbable; difficulty rises with
+  height and is at its maximum at 900 m.
+- Menus: main menu (Play, Leaderboard, Achievements, Settings, Sound), pause menu
+  (Resume, Restart, Sound, Settings, Main Menu), and game over with Try Again.
+- Portrait 720x1280 design size that adapts to any screen shape.
 
 ## Controls
 
 | Input | Controls |
 |---|---|
 | Desktop | Left/Right arrows or A/D to steer, Esc or P to pause, mouse click-drag also steers |
-| Mobile | Tilt the device (accelerometer) or drag a finger; the Android back button pauses |
-| Gamepad | D-pad or left stick to steer, Start to pause |
+| Mobile | Auto mode (default): drag a finger, or tilt the phone. Settings can choose Tilt, Drag or Buttons. The Android back button pauses |
+| Gamepad | D-pad or left stick to steer, Start to pause; A confirms and B goes back in menus |
+
+In **Buttons** mode (Settings → Steering → Controls) two large buttons appear in
+the bottom corners. Hold the left or right one to steer that way.
 
 The koi bounces automatically. The screen wraps horizontally. The camera only
 moves up, and falling below the screen ends the run.
@@ -70,14 +85,15 @@ full checklist and explains the headless smoke test.
 
 Install the export templates first (*Editor → Manage Export Templates*), then
 use *Project → Export…* or the command line. Presets live in
-`export_presets.cfg`. Create the output folder first (`mkdir -p build/linux`).
+`export_presets.cfg`. Create the output folder first (for example
+`mkdir -p build/linux`).
 
-- **Linux** (x86_64 and arm64): single-file build.
+- **Linux** (x86_64): single-file build.
   `godot --headless --path . --export-release "Linux" build/linux/koi-jump.x86_64`
-  (use `"Linux ARM64"` for ARM).
-- **Windows** (x86_64 and arm64): single exe.
+  (for ARM use `"Linux ARM64"` and `build/linux-arm64/koi-jump.arm64`).
+- **Windows** (x86_64): single exe.
   `godot --headless --path . --export-release "Windows Desktop" build/windows/koi-jump.exe`
-  (use `"Windows ARM64"` for ARM).
+  (for ARM use `"Windows ARM64"` and `build/windows-arm64/koi-jump.exe`).
 - **macOS** (universal, Apple Silicon + Intel): ad-hoc signed zip; unsigned apps need right-click → Open.
   `godot --headless --path . --export-release "macOS" build/macos/koi-jump.zip`
 - **Android** (arm64-v8a, armeabi-v7a, x86_64): needs JDK 17 and the Android SDK.
@@ -104,12 +120,12 @@ git tag v0.1.0 && git push origin v0.1.0
 ```
 project.godot        Project settings
 export_presets.cfg   Export presets for all platforms
-scenes/              Scenes (game, player, platform, pickup, background, ui/, effects/)
+scenes/              Scenes (game, player, platform, pickup, background, wildlife, ui/, effects/)
 scripts/             GDScript code (config.gd holds the gameplay constants)
-assets/              Generated audio, and art (empty: art is drawn in code)
-docs/                ARCHITECTURE.md, EXPORTING.md, TESTING.md, FIRST_COMMIT.md
-tools/               generate_audio.py
-tests/               Headless smoke test used by CI
+assets/              Painted art (assets/art/) and generated audio (assets/audio/)
+docs/                ARCHITECTURE.md, ACCESSIBILITY.md, EXPORTING.md, ROADMAP.md, TESTING.md, FIRST_COMMIT.md
+tools/               Art generators (tools/art/) and generate_audio.py
+tests/               Headless smoke test and screenshot scene
 .github/             CI and release workflows
 ```
 
@@ -117,9 +133,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how everything fits togethe
 
 ## Art and audio
 
-Everything is original and released under CC0: the art is drawn in code as
-placeholder shapes, and all audio is generated by a script. See
-[ASSETS.md](ASSETS.md).
+Everything is original and released under CC0 (see [ASSETS.md](ASSETS.md)). The
+art is painted in an ink-wash style: scripts in `tools/art/<area>/` write SVG
+sources, and `tools/render_art.js` renders them to images (see
+[assets/art/README.md](assets/art/README.md)). All sound effects and music are
+generated by a script.
 
 Regenerate the audio (needs Python 3):
 
@@ -127,24 +145,26 @@ Regenerate the audio (needs Python 3):
 python3 tools/generate_audio.py
 ```
 
-To use real art, add a `Sprite2D` or `AnimatedSprite2D` to a scene and turn off
-that script's `use_placeholder_art`; to use your own sounds, replace the `.wav`
-files keeping their names (details in ASSETS.md and the architecture doc).
+To change the art, see [assets/art/README.md](assets/art/README.md). To use your
+own sounds, replace the `.wav` files keeping their names (details in
+[ASSETS.md](ASSETS.md)).
 
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[Code of Conduct](CODE_OF_CONDUCT.md). Maintainers setting up the repository can
-follow [docs/FIRST_COMMIT.md](docs/FIRST_COMMIT.md).
+[Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem, follow
+[SECURITY.md](SECURITY.md). Maintainers setting up the repository can follow
+[docs/FIRST_COMMIT.md](docs/FIRST_COMMIT.md).
 
 Suggested GitHub topics: `godot`, `godot4`, `gdscript`, `endless-jumper`, `mobile-game`, `open-source`, `koi`.
 
 ## Status
 
-Version **0.1.0**: playable but early. The art is placeholder, and the game has
-not been tested on real devices yet; the Android test APK built by the release
-workflow, the other mobile builds and tilt steering still need real-world
-testing. Feedback and contributions are very welcome.
+Version **0.1.0**: playable but early. An earlier
+Android test build has been played on a phone; more devices, the iOS build and
+the current version still need real-world testing. Feedback and
+contributions are very welcome. Planned work is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Licence
 

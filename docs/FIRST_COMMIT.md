@@ -8,8 +8,8 @@ time.
 - [ ] Godot 4.3 or newer is installed.
 - [ ] The project opens and runs with **F5** (main menu → Play → game over → Try Again).
 - [ ] The project has been opened once in the editor, so Godot generated the
-      `.import` files next to `icon.svg` and the `.wav` files. Commit those
-      `.import` files.
+      `.import` files next to the images in `assets/art/` and the `.wav` files.
+      Commit those `.import` files.
 - [ ] `.godot/` is **not** staged (check with `git status`).
 - [ ] No keystores or credentials are staged (`*.keystore`, `*.jks`,
       `export_credentials.cfg`).
@@ -81,6 +81,7 @@ git push origin v0.1.0
 ```
 
 Pushing the tag starts the **Release builds** workflow. It exports Linux,
-Windows and Web builds and attaches them to a GitHub Release.
+Windows, Web and the Android test APK, and attaches them with the screenshots
+to a GitHub Release.
 
 For Android, iOS and macOS builds, see [EXPORTING.md](EXPORTING.md).

@@ -6,10 +6,11 @@ extends Node2D
 ## charms and scales pop and disappear. Pickups are recycled by the level
 ## generator through `setup()` / `deactivate()`; they are never freed.
 ##
-## Placeholder art is drawn in `_draw()`. To use real art, add a Sprite2D child
-## and set `use_placeholder_art` to false.
+## The pictures are three Sprite2D children (halo, object, sparkle), moved in
+## _process; textures come from tools/art/pickups/gen.py.
 
-const Palette := preload("res://scripts/palette.gd")
+const HaloTex := preload("res://assets/art/pickups/halo.webp")
+const SparkleTex := preload("res://assets/art/pickups/sparkle.webp")
 
 enum Kind { LOTUS, WIND_CHARM, GOLD_SCALE }
 
@@ -26,7 +27,15 @@ const LOTUS_COOLDOWN := 0.15
 const POP_TIME := 0.25
 const POP_SCALE := 1.8
 
-@export var use_placeholder_art := true
+## Textures are painted at this many texels per game pixel.
+const TEXELS := 3.0
+## Per Kind: texture name, centre of the texture round the node origin, point the
+## object squashes about, centre and size of the halo.
+const ART_NAMES: Array[String] = ["lotus", "charm", "scale"]
+const ART_CENTRES: Array[Vector2] = [Vector2(0, -9), Vector2(0, 2), Vector2(0, 0)]
+const ART_PIVOTS: Array[Vector2] = [Vector2(0, LOTUS_BASE_OFFSET), Vector2.ZERO, Vector2.ZERO]
+const HALO_CENTRES: Array[Vector2] = [Vector2(0, -6), Vector2.ZERO, Vector2.ZERO]
+const HALO_SCALES: Array[float] = [1.1, 0.95, 0.75]
 
 var kind: int = Kind.GOLD_SCALE
 var radius: float = RADIUS_GOLD_SCALE
@@ -37,6 +46,26 @@ var _phase: float = 0.0
 var _cooldown: float = 0.0
 var _boing: float = 0.0   # 0..1 squash amount of the lotus
 var _tween: Tween
+var _reduced := false
+var _contrast := false
+var _halo := Sprite2D.new()
+var _body := Sprite2D.new()
+var _sparkle := Sprite2D.new()
+
+
+func _init() -> void:
+	_halo.texture = HaloTex
+	_sparkle.texture = SparkleTex
+	add_child(_halo)
+	add_child(_body)
+	add_child(_sparkle)
+
+
+func _ready() -> void:
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null:
+		settings.connect("changed", _on_setting_changed)
+	_read_settings()
 
 
 func _process(delta: float) -> void:
@@ -46,7 +75,7 @@ func _process(delta: float) -> void:
 		_cooldown -= delta
 		if _cooldown <= 0.0 and kind == Kind.LOTUS and visible:
 			active = true
-	queue_redraw()
+	_animate()
 
 
 ## (Re)initialise this pickup completely; used for fresh and pooled nodes.
@@ -71,7 +100,8 @@ func setup(p_kind: int, p_position: Vector2) -> void:
 	_time = 0.0
 	_phase = randf() * TAU
 	set_process(true)
-	queue_redraw()
+	_load_art()
+	_animate()
 
 
 ## Play the pickup animation. Charms and scales deactivate, the lotus stays.
@@ -89,7 +119,8 @@ func collect() -> void:
 	_kill_tween()
 	_tween = create_tween()
 	_tween.set_parallel(true)
-	_tween.tween_property(self, "scale", Vector2(POP_SCALE, POP_SCALE), POP_TIME)
+	var pop: float = 1.2 if _reduced else POP_SCALE
+	_tween.tween_property(self, "scale", Vector2(pop, pop), POP_TIME)
 	_tween.tween_property(self, "modulate:a", 0.0, POP_TIME)
 	_tween.chain().tween_callback(_on_pop_finished)
 
@@ -113,121 +144,49 @@ func _kill_tween() -> void:
 	_tween = null
 
 
-# --- Drawing -------------------------------------------------------------------
+# --- Art -----------------------------------------------------------------------
 
-func _draw() -> void:
-	if not use_placeholder_art:
-		return
+func _load_art() -> void:
+	var suffix: String = "_hc" if _contrast else ""
+	_body.texture = load("res://assets/art/pickups/%s%s.webp" % [ART_NAMES[kind], suffix])
+	_body.offset = (ART_CENTRES[kind] - ART_PIVOTS[kind]) * TEXELS
+	_halo.scale = Vector2.ONE * (HALO_SCALES[kind] / TEXELS)
+	_sparkle.visible = kind == Kind.GOLD_SCALE
+
+
+## Place the sprites: bobbing, swinging, the lotus "boing" and the sparkle.
+func _animate() -> void:
+	var move: float = 0.0 if _reduced else 1.0
+	var bob := Vector2.ZERO
+	var tilt := 0.0
+	var squash := Vector2.ONE
+	var pulse: float = 0.5 + 0.5 * sin(_time * 4.0 + _phase) * move
 	match kind:
 		Kind.LOTUS:
-			_draw_lotus()
+			squash = Vector2(1.0 + 0.25 * _boing, 1.0 - 0.35 * _boing)
 		Kind.WIND_CHARM:
-			_draw_charm()
+			bob.y = sin(_time * 2.2 + _phase) * 3.0 * move
+			tilt = sin(_time * 1.6 + _phase) * 0.14 * move
 		_:
-			_draw_scale()
+			bob.y = sin(_time * 2.0 + _phase) * 2.0 * move
+	_body.position = ART_PIVOTS[kind] + bob
+	_body.rotation = tilt
+	_body.scale = squash / TEXELS
+	_halo.position = HALO_CENTRES[kind] + bob
+	_halo.modulate.a = 0.7 + 0.3 * pulse
+	_sparkle.position = bob + Vector2(10.0, -13.0)
+	_sparkle.scale = Vector2.ONE * ((0.6 + 0.6 * pulse) / TEXELS)
+	_sparkle.rotation = sin(_time * 1.3 + _phase) * 0.5 * move
 
 
-## A diamond-shaped petal growing from `base` in direction `angle` (0 = up).
-func _petal(base: Vector2, angle: float, length: float, half_w: float) -> PackedVector2Array:
-	var pts := PackedVector2Array([
-		Vector2(0, 0),
-		Vector2(half_w, -length * 0.45),
-		Vector2(0, -length),
-		Vector2(-half_w, -length * 0.45),
-	])
-	for i in pts.size():
-		pts[i] = base + pts[i].rotated(angle)
-	return pts
+func _read_settings() -> void:
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null:
+		_reduced = settings.get("reduced_motion") == true
+		_contrast = settings.get("high_contrast") == true
+	_load_art()
+	_animate()
 
 
-func _draw_lotus() -> void:
-	# Work in a frame whose origin is the leaf base, squashed by the boing.
-	var sx: float = 1.0 + 0.25 * _boing
-	var sy: float = 1.0 - 0.35 * _boing
-	draw_set_transform(Vector2(0, LOTUS_BASE_OFFSET), 0.0, Vector2(sx, sy))
-
-	# Leaf: a flat ellipse.
-	var leaf := PackedVector2Array()
-	for i in 20:
-		var a: float = float(i) / 20.0 * TAU
-		leaf.append(Vector2(cos(a) * 28.0, -4.0 + sin(a) * 6.0))
-	draw_colored_polygon(leaf, Palette.LEAF)
-	draw_polyline(_closed(leaf), Palette.LEAF_DARK, 1.5, true)
-
-	# Petals fan out from the blossom base; back row first.
-	var base := Vector2(0, -4)
-	var back := [-0.9, 0.9, -0.45, 0.45]
-	for a in back:
-		var ang: float = a
-		var pts := _petal(base, ang, 30.0, 8.0)
-		draw_colored_polygon(pts, Palette.LOTUS_PINK.darkened(0.12))
-		draw_polyline(_closed(pts), Palette.RED_DEEP, 1.0, true)
-	var front_pts := _petal(base, 0.0, 34.0, 9.0)
-	draw_colored_polygon(front_pts, Palette.LOTUS_PINK)
-	draw_polyline(_closed(front_pts), Palette.RED_DEEP, 1.2, true)
-
-	# Golden centre.
-	draw_circle(Vector2(0, -12), 4.5, Palette.GOLD)
-	draw_circle(Vector2(0, -13), 2.2, Palette.GOLD_LIGHT)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_charm() -> void:
-	var bob: float = sin(_time * 2.2 + _phase) * 3.0
-	var tilt: float = sin(_time * 1.6 + _phase) * 0.14
-	draw_set_transform(Vector2(0, bob), tilt, Vector2.ONE)
-
-	# Tassel under the charm.
-	draw_line(Vector2(0, 14), Vector2(0, 24), Palette.RED_DEEP, 2.0, true)
-	draw_circle(Vector2(0, 25), 2.5, Palette.GOLD)
-
-	# Red disc with a gold rim.
-	draw_circle(Vector2.ZERO, 17.0, Palette.RED)
-	draw_arc(Vector2.ZERO, 17.0, 0.0, TAU, 28, Palette.GOLD, 2.5, true)
-	draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 24, Palette.RED_DEEP, 1.0, true)
-
-	# Teal wind swirl that slowly turns.
-	var spin: float = _time * 2.0
-	draw_arc(Vector2.ZERO, 9.0, spin, spin + PI * 1.4, 14, Palette.TEAL_LIGHT, 3.0, true)
-	draw_arc(Vector2.ZERO, 4.5, spin + PI, spin + PI * 2.3, 10, Palette.TEAL, 2.5, true)
-	draw_circle(Vector2.ZERO, 1.8, Palette.GOLD_LIGHT)
-
-	# Loop on top.
-	draw_arc(Vector2(0, -20), 4.0, 0.0, TAU, 12, Palette.GOLD, 2.0, true)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_scale() -> void:
-	var pulse: float = 0.5 + 0.5 * sin(_time * 4.0 + _phase)
-	var bob: float = sin(_time * 2.0 + _phase) * 2.0
-	draw_set_transform(Vector2(0, bob), 0.0, Vector2.ONE)
-
-	# Rounded fan on top, pointed at the bottom.
-	var pts := PackedVector2Array()
-	for i in 11:
-		var a: float = PI + float(i) / 10.0 * PI
-		pts.append(Vector2(cos(a) * 16.0, -2.0 + sin(a) * 16.0))
-	pts.append(Vector2(0, 17))
-	draw_colored_polygon(pts, Palette.GOLD)
-	draw_polyline(_closed(pts), Palette.RED_DEEP, 1.5, true)
-
-	# Concentric ridges.
-	draw_arc(Vector2(0, -2), 10.0, PI + 0.3, TAU - 0.3, 12, Palette.GOLD_LIGHT, 1.5, true)
-	draw_arc(Vector2(0, -2), 5.0, PI + 0.4, TAU - 0.4, 8, Palette.GOLD_LIGHT, 1.5, true)
-
-	# Shimmer: a pulsing highlight and a small sparkle.
-	var glow: Color = Palette.GOLD_LIGHT
-	glow.a = 0.25 + 0.55 * pulse
-	draw_circle(Vector2(-5, -9), 4.0 + 2.0 * pulse, glow)
-	var sp: float = 3.0 + 4.0 * pulse
-	var sparkle: Color = Color(1, 1, 1, 0.3 + 0.6 * pulse)
-	draw_line(Vector2(8 - sp, -12), Vector2(8 + sp, -12), sparkle, 1.5, true)
-	draw_line(Vector2(8, -12 - sp), Vector2(8, -12 + sp), sparkle, 1.5, true)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-## Return `pts` with its first point appended, for outlining a polygon.
-func _closed(pts: PackedVector2Array) -> PackedVector2Array:
-	var out := PackedVector2Array(pts)
-	out.append(pts[0])
-	return out
+func _on_setting_changed(_key: StringName) -> void:
+	_read_settings()

@@ -1,10 +1,13 @@
 extends Node2D
-## A small water splash: droplets flying up and outwards plus an expanding ink ring.
+## A small water splash: painted droplets flying up and outwards plus a brush
+## ring spreading flat on the surface.
 ##
 ## Usage: instantiate, add_child, set position, then call `play()`. The node
 ## frees itself after DURATION seconds. Nothing is drawn until `play()` is called.
 
 const Palette := preload("res://scripts/palette.gd")
+const DropletTex := preload("res://assets/art/koi/fx_droplet.webp")
+const RippleTex := preload("res://assets/art/koi/fx_ripple.webp")
 
 ## Total lifetime in seconds.
 const DURATION := 0.45
@@ -14,7 +17,7 @@ const DROPLETS_MAX := 12
 const SPEED_MIN := 160.0
 const SPEED_MAX := 340.0
 const GRAVITY := 900.0
-## Droplet radius range (px); they shrink to 20% over the lifetime.
+## Droplet radius range (px); they shrink over the lifetime.
 const RADIUS_MIN := 3.0
 const RADIUS_MAX := 6.0
 ## Ring radius at the start and at the end (px).
@@ -37,6 +40,9 @@ func play(color: Color = Palette.WATER) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var count: int = rng.randi_range(DROPLETS_MIN, DROPLETS_MAX)
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null and settings.get("reduced_motion") == true:
+		count = DROPLETS_MIN / 2
 	for i in range(count):
 		# Fan of directions around "straight up".
 		var angle: float = -PI * 0.5 + rng.randf_range(-1.1, 1.1)
@@ -64,15 +70,20 @@ func _draw() -> void:
 		return
 	var k: float = clampf(_t / DURATION, 0.0, 1.0)
 
-	# Expanding, fading ink ring.
+	# The ring is squashed, as if lying on the water.
+	var ring: float = lerpf(RING_START, RING_END, k)
 	var ring_col: Color = Palette.INK_SOFT
-	ring_col.a = 0.45 * (1.0 - k)
-	draw_arc(Vector2.ZERO, lerpf(RING_START, RING_END, k), 0.0, TAU, 32, ring_col, 2.5, true)
+	ring_col.a = 0.6 * (1.0 - k)
+	draw_texture_rect(RippleTex, Rect2(-ring, -ring * 0.4, ring * 2.0, ring * 0.8), false, ring_col)
 
-	# Droplets on ballistic arcs, shrinking and fading.
-	var col: Color = _color
+	# Droplets on ballistic arcs, pointing where they fly, shrinking and fading.
+	# The call colour only tints the drops; their ink edge keeps them readable.
+	var col: Color = _color.lerp(Color.WHITE, 0.5)
 	col.a = 1.0 - k * k
 	for i in range(_velocities.size()):
 		var p: Vector2 = _velocities[i] * _t + Vector2(0.0, 0.5 * GRAVITY * _t * _t)
-		var r: float = _radii[i] * (1.0 - 0.8 * k)
-		draw_circle(p, r, col)
+		var velocity: Vector2 = _velocities[i] + Vector2(0.0, GRAVITY * _t)
+		var r: float = _radii[i] * (1.0 - 0.6 * k)
+		draw_set_transform(p, velocity.angle() + PI * 0.5, Vector2.ONE)
+		draw_texture_rect(DropletTex, Rect2(-r * 1.4, -r * 1.75, r * 2.8, r * 3.5), false, col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

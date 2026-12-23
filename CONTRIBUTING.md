@@ -48,8 +48,9 @@ We follow the [GDScript style guide](https://docs.godotengine.org/en/stable/tuto
   in the code.
 - **Do not use `class_name`.** Use `preload` constants instead, as explained in
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- Keep **placeholder art drawn in `_draw()`** and leave it working behind
-  `use_placeholder_art`, so the game still runs without image assets.
+- **Art is generated**: change the script in `tools/art/<area>/` and render it
+  again instead of editing the images (see
+  [assets/art/README.md](assets/art/README.md)).
 
 ## Project rules
 

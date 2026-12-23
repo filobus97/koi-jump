@@ -12,12 +12,15 @@ extends Node
 ## exits with code 0 on success, or prints "SCREENSHOTS FAILED: <reason>" and
 ## exits with 1.
 ##
-## The script restores the player's saved high score and settings when it ends.
+## The save files are backed up first, the shots use made-up sample data, and
+## the files are put back when the script ends.
 
 const Config := preload("res://scripts/config.gd")
 const Palette := preload("res://scripts/palette.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+const UITheme := preload("res://scripts/ui/ui_theme.gd")
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
@@ -28,7 +31,11 @@ const BACKGROUND_SCENE := "res://scenes/background.tscn"
 const OVERLAY_SCENE := "res://scenes/foreground_overlay.tscn"
 
 const DEFAULT_DIR := "user://screenshots"
-const WATCHDOG_SECONDS := 120.0
+## Real-time limit for the whole script and for loading the art of one shot.
+const WATCHDOG_MSEC := 240000
+const WAIT_MSEC := 20000
+## Time the scenery keeps moving before a shot, so that creatures fade in.
+const SETTLE_MSEC := 800
 ## Level generator seed, so the layouts are the same from run to run.
 const LEVEL_SEED := 20240607
 
@@ -38,8 +45,12 @@ const WIDE_SIZE := Vector2i(1280, 800)
 
 ## Physics frames a run plays before it is photographed (0.33 s).
 const PLAY_FRAMES := 20
-## Height of the "high" shot, metres (dusk, Dragon Koi).
-const HIGH_HEIGHT_M := 650
+## Height of the shot in each biome, metres, indexed by Biomes.Id. Each is
+## clear of the cross-fade into the next biome.
+const BIOME_HEIGHTS: Array[int] = [5, 80, 200, 380, 580, 800, 1100, 1500, 2000]
+## Names of the biome shots, indexed by Biomes.Id.
+const BIOME_FILES: Array[String] = ["pond", "river", "gorge", "summit", "sky", "space-edge",
+		"solar-system", "galaxy", "deep-space"]
 ## A frame with fewer distinct colours than this counts as blank.
 const MIN_COLOURS := 8
 
@@ -49,53 +60,75 @@ var _current: Node = null
 var _directory := ""
 var _window_size := NORMAL_SIZE
 
-# Saved copies of the persistent stats, restored when the script ends.
-var _saved := false
-var _saved_high_score := 0
-var _saved_best_height := 0
-var _saved_total_scales := 0
-var _saved_sound_on := true
+var _started_at := 0
+## Save file path -> its bytes before the script, or null if it did not exist.
+var _backup: Dictionary = {}
+var _backed_up := false
 
 
 func _ready() -> void:
 	# Keep running while the game pauses the tree (the pause-menu shot).
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_saved_high_score = GameState.high_score
-	_saved_best_height = GameState.best_height_m
-	_saved_total_scales = GameState.total_scales
-	_saved_sound_on = GameState.sound_on
-	_saved = true
-	get_tree().create_timer(WATCHDOG_SECONDS, true, false, true).timeout.connect(_on_watchdog)
+	_started_at = Time.get_ticks_msec()
+	_backup_saves()
+	_fresh_state()
 	_run.call_deferred()
 
 
 func _exit_tree() -> void:
-	_restore_state()
+	_restore_saves()
+
+
+func _process(_delta: float) -> void:
+	if not _finished and Time.get_ticks_msec() - _started_at > WATCHDOG_MSEC:
+		_fail("timed out after %d seconds" % (WATCHDOG_MSEC / 1000))
+		_finish()
 
 
 func _run() -> void:
 	_prepare_directory()
 	if not _failed:
 		await _set_window_size(NORMAL_SIZE)
-		await _shot_menu()
+		_set_sample_records()
+		await _shot_menu("screenshot-01-menu.png")
 	if not _failed:
-		await _shot_start("screenshot-2-start.png")
+		await _set_window_size(WIDE_SIZE)
+		await _shot_menu("screenshot-02-menu-wide.png")
+		await _set_window_size(NORMAL_SIZE)
+	for biome in Biomes.NAMES.size():
+		if not _failed:
+			await _shot_biome(biome)
+	if not _failed:
+		await _shot_banner()
+	if not _failed:
+		await _shot_hint()
+	if not _failed:
+		await _shot_pause()
+	if not _failed:
+		await _shot_screen("%SettingsButton", "screenshot-15-settings.png")
+	if not _failed:
+		Settings.set_value(&"high_contrast", true)
+		Settings.set_value(&"text_scale", 1.3)
+		await _shot_screen("%SettingsButton", "screenshot-16-settings-high-contrast-large.png")
+		Settings.reset_to_defaults()
+	if not _failed:
+		await _clear()
+		_add_sample_progress()
+		await _shot_screen("%AchievementsButton", "screenshot-17-achievements.png")
+	if not _failed:
+		await _shot_screen("%LeaderboardButton", "screenshot-18-leaderboard.png")
+	if not _failed:
+		await _shot_game_over()
 	if not _failed:
 		await _shot_platforms()
 	if not _failed:
 		await _shot_evolution()
 	if not _failed:
-		await _shot_high()
-	if not _failed:
-		await _shot_pause()
-	if not _failed:
-		await _shot_game_over()
-	if not _failed:
 		await _set_window_size(TALL_SIZE)
-		await _shot_start("screenshot-8-tall.png")
+		await _shot_start("screenshot-23-game-tall.png")
 	if not _failed:
 		await _set_window_size(WIDE_SIZE)
-		await _shot_start("screenshot-9-wide.png")
+		await _shot_start("screenshot-24-game-wide.png")
 	if not _failed:
 		await _clear()
 	_finish()
@@ -117,13 +150,20 @@ func _prepare_directory() -> void:
 
 # --- Shots ---------------------------------------------------------------------
 
-func _shot_menu() -> void:
+func _shot_menu(file_name: String) -> void:
 	await _clear()
-	# Plausible records, so the "Best" line is shown.
-	GameState.high_score = 1240
-	GameState.best_height_m = 815
 	_add_scene(MENU_SCENE)
-	await _capture("screenshot-1-menu.png")
+	await _capture(file_name)
+
+
+## An overlay screen, opened from the main menu the way a player does it.
+func _shot_screen(button_path: String, file_name: String) -> void:
+	await _clear()
+	var menu: Node = _add_scene(MENU_SCENE)
+	await _frames(3)
+	var button: Button = menu.get_node(button_path)
+	button.pressed.emit()
+	await _capture(file_name)
 
 
 ## A run just after the start, in whatever shape the window has now.
@@ -131,11 +171,150 @@ func _shot_start(file_name: String) -> void:
 	await _clear()
 	var game: Node = _start_game()
 	await _play(game, PLAY_FRAMES)
-	_freeze(game)
+	await _freeze(game)
 	await _capture(file_name)
 
 
-## All platform kinds and pickups, built from the scenes directly.
+## Play in one biome, with the koi's stage for that height and no messages.
+func _shot_biome(biome: int) -> void:
+	await _clear()
+	var height_m: int = BIOME_HEIGHTS[biome]
+	var game: Node = _start_game_at(height_m)
+	await _play(game, PLAY_FRAMES)
+	await _freeze(game)
+	if _finished:
+		return
+	if Biomes.biome_at(GameState.height_m) != biome:
+		_fail("the shot at %d m is not in %s" % [GameState.height_m, Biomes.NAMES[biome]])
+		return
+	var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
+	holder.visible = false
+	await _capture("screenshot-%02d-biome-%d-%s.png" % [biome + 3, biome + 1, BIOME_FILES[biome]])
+
+
+## The "becomes a Golden Koi" banner, just after the koi evolves.
+func _shot_banner() -> void:
+	await _clear()
+	var game: Node = _start_game_at(Config.EVOLUTION_HEIGHTS[1] + 5)
+	await _play(game, PLAY_FRAMES)
+	await _freeze(game)
+	var banner: Label = game.get_node("HUD").get_node("%Banner")
+	if not banner.visible:
+		_fail("the evolution banner is not on screen")
+		return
+	banner.modulate.a = 1.0
+	await _capture("screenshot-12-evolution-banner.png")
+
+
+## The wet rock hint, with the koi slipping above a wet rock.
+func _shot_hint() -> void:
+	await _clear()
+	var game: Node = _start_game_at(100)
+	await _play(game, PLAY_FRAMES)
+	# Drop the evolution and achievement messages of the jump in height.
+	var hud: Node = game.get_node("HUD")
+	(hud.get("_queue") as Array).clear()
+	hud.set("_current", {})
+	hud.call("_show_next")
+	var player: Node2D = game.get_player()
+	var generator: Node = game.get_node("LevelGenerator")
+	generator.call("_spawn_platform", PlatformScript.Kind.WET_ROCK,
+			Vector2(player.position.x, player.feet_y() + 40.0), 0.0)
+	player.apply_slip()
+	hud.call("show_hint", &"slippery", game.SLIPPERY_HINT)
+	await _play(game, 6)
+	await _freeze(game)
+	var message: Control = hud.get_node("%Message")
+	if not message.visible:
+		_fail("the hint is not on screen")
+		return
+	message.modulate.a = 1.0
+	await _capture("screenshot-13-hud-hint.png")
+
+
+func _shot_pause() -> void:
+	await _clear()
+	var game: Node = _start_game()
+	await _play(game, PLAY_FRAMES)
+	var pause_menu: CanvasLayer = game.get_node("PauseMenu")
+	pause_menu.open()
+	await _capture("screenshot-14-pause.png")
+
+
+## Ends a run the real way (the koi falls off) with a score that makes the
+## sample leaderboard: the name entry first, then the results with the table.
+func _shot_game_over() -> void:
+	await _clear()
+	_set_sample_records()
+	var game: Node = _start_game()
+	await _play(game, PLAY_FRAMES)
+	GameState.add_scales(12)
+	GameState.set_height(487.0)
+	var holder: Control = game.get_node("HUD").get_node("%BannerHolder")
+	holder.visible = false
+
+	var player: Node2D = game.get_player()
+	var camera: Camera2D = game.get_node("Camera2D")
+	var view_h: float = get_viewport().get_visible_rect().size.y
+	player.input_enabled = false
+	player.position.y = camera.position.y + view_h * 0.5 + 300.0
+	player.velocity = Vector2(0.0, 600.0)
+
+	# The panel appears after a short delay and then fades in.
+	var game_over: CanvasLayer = game.get_node("GameOver")
+	var root: Control = game_over.get_node("Root")
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+	while not (game_over.visible and root.modulate.a >= 0.99):
+		await get_tree().process_frame
+		_close_pause(game)
+		if _finished:
+			return
+		if Time.get_ticks_msec() > deadline:
+			_fail("the game over panel did not appear")
+			return
+	var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
+	if entry == null:
+		_fail("no name entry for a score that makes the leaderboard")
+		return
+	await _capture("screenshot-19-name-entry.png")
+
+	# The name entry ignores presses for a moment after it appears.
+	var armed_at: int = Time.get_ticks_msec() + 600
+	while Time.get_ticks_msec() < armed_at:
+		await get_tree().process_frame
+	var ok_button: Button = entry.get("ok_button")
+	ok_button.pressed.emit()
+	await _capture("screenshot-20-game-over.png")
+
+
+# --- Sample data ---------------------------------------------------------------
+
+## Records and a full leaderboard. The real files are restored at the end.
+func _set_sample_records() -> void:
+	_fresh_state()
+	GameState.high_score = 2210
+	GameState.best_height_m = 1460
+	GameState.total_scales = 137
+	var rows: Array[Array] = [["AKI", 2210, 1460, 4], ["MEI", 1640, 1090, 4],
+			["REN", 1105, 780, 4], ["KOI", 720, 420, 3], ["SUI", 310, 185, 2]]
+	for row in rows:
+		Progress.add_leaderboard_entry(row[0], row[1], row[2], row[3])
+
+
+## Some unlocked, partly filled and locked achievements.
+func _add_sample_progress() -> void:
+	_set_sample_records()
+	Progress.begin_run()
+	Progress.record(&"bounce", 420)
+	Progress.record(&"scale", 12)
+	Progress.record(&"height", 320)
+	Progress.record(&"lotus", 4)
+	Progress.record(&"charm")
+	Progress.record(&"crumble", 9)
+	Progress.end_run()
+
+
+## All platform kinds in all four skins, and the pickups.
 func _shot_platforms() -> void:
 	await _clear()
 	var stage: Node2D = _new_stage()
@@ -147,21 +326,27 @@ func _shot_platforms() -> void:
 		PlatformScript.Kind.WET_ROCK,
 	]
 	var names: Array[String] = ["Rock", "Lily pad", "Floating log", "Crumbling rock", "Wet rock"]
-	for i in kinds.size():
-		var at := Vector2(210.0, -430.0 + 200.0 * float(i))
-		_add_platform(stage, kinds[i], at)
-		_add_label(stage, names[i], at + Vector2(0.0, 55.0))
+	# One biome of each skin.
+	var biomes: Array[int] = [Biomes.Id.POND, Biomes.Id.SUMMIT, Biomes.Id.SKY, Biomes.Id.ORBIT]
+	var skins: Array[String] = ["Water", "Mountain", "Sky", "Space"]
+	for column in biomes.size():
+		var x: float = 90.0 + 180.0 * float(column)
+		_add_label(stage, skins[column], Vector2(x, -560.0))
+		for i in kinds.size():
+			_add_platform(stage, kinds[i], Vector2(x, -450.0 + 170.0 * float(i)), biomes[column])
+	for i in names.size():
+		_add_label(stage, names[i], Vector2(Config.WORLD_WIDTH * 0.5, -385.0 + 170.0 * float(i)))
 
 	# The lotus sits on a platform, placed as the level generator does it.
-	var lotus_rock := Vector2(520.0, -250.0)
-	_add_platform(stage, PlatformScript.Kind.ROCK, lotus_rock)
+	var lotus_rock := Vector2(150.0, 470.0)
+	_add_platform(stage, PlatformScript.Kind.ROCK, lotus_rock, Biomes.Id.POND)
 	_add_pickup(stage, PickupScript.Kind.LOTUS, lotus_rock + Vector2(0.0, -18.0))
 	_add_label(stage, "Lotus spring", lotus_rock + Vector2(0.0, 55.0))
-	_add_pickup(stage, PickupScript.Kind.WIND_CHARM, Vector2(520.0, 50.0))
-	_add_label(stage, "Wind charm", Vector2(520.0, 95.0))
-	_add_pickup(stage, PickupScript.Kind.GOLD_SCALE, Vector2(520.0, 300.0))
-	_add_label(stage, "Golden scale", Vector2(520.0, 345.0))
-	await _capture("screenshot-3-platforms.png")
+	_add_pickup(stage, PickupScript.Kind.WIND_CHARM, Vector2(360.0, 450.0))
+	_add_label(stage, "Wind charm", Vector2(360.0, 525.0))
+	_add_pickup(stage, PickupScript.Kind.GOLD_SCALE, Vector2(570.0, 450.0))
+	_add_label(stage, "Golden scale", Vector2(570.0, 525.0))
+	await _capture("screenshot-21-platforms.png")
 
 
 ## The five evolution stages at 1.5x in a 3 + 2 grid.
@@ -190,64 +375,7 @@ func _shot_evolution() -> void:
 		koi.scale = Vector2(1.5, 1.5)
 		var text: String = "%s\ngold %.1f" % [Config.EVOLUTION_NAMES[i], golds[i]]
 		_add_label(stage, text, Vector2(places[i].x, label_ys[i]))
-	await _capture("screenshot-4-evolution.png")
-
-
-## The real game, moved up to HIGH_HEIGHT_M before its first physics frame, so
-## the generator, background, HUD and koi all derive their state from it.
-func _shot_high() -> void:
-	await _clear()
-	var game: Node = _start_game()
-	var player: Node2D = game.get_player()
-	var camera: Camera2D = game.get_node("Camera2D")
-	var climbed: float = float(HIGH_HEIGHT_M) * Config.PIXELS_PER_METER
-	player.position.y -= climbed
-	camera.position.y -= climbed
-	await _play(game, PLAY_FRAMES)
-	_freeze(game)
-	# End the evolution flash and show the "becomes a Dragon Koi" banner fully.
-	player.call("_process", 1.0)
-	var banner: Label = game.get_node("HUD/Root/BannerHolder/Banner")
-	banner.modulate.a = 1.0
-	await _capture("screenshot-5-high.png")
-
-
-func _shot_pause() -> void:
-	await _clear()
-	var game: Node = _start_game()
-	await _play(game, PLAY_FRAMES)
-	var pause_menu: CanvasLayer = game.get_node("PauseMenu")
-	pause_menu.open()
-	await _capture("screenshot-6-pause.png")
-
-
-## Ends a run the real way (the koi falls off) with some height and scales.
-func _shot_game_over() -> void:
-	await _clear()
-	GameState.high_score = 1240
-	var game: Node = _start_game()
-	await _play(game, PLAY_FRAMES)
-	GameState.add_scales(12)
-	GameState.set_height(487.0)
-	var banner: Label = game.get_node("HUD/Root/BannerHolder/Banner")
-	banner.visible = false
-
-	var player: Node2D = game.get_player()
-	var camera: Camera2D = game.get_node("Camera2D")
-	var view_h: float = get_viewport().get_visible_rect().size.y
-	player.input_enabled = false
-	player.position.y = camera.position.y + view_h * 0.5 + 300.0
-	player.velocity = Vector2(0.0, 600.0)
-
-	# The panel appears after a short delay and then fades in.
-	var game_over: CanvasLayer = game.get_node("GameOver")
-	var root: Control = game_over.get_node("Root")
-	while not (game_over.visible and root.modulate.a >= 0.99):
-		await get_tree().process_frame
-		_close_pause(game)
-		if _finished:
-			return
-	await _capture("screenshot-7-gameover.png")
+	await _capture("screenshot-22-evolution-stages.png")
 
 
 # --- Scene building ------------------------------------------------------------
@@ -280,6 +408,25 @@ func _start_game() -> Node:
 	return game
 
 
+## A run that counts as `height_m` high from its first physics frame, so the
+## generator, scenery, HUD and koi all derive their state from it. Only the
+## start point moves; the platforms of one screen are rebuilt for it.
+func _start_game_at(height_m: int) -> Node:
+	var game: Node = _start_game()
+	var player: Node2D = game.get_player()
+	var generator: Node = game.get_node("LevelGenerator")
+	var start := Vector2(Config.WORLD_WIDTH * 0.5, float(height_m) * Config.PIXELS_PER_METER)
+	game.start_position = start
+	generator.set("_start_y", start.y)
+	generator.set("_count", 100)
+	generator.call("_recycle_all")
+	generator.call("_spawn_platform", PlatformScript.Kind.ROCK,
+			Vector2(player.position.x, player.position.y + 60.0), 0.0)
+	generator.set("_next_y", player.position.y - 120.0)
+	GameState.add_scales(height_m / 40)
+	return game
+
+
 ## A static scene on the game's backdrop, seen by a camera centred on the column.
 func _new_stage() -> Node2D:
 	var stage := Node2D.new()
@@ -299,11 +446,11 @@ func _new_stage() -> Node2D:
 	return stage
 
 
-func _add_platform(stage: Node2D, kind: int, at: Vector2) -> void:
+func _add_platform(stage: Node2D, kind: int, at: Vector2, biome: int) -> void:
 	var packed: PackedScene = load(PLATFORM_SCENE)
 	var platform: Node2D = packed.instantiate()
 	stage.add_child(platform)
-	platform.setup(kind, at, 0.0)
+	platform.setup(kind, at, 0.0, biome)
 
 
 func _add_pickup(stage: Node2D, kind: int, at: Vector2) -> void:
@@ -343,10 +490,29 @@ func _close_pause(game: Node) -> void:
 		pause_menu.close()
 
 
-## Stops all gameplay, animation and tweens so the picture stays as it is.
+## Stops gameplay, the koi and the HUD tweens so the picture stays as it is.
+## The scenery and wildlife keep running until their art is loaded.
 func _freeze(game: Node) -> void:
 	_close_pause(game)
+	# End the evolution flash.
+	game.get_player().call("_process", 1.0)
 	game.process_mode = Node.PROCESS_MODE_DISABLED
+	var background: Node = game.get_node("Background")
+	background.process_mode = Node.PROCESS_MODE_ALWAYS
+	var wildlife: Node = game.get_node_or_null("Wildlife")
+	if wildlife != null:
+		wildlife.process_mode = Node.PROCESS_MODE_ALWAYS
+	var started: int = Time.get_ticks_msec()
+	# The background loads textures in threads and collects them in _process.
+	while Time.get_ticks_msec() - started < SETTLE_MSEC \
+			or not (background.get("_pending") as Dictionary).is_empty():
+		if Time.get_ticks_msec() - started > WAIT_MSEC:
+			_fail("the scenery art did not finish loading")
+			return
+		await get_tree().process_frame
+		if _finished:
+			return
+		_close_pause(game)
 
 
 func _set_window_size(size: Vector2i) -> void:
@@ -404,27 +570,10 @@ func _count_colours(image: Image) -> int:
 
 # --- Finishing -----------------------------------------------------------------
 
-func _on_watchdog() -> void:
-	_fail("timed out after %d seconds" % int(WATCHDOG_SECONDS))
-	_finish()
-
-
 func _fail(reason: String) -> void:
 	if not _failed:
 		print("SCREENSHOTS FAILED: " + reason)
 	_failed = true
-
-
-## Puts the player's real progress and settings back.
-func _restore_state() -> void:
-	if not _saved:
-		return
-	_saved = false
-	GameState.high_score = _saved_high_score
-	GameState.best_height_m = _saved_best_height
-	GameState.total_scales = _saved_total_scales
-	GameState.set_sound_on(_saved_sound_on)
-	GameState.save_data()
 
 
 func _finish() -> void:
@@ -432,7 +581,73 @@ func _finish() -> void:
 		return
 	_finished = true
 	get_tree().paused = false
-	_restore_state()
+	# Free everything first: a game or a panel may still save when it leaves.
+	_current = null
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	Engine.time_scale = 1.0
+	_restore_saves()
 	if not _failed:
 		print("SCREENSHOTS DONE")
 	get_tree().quit(1 if _failed else 0)
+
+
+# --- Save files ---------------------------------------------------------------
+
+func _save_paths() -> Array[String]:
+	return [
+		Config.SAVE_PATH, Config.SAVE_PATH + ".tmp",
+		Progress.SAVE_PATH, Progress.BACKUP_PATH, Progress.TEMP_PATH,
+		Settings.PATH, Settings.PATH + ".tmp",
+	]
+
+
+func _backup_saves() -> void:
+	for path in _save_paths():
+		_backup[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+	_backed_up = true
+
+
+## Puts the player's files back and makes the autoloads read them again.
+func _restore_saves() -> void:
+	if not _backed_up:
+		return
+	_backed_up = false
+	for path: String in _backup:
+		if _backup[path] == null:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
+			continue
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			push_error("Koi Jump screenshots: could not restore " + path)
+			continue
+		file.store_buffer(_backup[path])
+		file.close()
+	_reload_autoloads()
+
+
+## Empty save files and default settings.
+func _fresh_state() -> void:
+	for path in _save_paths():
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	_reload_autoloads()
+	GameState.start_run()
+	# Writes the empty save file.
+	GameState.set_sound_on(true)
+
+
+func _reload_autoloads() -> void:
+	GameState.high_score = 0
+	GameState.best_height_m = 0
+	GameState.total_scales = 0
+	GameState.sound_on = true
+	GameState.load_data()
+	GameState.set("_unsaved", false)
+	GameState.call("_apply_sound")
+	Settings.load_data()
+	UITheme.make_theme()
+	Progress.set("_run_active", false)
+	Progress.load_data()

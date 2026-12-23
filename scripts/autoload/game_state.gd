@@ -12,6 +12,9 @@ const Config := preload("res://scripts/config.gd")
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 
+## A real save file is far smaller than this.
+const MAX_SAVE_LENGTH := 4096
+
 signal score_changed(score: int)
 signal scales_changed(scales: int)
 signal stage_changed(stage: int)  # evolution stage went up
@@ -30,6 +33,9 @@ var best_height_m: int = 0
 var total_scales: int = 0
 var sound_on: bool = true
 
+## True while total_scales holds scales that are not on disk yet.
+var _unsaved: bool = false
+
 
 func _ready() -> void:
 	# UI (pause menu, clicks) must keep working while the tree is paused.
@@ -39,6 +45,13 @@ func _ready() -> void:
 	_apply_sound()
 
 
+## Android may kill a background app: keep the scales collected so far.
+## The run itself is not finished, so no record is updated here.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_if_unsaved()
+
+
 # --- Input ----------------------------------------------------------------------
 
 ## Registers move_left, move_right and pause in code (not in project.godot).
@@ -46,6 +59,20 @@ func _register_input_actions() -> void:
 	_add_action("move_left", [KEY_LEFT, KEY_A], JOY_BUTTON_DPAD_LEFT, -1.0)
 	_add_action("move_right", [KEY_RIGHT, KEY_D], JOY_BUTTON_DPAD_RIGHT, 1.0)
 	_add_action("pause", [KEY_ESCAPE, KEY_P], JOY_BUTTON_START, 0.0)
+	# Gamepad A confirms and B goes back in menus.
+	_add_joy_button("ui_accept", JOY_BUTTON_A)
+	_add_joy_button("ui_cancel", JOY_BUTTON_B)
+
+
+## Adds a joypad button to an existing action unless it is already there.
+func _add_joy_button(action: String, button: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		return
+	var event := InputEventJoypadButton.new()
+	event.device = -1  # any controller
+	event.button_index = button
+	if not InputMap.action_has_event(action, event):
+		InputMap.action_add_event(action, event)
 
 
 ## Adds one action with keyboard keys, a joypad button and (if axis_sign != 0)
@@ -102,6 +129,7 @@ func set_height(meters: float) -> void:
 func add_scales(amount: int = 1) -> void:
 	scales += amount
 	total_scales += amount
+	_unsaved = true
 	_recompute_score()
 	scales_changed.emit(scales)
 	score_changed.emit(score)
@@ -136,12 +164,45 @@ func _recompute_score() -> void:
 ## Loads the save file. A missing or corrupt file keeps the defaults.
 func load_data() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(Config.SAVE_PATH) != OK:
+	var text: String = _read_save_text()
+	if text.is_empty() or cfg.parse(text) != OK:
 		return
-	high_score = int(cfg.get_value("progress", "high_score", 0))
-	best_height_m = int(cfg.get_value("progress", "best_height_m", 0))
-	total_scales = int(cfg.get_value("progress", "total_scales", 0))
-	sound_on = bool(cfg.get_value("settings", "sound_on", true))
+	high_score = _read_count(cfg, "high_score")
+	best_height_m = _read_count(cfg, "best_height_m")
+	total_scales = _read_count(cfg, "total_scales")
+	var sound: Variant = cfg.get_value("settings", "sound_on", true)
+	sound_on = sound if sound is bool else true
+
+
+## The save file as text, or "" when it is missing or not safe to parse.
+## ConfigFile can create objects while parsing, so a tampered file must not
+## reach it. Objects need "(", which our numbers and booleans never contain.
+func _read_save_text() -> String:
+	var path: String = Config.SAVE_PATH
+	# Only the temporary file is left if a save stopped before the rename.
+	if not FileAccess.file_exists(path):
+		path += ".tmp"
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > MAX_SAVE_LENGTH:
+		return ""
+	var text: String = file.get_as_text()
+	return "" if text.contains("(") else text
+
+
+## A saved statistic as a non-negative int; anything else is 0.
+func _read_count(cfg: ConfigFile, key: String) -> int:
+	var value: Variant = cfg.get_value("progress", key, 0)
+	if value is int:
+		return maxi(value, 0)
+	if value is float and is_finite(value):
+		return int(clampf(value, 0.0, 1.0e9))
+	return 0
+
+
+## Save only if scales were collected since the last save.
+func save_if_unsaved() -> void:
+	if _unsaved:
+		save_data()
 
 
 func save_data() -> void:
@@ -150,9 +211,17 @@ func save_data() -> void:
 	cfg.set_value("progress", "best_height_m", best_height_m)
 	cfg.set_value("progress", "total_scales", total_scales)
 	cfg.set_value("settings", "sound_on", sound_on)
-	var err: int = cfg.save(Config.SAVE_PATH)
+	# Write a temporary file first, so that a crash while writing cannot leave a
+	# half-written save behind.
+	var temp_path: String = Config.SAVE_PATH + ".tmp"
+	var err: int = cfg.save(temp_path)
+	if err == OK:
+		err = DirAccess.rename_absolute(temp_path, Config.SAVE_PATH)
 	if err != OK:
 		push_warning("Koi Jump: could not save progress (error %d)" % err)
+		_unsaved = true
+		return
+	_unsaved = false
 
 
 ## Zeroes the persistent statistics (keeps the sound setting) and saves.

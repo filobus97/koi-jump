@@ -13,16 +13,23 @@
 
 | Asset | Location | How it was made | Licence | Author |
 |---|---|---|---|---|
-| Koi / dragon character (all evolution stages) | drawn in code: `scripts/player.gd` | procedural shapes | CC0 1.0 | Koi Jump contributors |
-| Platforms (rock, lily pad, log, crumbling rock, wet rock) | `scripts/platform.gd` | procedural shapes | CC0 1.0 | Koi Jump contributors |
-| Pickups (lotus spring, wind charm, golden scale) | `scripts/pickup.gd` | procedural shapes | CC0 1.0 | Koi Jump contributors |
-| Background (paper, mountains, mist, waterfall) | `scripts/background.gd` | procedural shapes | CC0 1.0 | Koi Jump contributors |
-| Foreground overlay (side cliffs, paper grain, vignette) | `scripts/foreground_overlay.gd` | procedural shapes | CC0 1.0 | Koi Jump contributors |
-| Splash effect | `scripts/effects/splash.gd` | procedural shapes | CC0 1.0 | Koi Jump contributors |
-| App icon | `icon.svg` | hand-written SVG | CC0 1.0 | Koi Jump contributors |
+| Backgrounds and side walls | `assets/art/background/` | painted textures, sources in `tools/art/background/` | CC0 1.0 | Koi Jump contributors |
+| Background animals and objects | `assets/art/wildlife/` | painted textures, sources in `tools/art/wildlife/` | CC0 1.0 | Koi Jump contributors |
+| Koi and dragon, all evolution stages, gold masks, effect pictures and the `koi.gdshader` shader | `assets/art/koi/` | painted textures, sources in `tools/art/koi/` | CC0 1.0 | Koi Jump contributors |
+| Platforms | `assets/art/platforms/` | painted textures, sources in `tools/art/platforms/` | CC0 1.0 | Koi Jump contributors |
+| Pickups | `assets/art/pickups/` | painted textures, sources in `tools/art/pickups/` | CC0 1.0 | Koi Jump contributors |
+| App icon (`icon.png`, Android launcher images), title and main menu art | `assets/art/brand/` | painted textures, sources in `tools/art/brand/` | CC0 1.0 | Koi Jump contributors |
+| Panels, buttons, bars, switches, arrows, focus ring, medals and emblems | `assets/art/ui/` | painted textures, sources in `tools/art/ui/` | CC0 1.0 | Koi Jump contributors |
 | Sound effects: `bounce.wav`, `spring.wav`, `charm.wav`, `scale.wav`, `crumble.wav`, `slip.wav`, `evolve.wav`, `game_over.wav`, `click.wav` | `assets/audio/sfx/` | synthesised by `tools/generate_audio.py` | CC0 1.0 | Koi Jump contributors |
 | Music: `waterfall_theme.wav` | `assets/audio/music/` | synthesised by `tools/generate_audio.py` (original pentatonic piece) | CC0 1.0 | Koi Jump contributors |
 | Font | Godot's built-in default font (Open Sans) | ships with the engine; not stored in this repository | SIL Open Font License 1.1 | The Open Sans Project Authors |
+
+### Engine in distributed builds
+
+Exported builds include the Godot Engine (MIT License) and the third-party
+components it contains. Their licences and copyright notices are listed on
+<https://godotengine.org/license/> and in Godot's
+[COPYRIGHT.txt](https://github.com/godotengine/godot/blob/4.3-stable/COPYRIGHT.txt).
 
 ## 3. Adding or replacing assets
 
@@ -57,10 +64,8 @@ Template row (copy it, fill it in, and delete the *none yet* row):
 
 | `path/to/file` | Title of the work | Author name | https://source.example/page | CC-BY 4.0 | e.g. resized, recoloured |
 
-## 4. Swapping placeholder art and audio
+## 4. Changing art and audio
 
 - To replace the sound effects or music, overwrite the `.wav` files and keep
   their names. See [`assets/audio/README.md`](assets/audio/README.md).
-- To replace the art, see [`assets/art/README.md`](assets/art/README.md) and
-  the "Swapping in real art and audio" section of
-  [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- To change the art, see [`assets/art/README.md`](assets/art/README.md).

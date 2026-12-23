@@ -11,6 +11,7 @@ extends Node
 ## screen are deactivated and reused from the pools instead of being freed.
 
 const Config := preload("res://scripts/config.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 const PlatformScene := preload("res://scenes/platform.tscn")
@@ -250,7 +251,9 @@ func _spawn_platform(kind: int, pos: Vector2, diff: float) -> Node2D:
 		_platform_parent.add_child(p)
 	else:
 		p = _platform_pool.pop_back()
-	p.setup(kind, pos, diff)
+	# The biome at the platform's own height picks its look.
+	var height_m: float = maxf(0.0, _start_y - pos.y) / Config.PIXELS_PER_METER
+	p.setup(kind, pos, diff, Biomes.biome_at(height_m))
 	platforms.append(p)
 	return p
 

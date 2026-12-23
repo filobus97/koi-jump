@@ -27,7 +27,10 @@ everything except tilt steering works there.
 - [ ] Lily pad: static and dips when landed on.
 - [ ] Floating log: drifts sideways.
 - [ ] Crumbling rock: breaks after one bounce.
-- [ ] Wet rock: steering is weak for a moment afterwards.
+- [ ] Wet rock: glossy blue; steering is weak for a moment and the koi drips. The
+      "Slippery!" hint appears the first time only.
+- [ ] Platforms look different in the lower biomes, on the summit, in the sky and
+      in space.
 
 **Pickups**
 
@@ -37,28 +40,37 @@ everything except tilt steering works there.
 
 **Progress and score**
 
-- [ ] Evolution at 100 m, 300 m, 600 m and 1000 m (Koi → Golden Koi → Whiskered Koi
+- [ ] Evolution at 60 m, 150 m, 300 m and 500 m (Koi → Golden Koi → Whiskered Koi
       → Dragon Koi → Dragon), with a banner and sound.
       Tip: temporarily lower `EVOLUTION_HEIGHTS` in `scripts/config.gd`, for example
       to `[0, 10, 20, 30, 40]`, to see every stage within a minute. Revert it afterwards.
+- [ ] Biomes change at 40, 130, 300, 500, 700, 950, 1300 and 1750 m
+      (`scripts/biomes.gd`), with a short message.
 - [ ] Score = metres climbed + 25 x golden scales.
+- [ ] A line marks your best height (above 20 m).
 
 **Menus and saving**
 
 - [ ] Pause with Esc or P and with the HUD button; resume works.
 - [ ] Game over screen shows results; **Try Again** restarts a run.
-- [ ] Sound on/off toggle works and persists after restarting the game.
-- [ ] High score persists after restarting the game.
+- [ ] A top five score asks for three initials, then shows the table.
+- [ ] Leaderboard, Achievements and Settings open and close with mouse, keyboard
+      and gamepad; Esc closes them.
+- [ ] Every setting applies at once: controls, game speed, high contrast, reduced
+      motion, text size, volumes (see [ACCESSIBILITY.md](ACCESSIBILITY.md)).
+- [ ] Sound on/off, settings, high score, leaderboard and achievements persist
+      after restarting the game.
 
-The save file is `koi_jump.cfg`:
+The save files are `koi_jump.cfg` (high score, sound), `progress.json` with its
+backup `progress.json.bak` (achievements, leaderboard) and `settings.json`:
 
-| OS | Location |
+| OS | Folder |
 |---|---|
-| Linux | `~/.local/share/godot/app_userdata/Koi Jump/koi_jump.cfg` |
-| Windows | `%APPDATA%\Godot\app_userdata\Koi Jump\koi_jump.cfg` |
-| macOS | `~/Library/Application Support/Godot/app_userdata/Koi Jump/koi_jump.cfg` |
+| Linux | `~/.local/share/godot/app_userdata/Koi Jump/` |
+| Windows | `%APPDATA%\Godot\app_userdata\Koi Jump\` |
+| macOS | `~/Library/Application Support/Godot/app_userdata/Koi Jump/` |
 
-Delete it to reset the high score and settings.
+Delete them to reset everything.
 
 **Resolution independence**
 
@@ -84,29 +96,38 @@ means something is leaking.
 
 ## 4. Headless smoke test
 
-This plays the game without a window and is what CI runs on every push:
+This tests the game without a window and is what CI runs on every push:
 
 ```bash
 godot --headless --path . --import
 godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn
 ```
 
+It covers scripts and scenes, score and evolution, settings, progress and the
+leaderboard, the menu screens, HUD messages, a bot that climbs, pause, game over
+and name entry, every control mode, game speed, biomes and platform skins.
+
 It prints `SMOKE TEST PASSED` and exits with code 0 on success. Any
 `SCRIPT ERROR`, `Parse Error` or `Failed to load script` in the output also
-counts as a failure in CI.
+counts as a failure in CI. It fails by itself after 150 seconds.
 
-**Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu, a run,
-all platforms and pickups, the evolution stages, the pause and game over panels
-and tall and wide windows, to review the art and layout. It needs a renderer, so
-do not use `--headless`; on a server run it under xvfb with a large virtual
-screen. The files go to `$SCREENSHOT_DIR` (default `user://screenshots`), and it
-prints `SCREENSHOTS DONE` on success:
+**Screenshots.** `tests/screenshots.tscn` saves PNG pictures of the menu (also
+wide), all nine biomes, the evolution banner, the wet rock hint, pause, settings
+(also high contrast with large text), achievements, leaderboard, name entry,
+game over, all platforms and pickups, the evolution stages and tall and wide
+windows. It needs a renderer, so do not use `--headless`; on a server run it
+under xvfb with a large virtual screen. The files go to `$SCREENSHOT_DIR`
+(default `user://screenshots`), and it prints `SCREENSHOTS DONE` on success:
 
 ```bash
 SCREENSHOT_DIR="$PWD/screenshots" xvfb-run -a -s "-screen 0 1280x1600x24" \
   godot --path . --rendering-driver opengl3 --audio-driver Dummy \
   --resolution 720x1280 res://tests/screenshots.tscn
 ```
+
+Both scripts back up your save files, run on empty or sample data and put the
+files back. If a run is killed by force, the files can be left with test data,
+so copy saves you care about first.
 
 ## 5. Then test on mobile
 
@@ -115,10 +136,10 @@ from Xcode ([instructions](EXPORTING.md#ios)).
 
 On a device, check:
 
-- [ ] Tilt direction is correct and the sensitivity feels right (tune the constant in `scripts/player.gd`).
-- [ ] Touch-drag steers the koi.
+- [ ] Tilt direction is correct and the sensitivity feels right (Settings → Tilt sensitivity; the constants are in `scripts/steering.gd`).
+- [ ] Touch-drag steers the koi; the "Buttons" control mode shows two large arrows.
 - [ ] Notch / safe area: HUD is not hidden under cutouts.
-- [ ] Android back button pauses the game.
+- [ ] Android back button pauses the game and closes an open screen first.
 - [ ] Switching to another app pauses the game (or at least does not crash it).
 - [ ] The game keeps a steady 60 fps, including on older phones.
 - [ ] Portrait orientation stays locked.

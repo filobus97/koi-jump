@@ -57,8 +57,9 @@ const CHARM_SPEED := 1500.0
 const SCALE_SCORE := 25
 
 ## Heights (metres) at which the koi evolves, and the name of each stage.
-## Stage 0 is the starting koi; the last stage is the dragon.
-const EVOLUTION_HEIGHTS: Array[int] = [0, 100, 300, 600, 1000]
+## Stage 0 is the starting koi. The last stage, the dragon, is reached where the
+## mountain ends and the sky begins (see biomes.gd).
+const EVOLUTION_HEIGHTS: Array[int] = [0, 60, 150, 300, 500]
 const EVOLUTION_NAMES: Array[String] = [
 	"Koi",
 	"Golden Koi",
@@ -69,8 +70,8 @@ const EVOLUTION_NAMES: Array[String] = [
 
 ## Height (metres) at which the koi's body is fully covered in gold scales and
 ## at which the generator reaches maximum difficulty.
-const FULL_GOLD_HEIGHT := 1000.0
-const MAX_DIFFICULTY_HEIGHT := 1200.0
+const FULL_GOLD_HEIGHT := 500.0
+const MAX_DIFFICULTY_HEIGHT := 900.0
 
 # --- Files -------------------------------------------------------------------
 

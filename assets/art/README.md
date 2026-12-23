@@ -1,25 +1,40 @@
 # Art
 
-All current art is a **placeholder drawn in code** with the colours in
-`scripts/palette.gd`. No image files are needed to run the game.
+The pictures in these folders are painted textures in an ink-wash style. They
+are made from SVG sources that the Python scripts in `tools/art/<area>/` write,
+and rendered to PNG or WebP by `tools/render_art.js`. Everything is original
+work, dedicated to the public domain under CC0 1.0.
 
-| Thing | Drawn by |
-|---|---|
-| Koi / dragon | `scripts/player.gd` |
-| Platforms | `scripts/platform.gd` |
-| Pickups | `scripts/pickup.gd` |
-| Parallax background (paper, sun, mountains, mist, waterfall) | `scripts/background.gd` |
-| Side cliffs, paper grain, vignette | `scripts/foreground_overlay.gd` |
-| Splash effect | `scripts/effects/splash.gd` |
+| Area | Source script(s) in `tools/art/<area>/` | Shows |
+|---|---|---|
+| `background` | `make_art.py` | skies, scenery, side walls |
+| `wildlife` | `generate.py` (uses `pond_to_summit.py` and `sky_to_deep.py`) | animals and objects in the background |
+| `koi` | `gen.py` | koi and dragon stages, gold masks, effects |
+| `platforms` | `gen.py` | platforms, also high-contrast (`_hc`) versions |
+| `pickups` | `gen.py` | lotus, wind charm, golden scale, halo and sparkle |
+| `brand` | `make_icons.py`, `make_scene.py`, `make_title.py` (shared `brush.py` and `koi.py`) | app icon, main menu, title |
+| `ui` | `generate.py` | panels, buttons, bars, switches, medal emblems |
 
-The app icon is `icon.svg` in the project root.
+## Changing a picture
 
-## Swapping in real art
+You need Python 3, Node.js and Playwright with Chromium.
 
-1. Drop PNG or SVG files into this folder (for example `assets/art/koi.png`).
-2. Add `Sprite2D` (or `AnimatedSprite2D`) nodes to the matching scene.
-3. Set `use_placeholder_art = false` on the scene's script (inspector or in the
-   `.tscn`) so the code-drawn placeholder is skipped.
-4. Record the file, author and licence in `ASSETS.md`.
+1. Edit the script in `tools/art/<area>/`. Do not edit the rendered image or a
+   generated SVG, because the next run overwrites it.
+2. Run the script, then render its SVG files. Some scripts take an output folder
+   as an argument; the comment at the top of each script gives the exact
+   commands. For example:
 
-Only original, CC0 or CC-BY art is accepted.
+   ```bash
+   python3 tools/art/ui/generate.py
+   node tools/render_art.js tools/art/ui assets/art/ui
+   ```
+
+   The koi gold masks (`gold_<stage>.png`) must stay PNG (lossless), because the
+   game reads their values as data.
+3. Keep the file names. Some sizes must match constants in the game scripts; the
+   source script says which.
+4. Commit the sources and the rendered images together.
+
+Only original, CC0 or CC-BY art is accepted, and it must be listed in
+[`ASSETS.md`](../../ASSETS.md).

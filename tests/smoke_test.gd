@@ -4,20 +4,34 @@ extends Node
 ##     godot --headless --path . --import
 ##     godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn
 ##
-## It loads every script and scene, checks the score / save logic, then plays
-## the real game scene with a small steering bot and verifies that the koi can
-## climb, that off-screen platforms are recycled, that the wind charm, pause
-## menu and game over all work, and that tilt, touch and the Android back button
-## behave. It prints "SMOKE TEST PASSED" and exits with
-## code 0 on success, or prints "SMOKE TEST FAILED: <reason>" and exits with 1.
+## It loads every script and scene, checks the score / save logic, settings,
+## progress and the menu screens, then plays the real game scene with a small
+## steering bot and verifies that the koi can climb, that off-screen platforms
+## are recycled, that the wind charm, pause menu and game over all work, and
+## that tilt, touch and the Android back button behave. It prints
+## "SMOKE TEST PASSED" and exits with code 0 on success, or prints
+## "SMOKE TEST FAILED: <reason>" and exits with 1.
 ##
-## The test restores the player's saved high score and settings when it ends.
+## The save files are backed up first, the test starts from empty ones, and
+## they are put back when it ends (also on failure and on timeout).
 
 const Config := preload("res://scripts/config.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
 const PlayerScript := preload("res://scripts/player.gd")
+const PickupScript := preload("res://scripts/pickup.gd")
+const Steering := preload("res://scripts/steering.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+const UITheme := preload("res://scripts/ui/ui_theme.gd")
 
 const GAME_SCENE := "res://scenes/game.tscn"
+const HUD_SCENE := "res://scenes/ui/hud.tscn"
+const PLATFORM_SCENE := "res://scenes/platform.tscn"
+## Overlay screens with open(), close(), is_open() and `closed`.
+const OVERLAY_SCENES: Array[String] = [
+	"res://scenes/ui/leaderboard_screen.tscn",
+	"res://scenes/ui/achievements_screen.tscn",
+	"res://scenes/ui/settings_screen.tscn",
+]
 const SCENES: Array[String] = [
 	"res://scenes/player.tscn",
 	"res://scenes/platform.tscn",
@@ -29,6 +43,11 @@ const SCENES: Array[String] = [
 	"res://scenes/ui/pause_menu.tscn",
 	"res://scenes/ui/game_over.tscn",
 	"res://scenes/ui/main_menu.tscn",
+	"res://scenes/ui/leaderboard_screen.tscn",
+	"res://scenes/ui/achievements_screen.tscn",
+	"res://scenes/ui/settings_screen.tscn",
+	"res://scenes/ui/touch_buttons.tscn",
+	"res://scenes/wildlife.tscn",
 	GAME_SCENE,
 ]
 
@@ -39,41 +58,77 @@ const BOT_FRAMES_PER_ATTEMPT := 2400
 const BOT_ATTEMPTS := 6
 ## More live platform nodes than this would mean pooling is broken.
 const MAX_PLATFORM_NODES := 90
+## Real-time limits. Physics frames are not used, as --fixed-fps and the game
+## speed setting make simulated time differ from the clock.
+const WATCHDOG_MSEC := 150000
+const WAIT_MSEC := 10000
+## Design size that every overlay panel must fit.
+const SCREEN_SIZE := Vector2(720.0, 1280.0)
+const MIN_TARGET := 88.0
 
 var _failed := false
+var _done := false
+var _started_at := 0
 var _game: Node = null
 var _bot_enabled := false
 
-# Saved copies of the persistent stats, restored when the test ends.
-var _saved_high_score := 0
-var _saved_best_height := 0
-var _saved_total_scales := 0
-var _saved_sound_on := true
+## Save file path -> its bytes before the test, or null if it did not exist.
+var _backup: Dictionary = {}
+var _backed_up := false
 
 
 func _ready() -> void:
 	# Keep running while the game pauses the tree (the pause-menu test needs it).
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_started_at = Time.get_ticks_msec()
+	_backup_saves()
+	_fresh_state()
 	_run.call_deferred()
 
 
-func _run() -> void:
-	_saved_high_score = GameState.high_score
-	_saved_best_height = GameState.best_height_m
-	_saved_total_scales = GameState.total_scales
-	_saved_sound_on = GameState.sound_on
+func _exit_tree() -> void:
+	_restore_saves()
 
+
+## A script error stops a test half way without ending the run; this does.
+func _process(_delta: float) -> void:
+	if not _done and Time.get_ticks_msec() - _started_at > WATCHDOG_MSEC:
+		_fail("timed out after %d seconds" % (WATCHDOG_MSEC / 1000))
+		_finish()
+
+
+func _run() -> void:
 	_test_scripts_load()
 	if not _failed:
 		await _test_scenes_instantiate()
 	if not _failed:
 		_test_game_state()
 	if not _failed:
+		_test_settings()
+	if not _failed:
+		_test_progress()
+	if not _failed:
+		await _test_screens()
+	if not _failed:
+		await _test_hud()
+	if not _failed:
 		await _test_gameplay()
 	if not _failed:
 		_test_tilt()
 	if not _failed:
 		await _test_touch_and_back()
+	if not _failed:
+		await _test_control_modes()
+	if not _failed:
+		await _test_game_speed_and_abandon()
+	if not _failed:
+		await _test_marker_and_biomes()
+	if not _failed:
+		await _test_slippery_hint()
+	if not _failed:
+		await _test_game_over_entry()
+	if not _failed:
+		await _test_pause_settings()
 	_finish()
 
 
@@ -126,6 +181,14 @@ func _test_scenes_instantiate() -> void:
 
 func _test_game_state() -> void:
 	print("[smoke] checking GameState")
+	_check(Config.EVOLUTION_HEIGHTS == [0, 60, 150, 300, 500], "evolution heights changed")
+	for i in range(1, Config.EVOLUTION_HEIGHTS.size()):
+		GameState.start_run()
+		GameState.set_height(float(Config.EVOLUTION_HEIGHTS[i] - 1))
+		_check(GameState.stage == i - 1, "stage %d came too early" % i)
+		GameState.set_height(float(Config.EVOLUTION_HEIGHTS[i]))
+		_check(GameState.stage == i, "stage %d did not come at its height" % i)
+
 	GameState.start_run()
 	_check(GameState.score == 0 and GameState.height_m == 0, "start_run() must zero the run")
 	_check(GameState.stage == 0, "a run starts at stage 0")
@@ -160,6 +223,269 @@ func _test_game_state() -> void:
 	for sfx in ["bounce", "spring", "charm", "scale", "crumble", "slip", "evolve", "game_over", "click"]:
 		_check(ResourceLoader.exists("res://assets/audio/sfx/%s.wav" % sfx), "missing sound: " + sfx)
 	_check(ResourceLoader.exists("res://assets/audio/music/waterfall_theme.wav"), "missing music")
+
+
+# --- Settings -------------------------------------------------------------------
+
+func _test_settings() -> void:
+	print("[smoke] checking Settings")
+	_fresh_state()
+	var changes: Array[StringName] = []
+	var on_changed := func(key: StringName) -> void: changes.append(key)
+	Settings.changed.connect(on_changed)
+
+	Settings.set_value(&"game_speed", 0.1)
+	_check(is_equal_approx(Settings.game_speed, 0.6), "game_speed should be clamped to 0.6")
+	Settings.set_value(&"game_speed", 0.6)
+	_check(changes == [&"game_speed"], "changed should be emitted once, and only on a change")
+	Settings.set_value(&"tilt_sensitivity", 9)
+	_check(is_equal_approx(Settings.tilt_sensitivity, 2.0), "tilt_sensitivity should be clamped")
+	Settings.set_value(&"text_scale", 1.2)
+	_check(is_equal_approx(Settings.text_scale, 1.15), "text_scale should snap to a step")
+	Settings.reset_to_defaults()
+
+	changes.clear()
+	Settings.set_value(&"vibration", 1)
+	Settings.set_value(&"control_mode", 7)
+	Settings.set_value(&"control_mode", 1.5)
+	Settings.set_value(&"tilt_sensitivity", NAN)
+	Settings.set_value(&"music_volume", "loud")
+	Settings.set_value(&"no_such_setting", 1)
+	_check(changes.is_empty(), "invalid values must be ignored")
+	_check_default_settings("invalid values")
+	Settings.changed.disconnect(on_changed)
+
+	# Persistence.
+	Settings.set_value(&"control_mode", Settings.ControlMode.BUTTONS)
+	Settings.set_value(&"tilt_sensitivity", 1.5)
+	Settings.set_value(&"invert_tilt", true)
+	Settings.set_value(&"high_contrast", true)
+	Settings.control_mode = Settings.ControlMode.AUTO
+	Settings.tilt_sensitivity = 1.0
+	Settings.invert_tilt = false
+	Settings.high_contrast = false
+	Settings.load_data()
+	_check(Settings.control_mode == Settings.ControlMode.BUTTONS
+			and is_equal_approx(Settings.tilt_sensitivity, 1.5)
+			and Settings.invert_tilt and Settings.high_contrast, "settings were not saved and loaded")
+
+	# Damaged files fall back to the defaults, field by field.
+	for garbage in ["{not json", "[1, 2]", ""]:
+		_write_text(Settings.PATH, garbage)
+		Settings.load_data()
+		_check_default_settings("a garbage file")
+	_write_text(Settings.PATH,
+			'{"game_speed": "fast", "control_mode": -3, "text_scale": 99, "high_contrast": true}')
+	Settings.load_data()
+	_check(is_equal_approx(Settings.game_speed, 1.0) and Settings.control_mode == Settings.ControlMode.AUTO,
+			"bad fields should keep their defaults")
+	_check(is_equal_approx(Settings.text_scale, 1.3) and Settings.high_contrast,
+			"good fields next to bad ones should load")
+	_fresh_state()
+
+	for bus in ["Music", "SFX"]:
+		_check(AudioServer.get_bus_index(bus) >= 0, "missing audio bus: " + bus)
+	Settings.set_value(&"music_volume", 0.0)
+	_check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "volume 0 should mute Music")
+	Settings.set_value(&"music_volume", 1.0)
+	_check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "Music should be audible again")
+
+	Settings.set_value(&"text_scale", 1.3)
+	_check(UITheme.make_theme().get_font_size("font_size", "Label") == 44,
+			"text_scale 1.3 should give a Label font size of 44")
+	Settings.set_value(&"text_scale", 1.0)
+	_check(UITheme.make_theme().get_font_size("font_size", "Label") == 34, "text size did not go back")
+
+
+func _check_default_settings(after: String) -> void:
+	for key: StringName in Settings.DEFAULTS:
+		_check(Settings.get(key) == Settings.DEFAULTS[key], "%s changed by %s" % [key, after])
+
+
+# --- Progress --------------------------------------------------------------------
+
+func _test_progress() -> void:
+	print("[smoke] checking Progress")
+	_fresh_state()
+	var ids: Dictionary = {}
+	for achievement in Progress.all_achievements():
+		ids[achievement["id"]] = true
+	_check(Progress.all_achievements().size() >= 24, "expected at least 24 achievements")
+	_check(ids.size() == Progress.all_achievements().size(), "achievement ids must be unique")
+
+	var unlocked: Array[StringName] = []
+	var on_unlocked := func(id: StringName) -> void: unlocked.append(id)
+	Progress.achievement_unlocked.connect(on_unlocked)
+	Progress.begin_run()
+	Progress.record(&"bounce")
+	Progress.record(&"bounce")
+	Progress.end_run()
+	_check(unlocked.count(&"first_ripple") == 1, "an achievement should be announced once")
+	_check(Progress.is_unlocked(&"first_ripple"), "first_ripple should be unlocked")
+	Progress.achievement_unlocked.disconnect(on_unlocked)
+
+	_check(Progress.progress_of(&"runs_10") == 0, "a run without height is not counted")
+	Progress.begin_run()
+	Progress.record(&"height", 5)
+	Progress.end_run()
+	Progress.end_run()
+	_check(Progress.progress_of(&"runs_10") == 1, "end_run should count a run once")
+
+	# Leaderboard: names, order, size.
+	_check(Progress.leaderboard().is_empty(), "the test should start with an empty leaderboard")
+	_check(not Progress.qualifies(0), "a score of 0 must not qualify")
+	Progress.add_leaderboard_entry("a!b9z", 100, 90, 1)
+	_check(str(Progress.leaderboard()[0]["name"]) == "AB9", '"a!b9z" should become "AB9"')
+	Progress.add_leaderboard_entry("", 300, 200, 2)
+	_check(str(Progress.leaderboard()[0]["name"]) == "KOI", 'a blank name should become "KOI"')
+	for score in [200, 400, 500]:
+		Progress.add_leaderboard_entry("ABC", score, score, 1)
+	_check(Progress.add_leaderboard_entry("TOP", 600, 500, 4) == 0, "the best score should rank first")
+	var scores: Array[int] = []
+	for entry in Progress.leaderboard():
+		scores.append(int(entry["score"]))
+	_check(scores == [600, 500, 400, 300, 200], "the leaderboard should keep the best five, got %s" % [scores])
+	_check(not Progress.qualifies(200) and Progress.qualifies(201), "qualifies() at the bottom of the board")
+	_check(Progress.add_leaderboard_entry("LOW", 150, 100, 0) == -1, "a low score should be refused")
+
+	# Golden scales to spend.
+	var balances: Array[int] = []
+	var on_balance := func(value: int) -> void: balances.append(value)
+	Progress.balance_changed.connect(on_balance)
+	GameState.total_scales = 50
+	_check(Progress.balance() == 50, "balance() should be the collected scales")
+	_check(Progress.spend(20) and Progress.balance() == 30, "spend(20) should leave 30")
+	_check(not Progress.spend(31) and not Progress.spend(0) and not Progress.spend(-5),
+			"spend() must refuse too much, zero and negative amounts")
+	_check(Progress.balance() == 30 and balances == [30], "balance_changed should report 30 once")
+	Progress.balance_changed.disconnect(on_balance)
+
+	# Persistence, the backup, and damaged files.
+	Progress.mark_hint_seen(&"test_hint")
+	Progress.save_data()
+	Progress.load_data()
+	_check(Progress.leaderboard().size() == 5 and str(Progress.leaderboard()[0]["name"]) == "TOP"
+			and int(Progress.leaderboard()[0]["score"]) == 600, "the leaderboard was not saved")
+	_check(Progress.is_unlocked(&"first_ripple") and Progress.has_seen_hint(&"test_hint")
+			and Progress.balance() == 30 and Progress.last_name == "TOP", "progress was not saved")
+	Progress.save_data()
+	_write_text(Progress.SAVE_PATH, "{broken")
+	Progress.load_data()
+	_check(Progress.leaderboard().size() == 5, "a damaged file should be recovered from the backup")
+	_write_text(Progress.SAVE_PATH, "{broken")
+	_write_text(Progress.BACKUP_PATH, "[]")
+	Progress.load_data()
+	_check(Progress.leaderboard().is_empty() and Progress.unlocked_count() == 0
+			and Progress.last_name == "KOI", "garbage files should give an empty start")
+
+
+# --- Overlay screens ---------------------------------------------------------------
+
+func _test_screens() -> void:
+	print("[smoke] overlay screens")
+	for text_scale in [1.0, 1.3]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", text_scale)
+		for i in 5:
+			Progress.add_leaderboard_entry("ABC", 9000 + i, 1800, 4)
+		for path in OVERLAY_SCENES:
+			await _test_screen(path, text_scale)
+			if _failed:
+				return
+	_fresh_state()
+
+
+func _test_screen(path: String, text_scale: float) -> void:
+	var packed: PackedScene = load(path)
+	var screen: CanvasLayer = packed.instantiate()
+	add_child(screen)
+	var closes: Array[int] = [0]
+	screen.connect(&"closed", func() -> void: closes[0] += 1)
+	var what: String = "%s at text size %.2f" % [path.get_file(), text_scale]
+	_check(not screen.call("is_open") and not screen.visible, what + " should start hidden")
+
+	screen.call("open")
+	await _frames(4)
+	_check(screen.call("is_open"), what + ": open() should open it")
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	_check(focus != null and screen.is_ancestor_of(focus), what + " should take the focus")
+	_check_panel_fits(screen.find_child("Panel", true, false), what)
+	if path.ends_with("settings_screen.tscn"):
+		var buttons: Array[Node] = screen.find_children("*", "BaseButton", true, false)
+		_check(buttons.size() >= 15, "expected the settings buttons, found %d" % buttons.size())
+		for button: Control in buttons:
+			_check(button.size.y >= MIN_TARGET - 0.5,
+					"%s: a button is only %d px high" % [what, int(button.size.y)])
+
+	_action(&"ui_cancel", true)
+	_action(&"ui_cancel", false)
+	_check(not screen.call("is_open"), what + ": ui_cancel should close it")
+	_check(closes[0] == 1, what + " should emit closed once")
+	screen.queue_free()
+	await _frames(2)
+
+
+func _check_panel_fits(node: Node, what: String) -> void:
+	var panel := node as Control
+	if panel == null:
+		_fail(what + ": no panel found")
+		return
+	_check(panel.size.x <= SCREEN_SIZE.x + 0.5 and panel.size.y <= SCREEN_SIZE.y + 0.5,
+			"%s: the panel is %s, too big for 720x1280" % [what, panel.size])
+
+
+# --- HUD ----------------------------------------------------------------------------
+
+func _test_hud() -> void:
+	print("[smoke] HUD messages")
+	_fresh_state()
+	GameState.start_run()
+	var packed: PackedScene = load(HUD_SCENE)
+	var hud: CanvasLayer = packed.instantiate()
+	add_child(hud)
+	await _frames(3)
+	var pause_button: Control = hud.get_node("%PauseButton")
+	_check(pause_button.size.x >= MIN_TARGET and pause_button.size.y >= MIN_TARGET,
+			"the pause button is only %s" % pause_button.size)
+
+	hud.call("show_hint", &"first", "First hint")
+	hud.call("show_hint", &"first", "First hint")
+	_check(_hud_count(hud, &"first") == 1, "a hint on screen must not be queued again")
+	hud.call("show_hint", &"second", "Second hint")
+	hud.call("show_hint", &"second", "Second hint")
+	_check(_hud_count(hud, &"second") == 1, "a waiting hint must not be queued twice")
+
+	# A biome name, then an evolution banner that interrupts the hint.
+	hud.call("show_biome", "Salmon River")
+	GameState.set_height(float(Config.EVOLUTION_HEIGHTS[1]))
+	var banner: Control = hud.get_node("%Banner")
+	var message: Control = hud.get_node("%Message")
+	var saw_banner := false
+	var saw_message := false
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC * 2
+	while not (hud.get("_current") as Dictionary).is_empty():
+		_check(not (banner.visible and message.visible), "banner and message are shown together")
+		saw_banner = saw_banner or banner.visible
+		saw_message = saw_message or message.visible
+		if _failed or Time.get_ticks_msec() > deadline:
+			break
+		await get_tree().process_frame
+	_check((hud.get("_current") as Dictionary).is_empty(), "the HUD messages never finished")
+	_check(saw_banner and saw_message, "both the banner and a message should have been shown")
+	hud.queue_free()
+	await _frames(2)
+
+
+## How often a message id is on screen or waiting.
+func _hud_count(hud: Node, id: StringName) -> int:
+	var count := 0
+	var current: Dictionary = hud.get("_current")
+	if current.get("id", &"") == id:
+		count += 1
+	for item: Dictionary in hud.get("_queue"):
+		if item["id"] == id:
+			count += 1
+	return count
 
 
 # --- Stage 4: play the real game ----------------------------------------------
@@ -282,20 +608,27 @@ func _start_game(packed: PackedScene) -> void:
 
 func _test_tilt() -> void:
 	print("[smoke] tilt steering")
-	_check(PlayerScript.tilt_to_axis(0.0) == 0.0, "no tilt should not steer")
-	_check(PlayerScript.tilt_to_axis(0.1) == 0.0 and PlayerScript.tilt_to_axis(-0.1) == 0.0,
+	_check(Steering.tilt_to_axis(0.0) == 0.0, "no tilt should not steer")
+	_check(Steering.tilt_to_axis(0.1) == 0.0 and Steering.tilt_to_axis(-0.1) == 0.0,
 			"tilt inside the dead zone should not steer")
-	_check(PlayerScript.tilt_to_axis(1.0) > 0.0, "tilting right should steer right")
-	_check(PlayerScript.tilt_to_axis(-1.0) < 0.0, "tilting left should steer left")
-	var edge: float = PlayerScript.tilt_to_axis(0.17)
+	_check(Steering.tilt_to_axis(1.0) > 0.0, "tilting right should steer right")
+	_check(Steering.tilt_to_axis(-1.0) < 0.0, "tilting left should steer left")
+	var edge: float = Steering.tilt_to_axis(0.17)
 	_check(edge > 0.0 and edge < 0.02, "the axis should not jump at the dead zone edge")
-	_check(PlayerScript.tilt_to_axis(20.0) == 1.0 and PlayerScript.tilt_to_axis(-20.0) == -1.0,
+	_check(Steering.tilt_to_axis(20.0) == 1.0 and Steering.tilt_to_axis(-20.0) == -1.0,
 			"the tilt axis should be clamped to -1 .. 1")
 	var previous: float = -1.0
 	for i in range(-100, 101):
-		var axis: float = PlayerScript.tilt_to_axis(float(i) * 0.1)
+		var axis: float = Steering.tilt_to_axis(float(i) * 0.1)
 		_check(axis >= previous, "the tilt axis should be monotonic")
 		previous = axis
+
+	_check(PlayerScript.tilt_to_axis(1.0) == Steering.tilt_to_axis(1.0), "player and steering disagree")
+	var low: float = Steering.tilt_to_axis(1.0, 0.5)
+	var normal: float = Steering.tilt_to_axis(1.0, 1.0)
+	var high: float = Steering.tilt_to_axis(1.0, 2.0)
+	_check(low > 0.0 and normal > low and high > normal, "sensitivity should scale the tilt axis")
+	_check(Steering.tilt_to_axis(20.0, 2.0) == 1.0, "the axis should stay clamped")
 
 
 # --- Stage 6: touch steering and the back button -------------------------------
@@ -389,6 +722,362 @@ func _test_touch_and_back() -> void:
 	await _frames(2)
 
 
+# --- Control modes ---------------------------------------------------------------
+
+func _test_control_modes() -> void:
+	print("[smoke] control modes")
+	_fresh_state()
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_release_keys()
+	_clear_level()
+	var player: Node2D = _game.get_player()
+	var buttons: CanvasLayer = player.get_node("Steering").get_child(0)
+	var middle: float = Config.WORLD_WIDTH * 0.5
+
+	for mode: int in Settings.ControlMode.values():
+		Settings.set_value(&"control_mode", mode)
+		var mode_name: String = Settings.ControlMode.keys()[mode]
+		var is_buttons: bool = mode == Settings.ControlMode.BUTTONS
+		await _frames(2)
+		_check(buttons.visible == is_buttons, mode_name + ": wrong visibility of the arrow buttons")
+
+		# Keys work in every mode.
+		_centre_koi()
+		Input.action_press("move_right")
+		await _hold_koi(20)
+		_release_keys()
+		_check(player.position.x > middle + 30.0, mode_name + ": the keys should steer")
+
+		var dx: float = await _finger_move(_screen_pos(middle + 250.0))
+		if mode == Settings.ControlMode.AUTO or mode == Settings.ControlMode.DRAG:
+			_check(dx > 30.0, mode_name + ": a finger should steer")
+		else:
+			_check(absf(dx) < 0.5, mode_name + ": a finger should not steer")
+		if is_buttons:
+			var right: float = await _finger_move(buttons.call("button_rect", 1).get_center())
+			var left: float = await _finger_move(buttons.call("button_rect", -1).get_center())
+			_check(right > 30.0 and left < -30.0, "the arrow buttons should steer")
+		if _failed:
+			return
+	Settings.set_value(&"control_mode", Settings.ControlMode.AUTO)
+	await _end_game()
+
+
+func _centre_koi() -> void:
+	var player: Node2D = _game.get_player()
+	player.position.x = Config.WORLD_WIDTH * 0.5
+	player.velocity = Vector2.ZERO
+
+
+## Holds a finger at a screen position; returns how far the koi moved.
+func _finger_move(at: Vector2) -> float:
+	var player: Node2D = _game.get_player()
+	_centre_koi()
+	_push_touch(0, at, true)
+	await _hold_koi(20)
+	var moved: float = player.position.x - Config.WORLD_WIDTH * 0.5
+	_push_touch(0, at, false)
+	await _hold_koi(10)
+	return moved
+
+
+# --- Game speed and leaving a run --------------------------------------------------
+
+func _test_game_speed_and_abandon() -> void:
+	print("[smoke] game speed and leaving a run")
+	_fresh_state()
+	Settings.set_value(&"game_speed", 0.6)
+	_check(is_equal_approx(Engine.time_scale, 1.0), "game speed must not apply outside a run")
+	_start_game(load(GAME_SCENE))
+	await _physics_frames(3)
+	_check(is_equal_approx(Engine.time_scale, 0.6), "game speed 0.6 should apply during a run")
+	Settings.set_value(&"game_speed", 0.8)
+	_check(is_equal_approx(Engine.time_scale, 0.8), "a new game speed should apply at once")
+	GameState.add_scales(3)
+	await _end_game()
+	_check(is_equal_approx(Engine.time_scale, 1.0), "leaving a run should restore normal speed")
+
+	# The run was abandoned: its scales are on disk, its score is not.
+	GameState.total_scales = 0
+	GameState.load_data()
+	_check(GameState.total_scales == 3, "an abandoned run should keep its scales")
+	_check(GameState.high_score == 0 and Progress.leaderboard().is_empty(),
+			"an abandoned run must not set a record")
+
+	_start_game(load(GAME_SCENE))
+	await _physics_frames(3)
+	_drop_koi()
+	if not await _wait_until(func() -> bool: return _game.run_over, "the run to end"):
+		return
+	_check(is_equal_approx(Engine.time_scale, 1.0), "game over should restore normal speed")
+	var game_over: CanvasLayer = _game.get_node("GameOver")
+	if not await _wait_until(func() -> bool: return game_over.visible, "the game over panel"):
+		return
+	await _end_game()
+	_fresh_state()
+
+
+# --- Best-height line and biomes ---------------------------------------------------
+
+func _test_marker_and_biomes() -> void:
+	print("[smoke] best marker and biomes")
+	_fresh_state()
+	_start_game(load(GAME_SCENE))
+	_check(_game.get_node_or_null("World/BestMarker") == null, "no marker without a record")
+	await _end_game()
+
+	_fresh_state()
+	GameState.best_height_m = 100
+	_start_game(load(GAME_SCENE))
+	var marker: Node2D = _game.get_node_or_null("World/BestMarker")
+	_check(marker != null, "the best-height marker is missing")
+	if _failed:
+		return
+	var start: Vector2 = _game.start_position
+	_check(is_equal_approx(marker.position.y, start.y - 100.0 * Config.PIXELS_PER_METER),
+			"the marker is not at the record height")
+
+	var background: Node = _game.get_node("Background")
+	var moods: Array[int] = []
+	background.connect(&"mood_changed", func(biome: int, _blend: float) -> void: moods.append(biome))
+	var generator: Node = _game.get_node("LevelGenerator")
+	var hud: Node = _game.get_node("HUD")
+	for biome in range(1, Biomes.NAMES.size()):
+		var metres: float = Biomes.START_HEIGHTS[biome] + 5.0
+		_teleport(metres)
+		if not await _wait_until(func() -> bool: return not moods.is_empty() and moods.back() == biome,
+				"the background to reach " + Biomes.NAMES[biome]):
+			return
+		_check(GameState.height_m >= int(Biomes.START_HEIGHTS[biome]), "the height did not follow")
+		_check(_hud_count(hud, StringName("biome " + Biomes.NAMES[biome])) == 1,
+				Biomes.NAMES[biome] + " was not announced")
+		var start_y: float = generator.get("_start_y")
+		for platform in generator.platforms:
+			var height_m: float = maxf(0.0, start_y - platform.position.y) / Config.PIXELS_PER_METER
+			_check(platform.get("_skin") == Biomes.skin_for(Biomes.biome_at(height_m)),
+					"a platform at %d m has the wrong skin" % int(height_m))
+		if _failed:
+			return
+	_check(Progress.is_unlocked(&"beat_best"), "passing the record should be reported")
+	await _end_game()
+	_test_platform_art()
+	_fresh_state()
+
+
+## Every kind has a picture in every skin, with and without high contrast.
+func _test_platform_art() -> void:
+	var packed: PackedScene = load(PLATFORM_SCENE)
+	var platform: Node2D = packed.instantiate()
+	add_child(platform)
+	for contrast in [false, true]:
+		Settings.set_value(&"high_contrast", contrast)
+		for biome in Biomes.NAMES.size():
+			var skin: String = PlatformScript.SKIN_NAMES[Biomes.skin_for(biome)]
+			for kind: int in PlatformScript.Kind.values():
+				platform.call("setup", kind, Vector2.ZERO, 0.0, biome)
+				var texture: Texture2D = platform.get("_texture")
+				_check(texture != null and texture.resource_path.get_file().begins_with(skin + "_")
+						and texture.resource_path.ends_with("_hc.webp") == contrast,
+						"wrong platform picture for %s in biome %d" % [PlatformScript.KIND_NAMES[kind], biome])
+	platform.queue_free()
+
+
+# --- Wet rock hint ------------------------------------------------------------------
+
+func _test_slippery_hint() -> void:
+	print("[smoke] wet rock hint")
+	_fresh_state()
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_clear_level()
+	var hud: Node = _game.get_node("HUD")
+	if not await _land_on(PlatformScript.Kind.WET_ROCK):
+		return
+	_check(_game.get_player().is_slipping(), "a wet rock should make the koi slip")
+	_check(_hud_count(hud, &"slippery") == 1, "the first wet rock should show the hint")
+	_check(Progress.has_seen_hint(&"slippery"), "the hint should be remembered")
+
+	(hud.get("_queue") as Array).clear()
+	hud.set("_current", {})
+	hud.call("_show_next")
+	if not await _land_on(PlatformScript.Kind.WET_ROCK):
+		return
+	_check(_hud_count(hud, &"slippery") == 0, "the hint was shown twice")
+	await _end_game()
+
+	# Also not in a later run, after loading the save again.
+	Progress.load_data()
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_clear_level()
+	if not await _land_on(PlatformScript.Kind.WET_ROCK):
+		return
+	_check(_hud_count(_game.get_node("HUD"), &"slippery") == 0, "the hint came back in a new run")
+	await _end_game()
+
+
+## Puts a platform under the falling koi and waits for the bounce.
+func _land_on(kind: int) -> bool:
+	var player: Node2D = _game.get_player()
+	var generator: Node = _game.get_node("LevelGenerator")
+	_clear_level()
+	generator.call("_spawn_platform", kind, Vector2(player.position.x, player.feet_y() + 40.0), 0.0)
+	player.velocity = Vector2(0.0, 100.0)
+	return await _wait_until(func() -> bool: return player.velocity.y < -500.0, "the koi to land")
+
+
+# --- Game over and name entry --------------------------------------------------------
+
+func _test_game_over_entry() -> void:
+	print("[smoke] name entry")
+	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+
+	# A qualifying score asks for initials first.
+	if not await _lose_run(80, 2):
+		return
+	var game_over: CanvasLayer = _game.get_node("GameOver")
+	var entry: Node = game_over.get_node("%EntryHolder").get_node_or_null("NameEntry")
+	var buttons: Control = game_over.get_node("%Buttons")
+	_check(entry != null, "a qualifying score should ask for a name")
+	if _failed:
+		return
+	_check(not buttons.visible, "the buttons should be hidden during name entry")
+	await _frames(3)
+	_check_panel_fits(game_over.get_node("Root/Center/Panel"), "name entry at text size 1.3")
+	var score: int = GameState.score
+	var ok_button: Button = entry.get("ok_button")
+	var shown_at: int = entry.get("_shown_at")
+	if Time.get_ticks_msec() - shown_at < 300:
+		ok_button.pressed.emit()
+		_check(Progress.leaderboard().is_empty(), "an early press should be ignored")
+	if not await _wait_until(func() -> bool: return Time.get_ticks_msec() - shown_at >= 500,
+			"the name entry to arm"):
+		return
+	ok_button.pressed.emit()
+	_check(Progress.leaderboard().size() == 1, "OK should add exactly one entry")
+	_check(int(Progress.leaderboard()[0]["score"]) == score, "the entry has the wrong score")
+	_check(buttons.visible, "the buttons should appear after the name")
+	await _frames(3)
+	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
+			"Try Again should have the focus")
+	_check_panel_fits(game_over.get_node("Root/Center/Panel"), "game over at text size 1.3")
+	await _end_game()
+	_check(Progress.leaderboard().size() == 1, "leaving afterwards must not add a second entry")
+
+	# A score of 0 is not asked for a name.
+	_fresh_state()
+	if not await _lose_run(0, 0):
+		return
+	game_over = _game.get_node("GameOver")
+	_check(GameState.score == 0, "the run should have scored nothing")
+	_check(game_over.get_node("%EntryHolder").get_node_or_null("NameEntry") == null,
+			"a score of 0 must not ask for a name")
+	_check(game_over.get_node("%Buttons").visible, "the buttons should show at once")
+	_check(get_viewport().gui_get_focus_owner() == game_over.get_node("%RestartButton"),
+			"Try Again should have the focus")
+	await _end_game()
+
+	# Leaving during name entry still saves the score.
+	_fresh_state()
+	if not await _lose_run(70, 1):
+		return
+	_check(Progress.leaderboard().is_empty(), "nothing should be saved before the name")
+	score = GameState.score
+	await _end_game()
+	Progress.load_data()
+	_check(Progress.leaderboard().size() == 1 and int(Progress.leaderboard()[0]["score"]) == score,
+			"a score was lost when leaving during name entry")
+	_fresh_state()
+
+
+## Plays a run that ends with this height and scales, up to the game over panel.
+func _lose_run(height_m: int, scales: int) -> bool:
+	_start_game(load(GAME_SCENE))
+	var generator: Node = _game.get_node("LevelGenerator")
+	for pickup in generator.pickups:
+		pickup.deactivate()
+	GameState.set_height(float(height_m))
+	if scales > 0:
+		GameState.add_scales(scales)
+	_drop_koi()
+	var game_over: CanvasLayer = _game.get_node("GameOver")
+	return await _wait_until(func() -> bool: return game_over.visible, "the game over panel")
+
+
+## Moves the koi below the screen, so the next step ends the run.
+func _drop_koi() -> void:
+	var player: Node2D = _game.get_player()
+	var camera: Camera2D = _game.get_node("Camera2D")
+	player.input_enabled = false
+	player.position.y = camera.position.y + get_viewport().get_visible_rect().size.y * 0.5 + 300.0
+	player.velocity = Vector2(0.0, 600.0)
+
+
+# --- Settings from the pause menu ------------------------------------------------------
+
+func _test_pause_settings() -> void:
+	print("[smoke] settings from the pause menu")
+	_fresh_state()
+	Settings.set_value(&"text_scale", 1.3)
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	var pause_menu: CanvasLayer = _game.get_node("PauseMenu")
+	pause_menu.call("open")
+	await _frames(3)
+	_check_panel_fits(pause_menu.get_node("Root/Center/Panel"), "pause menu at text size 1.3")
+	var settings_button: Button = pause_menu.get_node("%SettingsButton")
+	settings_button.pressed.emit()
+	var screen: Node = pause_menu.get_node_or_null("SettingsScreen")
+	_check(screen != null and screen.call("is_open"), "the pause menu should open the settings")
+	if _failed:
+		return
+	await _frames(2)
+
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	_check(not screen.call("is_open"), "back should close the settings")
+	_check(pause_menu.call("is_open") and get_tree().paused, "back should leave the game paused")
+	_check(get_viewport().gui_get_focus_owner() == settings_button,
+			"the focus should return to the Settings button")
+	_game.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(not pause_menu.call("is_open") and not get_tree().paused, "the next back should resume")
+	await _end_game()
+	_fresh_state()
+
+
+## Frees the game and waits until it is gone.
+func _end_game() -> void:
+	_game.queue_free()
+	_game = null
+	await _frames(2)
+
+
+func _clear_level() -> void:
+	var generator: Node = _game.get_node("LevelGenerator")
+	for platform in generator.platforms:
+		platform.deactivate()
+	for pickup in generator.pickups:
+		pickup.deactivate()
+
+
+## Counts the koi's position as `metres` high and rebuilds the screen for it.
+## Moving the start point avoids generating every platform on the way up.
+func _teleport(metres: float) -> void:
+	var player: Node2D = _game.get_player()
+	var generator: Node = _game.get_node("LevelGenerator")
+	var start := Vector2(Config.WORLD_WIDTH * 0.5, player.position.y + metres * Config.PIXELS_PER_METER)
+	_game.start_position = start
+	generator.set("_start_y", start.y)
+	generator.set("_count", 100)
+	generator.call("_recycle_all")
+	generator.call("_spawn_platform", PlatformScript.Kind.ROCK,
+			Vector2(player.position.x, player.position.y + 90.0), 0.0)
+	generator.set("_next_y", player.position.y - 100.0)
+	player.velocity = Vector2.ZERO
+
+
 ## Viewport position of a world X at the koi's height.
 func _screen_pos(world_x: float) -> Vector2:
 	var player: Node2D = _game.get_player()
@@ -397,11 +1086,22 @@ func _screen_pos(world_x: float) -> Vector2:
 
 ## Presses or lifts a finger. Positions are already in viewport coordinates.
 func _touch(index: int, world_x: float, pressed: bool) -> void:
+	_push_touch(index, _screen_pos(world_x), pressed)
+
+
+func _push_touch(index: int, at: Vector2, pressed: bool) -> void:
 	var event := InputEventScreenTouch.new()
 	event.index = index
 	event.pressed = pressed
-	event.position = _screen_pos(world_x)
+	event.position = at
 	get_viewport().push_input(event, true)
+
+
+func _action(action: StringName, pressed: bool) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = pressed
+	get_viewport().push_input(event)
 
 
 func _drag(index: int, world_x: float) -> void:
@@ -424,6 +1124,10 @@ func _hold_koi(count: int) -> void:
 # --- Steering bot --------------------------------------------------------------
 
 func _physics_process(_delta: float) -> void:
+	if _game != null and _game.is_inside_tree():
+		var hud: Node = _game.get_node("HUD")
+		_check(not (hud.get_node("%Banner").visible and hud.get_node("%Message").visible),
+				"banner and message are shown together during play")
 	if not _bot_enabled or _game == null or _game.run_over:
 		return
 	var player: Node2D = _game.get_player()
@@ -507,15 +1211,100 @@ func _fail(message: String) -> void:
 	_failed = true
 
 
+## Waits for `condition`, checked every physics frame. Fails after WAIT_MSEC.
+func _wait_until(condition: Callable, what: String) -> bool:
+	var deadline: int = Time.get_ticks_msec() + WAIT_MSEC
+	while not condition.call():
+		if Time.get_ticks_msec() > deadline:
+			_fail("timed out waiting for " + what)
+			return false
+		await get_tree().physics_frame
+	return true
+
+
 func _finish() -> void:
+	if _done:
+		return
+	_done = true
+	_bot_enabled = false
 	_release_keys()
 	get_tree().paused = false
-	# Put the player's real progress and settings back.
-	GameState.high_score = _saved_high_score
-	GameState.best_height_m = _saved_best_height
-	GameState.total_scales = _saved_total_scales
-	GameState.set_sound_on(_saved_sound_on)
-	GameState.save_data()
+	# Free everything first: a game or a panel may still save when it leaves.
+	_game = null
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	Engine.time_scale = 1.0
+	_restore_saves()
 	if not _failed:
 		print("SMOKE TEST PASSED")
 	get_tree().quit(1 if _failed else 0)
+
+
+# --- Save files ---------------------------------------------------------------
+
+func _save_paths() -> Array[String]:
+	return [
+		Config.SAVE_PATH, Config.SAVE_PATH + ".tmp",
+		Progress.SAVE_PATH, Progress.BACKUP_PATH, Progress.TEMP_PATH,
+		Settings.PATH, Settings.PATH + ".tmp",
+	]
+
+
+func _backup_saves() -> void:
+	for path in _save_paths():
+		_backup[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+	_backed_up = true
+
+
+## Puts the player's files back and makes the autoloads read them again.
+func _restore_saves() -> void:
+	if not _backed_up:
+		return
+	_backed_up = false
+	for path: String in _backup:
+		if _backup[path] == null:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
+			continue
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			push_error("Koi Jump test: could not restore " + path)
+			continue
+		file.store_buffer(_backup[path])
+		file.close()
+	_reload_autoloads()
+
+
+## Empty save files and default settings.
+func _fresh_state() -> void:
+	for path in _save_paths():
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	_reload_autoloads()
+	GameState.start_run()
+	# Writes the empty save file.
+	GameState.set_sound_on(true)
+
+
+func _reload_autoloads() -> void:
+	GameState.high_score = 0
+	GameState.best_height_m = 0
+	GameState.total_scales = 0
+	GameState.sound_on = true
+	GameState.load_data()
+	GameState.set("_unsaved", false)
+	GameState.call("_apply_sound")
+	Settings.load_data()
+	UITheme.make_theme()
+	Progress.set("_run_active", false)
+	Progress.load_data()
+
+
+func _write_text(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		_fail("cannot write " + path)
+		return
+	file.store_string(text)
+	file.close()

@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
-[ext_resource type="PackedScene" path="res://scenes/background.tscn" id="2_bg"]
+[ext_resource type="Texture2D" path="res://assets/art/brand/title.webp" id="2_title"]
+[ext_resource type="Texture2D" path="res://assets/art/brand/scale_icon.webp" id="3_scale"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -12,79 +13,120 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
-[node name="Background" parent="." instance=ExtResource("2_bg")]
-
-[node name="Margin" type="MarginContainer" parent="."]
+[node name="Art" type="Control" parent="."]
+unique_name_in_owner = true
+clip_contents = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 40
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 32
-
-[node name="Column" type="VBoxContainer" parent="Margin"]
-layout_mode = 2
-theme_override_constants/separation = 18
-alignment = 1
-
-[node name="Title" type="Label" parent="Margin/Column"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Koi Jump"
-horizontal_alignment = 1
-
-[node name="Subtitle" type="Label" parent="Margin/Column"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Climb the waterfall. Become the dragon."
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="KoiArt" type="Control" parent="Margin/Column"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 160)
-layout_mode = 2
 mouse_filter = 2
 
-[node name="BestLabel" type="Label" parent="Margin/Column"]
+[node name="Title" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+texture = ExtResource("2_title")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Menu" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+theme_override_constants/separation = 14
+
+[node name="Stats" type="PanelContainer" parent="Menu"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+
+[node name="Lines" type="VBoxContainer" parent="Menu/Stats"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="BestLabel" type="Label" parent="Menu/Stats/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "No climbs yet"
 horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="ButtonCenter" type="CenterContainer" parent="Margin/Column"]
+[node name="Balance" type="HBoxContainer" parent="Menu/Stats/Lines"]
 layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
 
-[node name="Buttons" type="VBoxContainer" parent="Margin/Column/ButtonCenter"]
+[node name="ScaleIcon" type="TextureRect" parent="Menu/Stats/Lines/Balance"]
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
-theme_override_constants/separation = 20
+size_flags_vertical = 4
+texture = ExtResource("3_scale")
+expand_mode = 1
+stretch_mode = 5
 
-[node name="PlayButton" type="Button" parent="Margin/Column/ButtonCenter/Buttons"]
+[node name="BalanceLabel" type="Label" parent="Menu/Stats/Lines/Balance"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 110)
+layout_mode = 2
+text = "0 golden scales"
+
+[node name="PlayButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
 text = "Play"
 
-[node name="SoundButton" type="Button" parent="Margin/Column/ButtonCenter/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 96)
+[node name="Grid" type="GridContainer" parent="Menu"]
 layout_mode = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
+columns = 2
+
+[node name="LeaderboardButton" type="Button" parent="Menu/Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 94)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Leaderboard"
+
+[node name="AchievementsButton" type="Button" parent="Menu/Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 94)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Achievements"
+
+[node name="SettingsButton" type="Button" parent="Menu/Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 94)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Settings"
+
+[node name="SoundButton" type="Button" parent="Menu/Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 94)
+layout_mode = 2
+size_flags_horizontal = 3
 text = "Sound: On"
 
-[node name="QuitButton" type="Button" parent="Margin/Column/ButtonCenter/Buttons"]
+[node name="QuitButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 96)
+custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
 text = "Quit"
 
-[node name="Hint" type="Label" parent="Margin/Column"]
+[node name="HintBox" type="PanelContainer" parent="Menu"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Arrow keys or A / D to steer"
+size_flags_horizontal = 4
+mouse_filter = 2
+
+[node name="Hint" type="Label" parent="Menu/HintBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+text = "Tilt or drag to steer"
 horizontal_alignment = 1
 autowrap_mode = 3

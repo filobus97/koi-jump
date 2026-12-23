@@ -9,28 +9,44 @@ Engine: **Godot 4.3 or newer**, GDScript only, renderer `gl_compatibility`
 ## Folder layout
 
 ```
-project.godot            Project settings (autoloads, stretch mode, main scene)
+project.godot            Project settings (autoloads, stretch mode, main scene, app icon)
 export_presets.cfg       Export presets for every target platform
-icon.svg                 App icon (original, CC0)
 scenes/                  .tscn scenes (small; most behaviour lives in scripts)
   game.tscn              One run of the game
   player.tscn            The koi
   platform.tscn          One platform (pooled)
   pickup.tscn            One pickup (pooled)
-  background.tscn        Ink-wash parallax backdrop
-  foreground_overlay.tscn  Side cliffs, paper grain, vignette
-  effects/splash.tscn    Splash burst
+  background.tscn        Painted backdrop, one set of pictures per biome
+  wildlife.tscn          Animals and objects in the background
+  foreground_overlay.tscn  Painted side walls, paper grain, vignette
+  effects/splash.tscn    Splash
   ui/main_menu.tscn      Main scene
   ui/hud.tscn  ui/pause_menu.tscn  ui/game_over.tscn
+  ui/leaderboard_screen.tscn  ui/achievements_screen.tscn  ui/settings_screen.tscn
+  ui/touch_buttons.tscn  On-screen left / right buttons
 scripts/                 .gd scripts, mirroring scenes/
   config.gd              Shared gameplay constants
   palette.gd             Shared colours
-  autoload/game_state.gd     Autoload "GameState": score, save file, settings
+  biomes.gd              The nine biomes, by height
+  steering.gd            All steering input (keys, touch, tilt, buttons)
+  koi_art.gd             The painted koi
+  wildlife.gd            Spawner for the creatures in wildlife.tscn
+  achievements.gd        Achievement definitions (data only)
+  game.gd  player.gd  platform.gd  pickup.gd  level_generator.gd
+  background.gd  foreground_overlay.gd
+  effects/               splash.gd, best_marker.gd (record line)
+  ui/                    Menus, HUD, overlay screens, name entry, medal, touch buttons, ui_theme.gd
+  autoload/game_state.gd     Autoload "GameState": score, save file, input actions
+  autoload/settings.gd       Autoload "Settings": comfort and accessibility options
+  autoload/progress.gd       Autoload "Progress": achievements, top five, hints
   autoload/audio_manager.gd  Autoload "AudioManager": music and sound effects
-assets/art/              Art (empty for now: all art is drawn in code)
+assets/art/              Painted art, one folder per area (see assets/art/README.md)
 assets/audio/            Generated CC0 sound effects and music (.wav)
-tools/                   Helper scripts (audio generator)
-tests/                   Headless smoke test used by CI
+tools/                   Not part of the Godot project (tools/.gdignore)
+  art/<area>/            Python scripts that write the SVG sources of the art
+  render_art.js          Renders SVG to PNG or WebP (Node.js and Playwright)
+  generate_audio.py      Writes the sound effects and music
+tests/                   Headless smoke test and screenshot scene (used by CI and releases)
 docs/                    Documentation
 ```
 
@@ -46,31 +62,39 @@ docs/                    Documentation
   `const Config := preload("res://scripts/config.gd")` style constants, and to
   nodes through plain `Node2D` / `Node` references (duck typing). This keeps the
   project loadable without the editor's global class cache.
-- **Autoloads** `GameState` and `AudioManager` are available everywhere by name.
+- **Autoloads**, in this order (`project.godot`): `Settings`, `GameState`,
+  `Progress`, `AudioManager`. They are available everywhere by name.
 - **No physics engine.** The koi and platforms are plain `Node2D`s. `game.gd`
   moves the koi and does a swept "feet crossed the platform top while falling"
   test. This is cheap, deterministic and tunnelling-proof.
-- **Placeholder art is drawn in code** with `_draw()` using `palette.gd`
-  colours. To swap in real art, add a `Sprite2D` (or `AnimatedSprite2D`) child
-  to the scene and make the script's `_draw()` return early (each drawing script
-  exposes `@export var use_placeholder_art := true`).
-- **Input actions** `move_left`, `move_right` and `pause` are registered in code
-  by `GameState` at start-up (not stored in `project.godot`).
+- **Art is painted.** Scripts load the textures in `assets/art/<area>/` by name
+  (`preload()` or `load()`). The names and sizes that must match a script are
+  listed in the generator and in the script's comments, for example `RECTS` in
+  `koi_art.gd` and `MARGIN`, `ART_TOP`, `ART_HEIGHT` and `CUTS` in `platform.gd`.
+- **Input actions** `move_left`, `move_right` and `pause` (keys, joypad button,
+  left stick) are registered in code by `GameState` at start-up, together with
+  joypad A (`ui_accept`) and B (`ui_cancel`). They are not stored in `project.godot`.
 
 ## Frame flow (`scripts/game.gd`, every physics frame)
 
-1. `player.step(delta)` – input, gravity, horizontal wrap.
+1. `player.step(delta)` – steering (`steering.gd`), gravity, horizontal wrap.
+   Crossing the column edge is counted with `Progress.record(&"wrap")`.
 2. Pickup test against `generator.pickups` – lotus (spring), wind charm
-   (flight), golden scale (score). Pickups go first because a lotus sits on
-   top of a platform and must win over it.
-3. Landing test against `generator.platforms` – on a hit: `player.bounce()`,
-   `platform.on_bounced(player)`, splash effect, sound.
+   (flight), golden scale (score). Pickups go first: a lotus that fires this
+   frame skips the platform test, so it wins over a platform under it.
+3. Landing test against `generator.platforms`, only while the koi is alive and
+   falling – on a hit: `player.bounce()`, `platform.on_bounced(player)`, splash
+   effect, sound.
 4. Camera follows the koi **upwards only**.
-5. `GameState.set_height(...)` – updates score and evolution stage.
+5. `GameState.set_height(...)` updates score and evolution stage, then
+   `player.set_evolution(...)` updates the picture.
 6. `generator.update(top_y, bottom_y, height_m)` – spawns platforms above the
-   screen, recycles the ones that fell below it (object pool).
-7. `background.set_scroll(camera_y, height_m)`.
-8. If the koi is below the bottom of the screen: game over.
+   screen and recycles the ones that fell below it (object pool).
+7. `background.set_scroll(...)` and `wildlife.set_scroll(...)`. Height, biome and
+   record events go to `Progress.record(...)`.
+8. If the koi is more than `FALL_MARGIN` (80 px) below the bottom of the screen,
+   `_end_run()` saves the run. After `GAME_OVER_DELAY` (0.5 s) the game-over
+   panel is shown.
 
 ## Script interfaces
 
@@ -79,7 +103,24 @@ with an underscore and are not listed.
 
 ### `scripts/config.gd` and `scripts/palette.gd`
 
-Constants only; see the files.
+Constants only; see the files. In `config.gd`: `EVOLUTION_HEIGHTS` is
+`[0, 60, 150, 300, 500]` m with `EVOLUTION_NAMES` (Koi, Golden Koi, Whiskered
+Koi, Dragon Koi, Dragon); `FULL_GOLD_HEIGHT` is 500 m and
+`MAX_DIFFICULTY_HEIGHT` is 900 m.
+
+### `scripts/biomes.gd`
+
+```gdscript
+enum Id { POND, RIVER, GORGE, SUMMIT, SKY, ORBIT, SOLAR, GALAXY, DEEP }
+enum Skin { WATER, MOUNTAIN, SKY, SPACE }    # platform look
+const NAMES: Array[String]                   # shown to the player, indexed by Id
+const START_HEIGHTS: Array[float]            # 0, 40, 130, 300, 500, 700, 950, 1300, 1750 m
+const BLEND_METERS := 25.0                   # cross-fade length before the next biome
+
+static func biome_at(height_m: float) -> int
+static func blend_at(height_m: float) -> float   # 0..1, how far the next biome has faded in
+static func skin_for(biome: int) -> int          # Skin for a biome
+```
 
 ### Autoload `GameState` (`scripts/autoload/game_state.gd`, extends `Node`)
 
@@ -110,9 +151,64 @@ func gold_amount() -> float               # 0..1, how golden the koi is
 func stage_name(for_stage: int = -1) -> String   # -1 = current stage
 func set_sound_on(on: bool) -> void       # mutes the Master bus, saves, emits
 func toggle_sound() -> void
+func save_if_unsaved() -> void            # saves only if scales changed since the last save
+func reset_progress() -> void             # zeroes high score, best height and total scales
 func go_to_game() -> void                 # unpause + change to scenes/game.tscn
 func go_to_menu() -> void                 # unpause + change to scenes/ui/main_menu.tscn
 ```
+
+### Autoload `Settings` (`scripts/autoload/settings.gd`, extends `Node`)
+
+Stored as JSON in `user://settings.json`. Every value is checked on load, and
+the file is written through a temporary file.
+
+```gdscript
+signal changed(key: StringName)           # emitted after a value changed
+
+enum ControlMode { AUTO, TILT, DRAG, BUTTONS }
+const DEFAULTS: Dictionary                # key -> default value
+const RANGES: Dictionary                  # number keys -> Vector2(min, max)
+const TEXT_SCALES: Array[float]           # [1.0, 1.15, 1.3]
+const MUSIC_BUS := &"Music"
+const SFX_BUS := &"SFX"
+
+# Keys: control_mode, tilt_sensitivity, invert_tilt, game_speed, music_volume,
+# sfx_volume, vibration, high_contrast, reduced_motion, text_scale
+
+func set_value(key: StringName, value: Variant) -> void   # validates, clamps, saves, emits
+func reset_to_defaults() -> void
+func vibrate(duration_ms: int) -> void    # only on phones, and only if vibration is on
+```
+
+The `Music` and `SFX` audio buses are created by `Settings` on start-up.
+
+### Autoload `Progress` (`scripts/autoload/progress.gd`, extends `Node`)
+
+Stored as JSON in `user://progress.json`, with the previous good file kept as
+`user://progress.json.bak`. Holds achievements, the top five and hints already seen.
+
+```gdscript
+signal achievement_unlocked(id: StringName)
+signal balance_changed(balance: int)
+
+func begin_run() -> void                  # called by game.gd at the start of a run
+func end_run() -> void                    # counts the run if the koi gained height; saves
+func record(event: StringName, amount: int = 1) -> void   # &"height" takes metres reached
+func all_achievements() -> Array[Dictionary]
+func is_unlocked(id: StringName) -> bool
+func progress_of(id: StringName) -> int
+func leaderboard() -> Array[Dictionary]   # {name, score, height_m, stage}, highest first
+func qualifies(score: int) -> bool
+func add_leaderboard_entry(initials: String, score: int, height_m: int, stage: int) -> int   # rank, or -1
+func sanitize_name(raw: String) -> String # up to 3 of A-Z, 0-9, space; blank becomes "KOI"
+func has_seen_hint(id: StringName) -> bool
+func mark_hint_seen(id: StringName) -> void
+func balance() -> int                     # golden scales collected and not yet spent
+```
+
+`record()` accepts the counters listed in `STATS` in `scripts/achievements.gd`.
+The 27 achievements are defined as rows in the same file. `spend(amount)`
+exists for the planned shop (see `docs/ROADMAP.md`); no game screen calls it yet.
 
 ### Autoload `AudioManager` (`scripts/autoload/audio_manager.gd`, extends `Node`)
 
@@ -125,16 +221,18 @@ func stop_music() -> void
 Sound effect names (files `assets/audio/sfx/<name>.wav`):
 `bounce`, `spring`, `charm`, `scale`, `crumble`, `slip`, `evolve`, `game_over`,
 `click`. Music: `assets/audio/music/waterfall_theme.wav`. Streams are loaded at
-run time with `load()` after `ResourceLoader.exists()`, so a missing file only
-means silence. `process_mode` is `ALWAYS` so UI clicks work while paused.
+run time after `ResourceLoader.exists()`, so a missing file only means silence.
+`process_mode` is `ALWAYS` so UI clicks work while paused.
 
 Who plays what: `game.gd` → `bounce`, `spring`, `charm`, `scale`, `evolve`,
-`game_over`; `platform.gd` → `crumble`, `slip`; UI scripts → `click`;
-`main_menu.gd` and `game.gd` call `play_music()`.
+`game_over`, and `click` for the Android back button; `platform.gd` → `crumble`,
+`slip`; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`.
+Effects `spring`, `crumble`, `evolve` and `game_over` also vibrate (see `Settings.vibrate`).
 
 ### Player (`scenes/player.tscn`, root `Node2D` "Player", `scripts/player.gd`)
 
-The node's origin is the centre of the koi's body.
+The node's origin is the centre of the koi's body. Child nodes: `Art`
+(`koi_art.gd`, the picture) and `Steering` (`steering.gd`, created in `_ready`).
 
 ```gdscript
 const HALF_WIDTH := 28.0      # half of the collision width
@@ -151,21 +249,54 @@ func feet_y() -> float
 func is_falling() -> bool                 # velocity.y > 0 and no charm active
 func bounce(strength: float = Config.JUMP_VELOCITY) -> void   # velocity.y = -strength
 func apply_slip() -> void                 # weak steering for Config.SLIP_TIME
+func is_slipping() -> bool
 func start_charm(duration: float = Config.CHARM_DURATION) -> void
 func is_charm_active() -> bool
-func set_evolution(stage: int, gold: float) -> void   # redraws / plays a flash when stage rises
+func set_evolution(stage: int, gold: float) -> void   # plays a flash when the stage rises
 func die() -> void
-static func tilt_to_axis(accel_x: float) -> float   # -1..1, with dead zone
+static func tilt_to_axis(accel_x: float) -> float     # see steering.gd
 ```
 
-Input, in priority order: keyboard (`move_left` / `move_right`), touch-drag
-(the koi steers towards the finger's world X, clamped to the column; the newest
-finger wins and all fingers are forgotten on pause or focus loss), tilt
-(`Input.get_accelerometer().x`, mobile only). Touch is read in
-`_unhandled_input` so taps on UI buttons do not steer the koi.
+The steering axis comes from `steering.gd`. Keyboard and gamepad always count
+first. Then the control mode in `Settings` decides the rest: **Auto** uses touch
+drag, then tilt on phones; **Tilt** uses the accelerometer only (phones);
+**Drag** uses touch only; **Buttons** uses the two on-screen buttons. Mouse
+drag steers too, because the project emulates touch from the mouse. Touch is
+read in `_unhandled_input`, so taps on UI buttons do not steer the koi. A
+finger steers the koi towards its world X; the newest finger wins. All fingers
+are forgotten on pause or focus loss.
 
 The Android back button is handled only by `game.gd` during a run: pause,
 resume, or (once the game-over panel shows) main menu.
+
+### Steering (`scripts/steering.gd`, child `Steering` of the player)
+
+```gdscript
+func read_axis(koi_x: float) -> float     # -1 (left) .. 1 (right) for a koi at world X koi_x
+func clear() -> void                      # forgets all fingers and button presses
+static func tilt_to_axis(accel_x: float, sensitivity: float = 1.0) -> float
+```
+
+It creates the on-screen buttons (`touch_buttons.tscn`) and shows them only in
+Buttons mode, and only while the koi can steer.
+
+### Koi picture (`scripts/koi_art.gd`, child `Art` of the player)
+
+The body is one texture on a small mesh, bent by `assets/art/koi/koi.gdshader`.
+Textures are `koi_<stage>_<variant>.webp` (variant `kohaku` by default) and the
+gold masks `gold_<stage>.png`.
+
+```gdscript
+func set_evolution(stage: int, gold: float) -> void   # stage 0..4, gold 0..1
+func set_motion(velocity: Vector2) -> void            # leans and stretches with the movement
+func play_bounce() -> void
+func play_flash() -> void
+func set_slipping(on: bool) -> void
+func set_charm(on: bool) -> void
+func set_wrap_offset(x: float) -> void                # second copy at the column edge
+func reset() -> void
+func advance(delta: float) -> void                    # the player sets auto_advance = false and calls this
+```
 
 ### Platform (`scenes/platform.tscn`, root `Node2D` "Platform", `scripts/platform.gd`)
 
@@ -178,19 +309,23 @@ var kind: int
 var half_width: float
 var active: bool              # false = cannot be landed on (crumbled / pooled)
 
-func setup(p_kind: int, p_position: Vector2, difficulty: float) -> void   # (re)initialise; difficulty 0..1
+func setup(p_kind: int, p_position: Vector2, difficulty: float, biome: int = 0) -> void
+                              # (re)initialise; difficulty 0..1; biome is a Biomes.Id
 func top_y() -> float
 func on_bounced(player: Node2D) -> void   # kind-specific reaction
 func deactivate() -> void                 # hide + stop processing (back to the pool)
 ```
 
+Each platform is painted in one of four skins (water, mountain, sky, space),
+chosen by the biome at its height. The shape tells the kind in every skin.
+
 | Kind | Looks like | Behaviour |
 |---|---|---|
-| `ROCK` | grey ink rock | static |
-| `LILY_PAD` | green pad | static, dips when bounced on |
-| `LOG` | floating log | drifts left/right, faster with difficulty |
-| `CRUMBLING` | cracked rock | breaks after one bounce |
-| `WET_ROCK` | dark shiny rock | calls `player.apply_slip()` |
+| `ROCK` | rock (three variants) | static |
+| `LILY_PAD` | lily pad | static, dips when bounced on |
+| `LOG` | log with red chevrons | drifts left/right, faster with difficulty |
+| `CRUMBLING` | slab in four chunks | breaks after one bounce, the chunks fall and fade |
+| `WET_ROCK` | glossy wet rock with drips | calls `player.apply_slip()` |
 
 ### Pickup (`scenes/pickup.tscn`, root `Node2D` "Pickup", `scripts/pickup.gd`)
 
@@ -202,7 +337,7 @@ var radius: float
 var active: bool
 
 func setup(p_kind: int, p_position: Vector2) -> void
-func collect() -> void        # play the pickup animation; charm/scale then deactivate, lotus stays
+func collect() -> void        # play the pickup animation; wind charms and scales then deactivate, lotus stays
 func deactivate() -> void
 ```
 
@@ -216,47 +351,93 @@ func setup(platform_parent: Node2D, pickup_parent: Node2D) -> void
 func reset(start_position: Vector2) -> void    # recycle everything, build the first screen
 func update(top_y: float, bottom_y: float, height_m: float) -> void
 func difficulty_for(height_m: float) -> float  # 0..1
+func set_seed(seed_value: int) -> void         # fixed seed, used by the screenshot scene
 ```
 
 Rules: the chain of non-crumbling platforms never has a vertical gap larger
 than `Config.MAX_SAFE_GAP`, so the level is always climbable; crumbling
-platforms are only ever extras. Lotus springs sit on static platforms.
+platforms are only ever extras. Lotus springs sit on static platforms. Each
+platform takes its skin from the biome at its own height.
 
 ### Background (`scenes/background.tscn`, root `CanvasLayer` layer -10, `scripts/background.gd`)
 
 ```gdscript
+signal mood_changed(biome: int, blend: float)
 func set_scroll(camera_y: float, height_m: float) -> void
+func show_biome(height_m: float) -> void       # menus: shows that height's scenery and drifts
 ```
 
-Draws paper, far/near mountains, mist bands and the waterfall with parallax.
-Works on its own (main menu) with a slow idle drift.
+Per biome it draws a sky wash, a large vista painting, side props and accents
+(ripples, spray, snow, stars), with parallax. Near the end of a biome the next
+one fades in. It joins the group `koi_background`.
+
+### Wildlife (`scenes/wildlife.tscn`, root `CanvasLayer` layer -9, `scripts/wildlife.gd`)
+
+```gdscript
+func set_scroll(camera_y: float, height_m: float) -> void
+func show_biome(height_m: float) -> void       # menus: the pond drifts slowly
+```
+
+`SPECIES` in the script says which creatures appear in which biome. Actors are
+pooled, so nothing is created during play. With reduced motion, lively
+creatures are left out.
 
 ### Foreground overlay (`scenes/foreground_overlay.tscn`, root `CanvasLayer` layer 5)
 
-Covers everything outside the 720 px column with ink cliffs when the window is
-wider than the column, and adds paper grain and a vignette. No API.
+Painted side walls beside the play column, a vignette and paper grain. The walls
+change with the biome; they read it from the `koi_background` group. No API.
 
 ### Splash (`scenes/effects/splash.tscn`, root `Node2D`, `scripts/effects/splash.gd`)
 
 ```gdscript
-func play(color: Color = Palette.WATER) -> void   # animate, then queue_free()
+func play(color: Color = Palette.WATER) -> void   # animate, then queue_free() after 0.45 s
 ```
+
+Painted droplets and a ripple, from `assets/art/koi/`.
+
+### Best-height line (`scripts/effects/best_marker.gd`)
+
+```gdscript
+func setup(metres: int) -> void   # the caller sets the position
+```
+
+A brushed line across the column at the record height. `game.gd` adds it when
+the record is above 20 m. Decoration only.
 
 ### UI
 
 - `scenes/ui/main_menu.tscn` – root `Control`, `scripts/ui/main_menu.gd`. Play,
-  sound toggle, quit (desktop only), high score.
+  Leaderboard, Achievements, Settings, Sound and Quit (desktop only). Shows the
+  best height, the high score and the golden scale balance.
 - `scenes/ui/hud.tscn` – root `CanvasLayer` layer 10, `scripts/ui/hud.gd`.
-  `signal pause_requested`. Shows score, scales, stage banner; listens to
-  `GameState` signals.
+  `signal pause_requested`, `show_hint(id, text)`, `show_biome(biome_name)`.
+  Shows score, height, scales, stage and a pause button; listens to `GameState` signals.
 - `scenes/ui/pause_menu.tscn` – root `CanvasLayer` layer 20,
   `process_mode = ALWAYS`, `scripts/ui/pause_menu.gd`. `func open() -> void`,
   `func close() -> void`, `func is_open() -> bool`. Sets `get_tree().paused`.
+  Resume, Restart, Sound, Settings and Main Menu.
 - `scenes/ui/game_over.tscn` – root `CanvasLayer` layer 20,
   `scripts/ui/game_over.gd`. `func show_results() -> void` reads `GameState`.
-- `scripts/ui/ui_theme.gd` – `static func make_theme() -> Theme`.
+  Asks for initials when the score makes the top five, then shows the table,
+  achievements unlocked this run, Try Again and Main Menu.
+- `scripts/ui/overlay_screen.gd` – base class of the full-screen screens:
+  `open()`, `close()`, `is_open()` and `signal closed`. Its three subclasses,
+  `leaderboard_screen.tscn` (`static func build_table(entries, highlight, detailed)`),
+  `achievements_screen.tscn` and `settings_screen.tscn`, are `CanvasLayer`s at
+  layer 30 with `process_mode = ALWAYS`.
+- `scripts/ui/name_entry.gd` – `VBoxContainer` for three initials:
+  `setup(initial)`, `initials()` and `signal confirmed(initials)`.
+- `scripts/ui/medal.gd` – `TextureRect`: `show_medal(icon, locked)`.
+- `scenes/ui/touch_buttons.tscn` – root `CanvasLayer` layer 9,
+  `scripts/ui/touch_buttons.gd`: `get_axis()`, `clear()`, `set_enabled(on)`.
+- `scripts/ui/ui_theme.gd` – `static func make_theme() -> Theme`, plus
+  `scaled(size)` for sizes that must be overridden. The theme is refilled in
+  place when high contrast or text size changes.
 
-## Swapping in real art and audio
+## Changing art and audio
 
-See [`ASSETS.md`](../ASSETS.md). Sounds: replace the `.wav` files, keeping the
-names. Art: add sprite nodes to the scenes and turn off `use_placeholder_art`.
+Audio: replace the `.wav` files, keeping the names (see [`ASSETS.md`](../ASSETS.md)).
+
+Art: edit the generator script in `tools/art/<area>/`, render it again and keep
+the file names and the sizes the scripts expect. See
+[`assets/art/README.md`](../assets/art/README.md).

@@ -1,18 +1,13 @@
 extends Node2D
-## One platform of the waterfall: rock, lily pad, log, crumbling rock or wet rock.
+## A pooled platform: rock, lily pad, drifting log, crumbling slab or slippery
+## rock, painted in the skin of the biome it was made for.
 ##
-## The node's origin is the TOP-CENTRE of the landing surface (local y = 0); the
-## body is drawn below it. game.gd uses `position`, `half_width` and `active`
-## for the landing test, so all animation here only changes a draw offset
-## (`_dip`), never `position` (except the drifting log, which moves on purpose).
-##
-## Platforms are pooled by the level generator: setup() is called again and
-## again on the same node and fully resets it; deactivate() sends it back to
-## the pool. Never queue_free() a platform. All random shapes are generated in
-## setup() from a stored seed, so _draw() is deterministic.
+## The node origin is the top centre of the landing surface. Textures come from
+## tools/art/platforms/gen.py; MARGIN, ART_TOP, ART_HEIGHT and CUTS match it.
+## The shape tells the kind in every skin, so colour is never the only sign.
 
 const Config := preload("res://scripts/config.gd")
-const Palette := preload("res://scripts/palette.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 
 enum Kind { ROCK, LILY_PAD, LOG, CRUMBLING, WET_ROCK }
 
@@ -24,10 +19,6 @@ const WIDTH_JITTER := 6.0
 ## Log drift speed range, px/s (difficulty 0 .. 1).
 const LOG_SPEED_MIN := 70.0
 const LOG_SPEED_MAX := 190.0
-## Body thickness below the surface, px.
-const ROCK_THICKNESS := 28.0
-const CRUMBLE_THICKNESS := 26.0
-const LOG_THICKNESS := 26.0
 ## Duration of the landing nudge / lily pad dip, seconds.
 const DIP_TIME := 0.38
 ## Dip depth (px) for the lily pad and for every other kind.
@@ -35,12 +26,22 @@ const LILY_DIP := 9.0
 const OTHER_DIP := 2.5
 ## Duration of the crumble animation, seconds.
 const CRUMBLE_TIME := 0.5
-## Number of pieces a crumbling rock breaks into.
-const CRUMBLE_PIECES := 4
+
+## Texture names, indexed by Biomes.Skin and by Kind.
+const SKIN_NAMES: Array[String] = ["water", "mountain", "sky", "space"]
+const KIND_NAMES: Array[String] = ["rock", "lily", "log", "crumble", "wet"]
+const ROCK_VARIANTS := 3
+## Area of a texture round the origin, for the base half width of its kind.
+const MARGIN := 16.0
+const ART_TOP := -18.0
+const ART_HEIGHT := 70.0
+## Gaps of the crumbling slab: x as a fraction of the half width, then the
+## zig-zag (dx, y) from top to bottom. The pieces are cut along these lines.
+const CUTS: Array[float] = [-0.5, 0.02, 0.5]
+const ZIG: Array[Vector2] = [Vector2(0, -18), Vector2(-4, -2), Vector2(5, 8),
+		Vector2(-5, 17), Vector2(3, 26), Vector2(0, 52)]
 
 # --- Public state (part of the contract) -------------------------------------
-
-@export var use_placeholder_art := true
 
 var kind: int = Kind.ROCK
 var half_width: float = 62.0
@@ -49,6 +50,7 @@ var active := true
 
 # --- Private state -----------------------------------------------------------
 
+var _skin: int = Biomes.Skin.WATER
 var _seed := 0
 var _dir := 1.0
 var _speed := 0.0
@@ -58,23 +60,24 @@ var _dip := 0.0
 var _dip_t := -1.0
 ## Seconds since the crumble started (-1 = not running).
 var _crumble_t := -1.0
-
-## Cached shape, built in setup().
-var _poly := PackedVector2Array()          # main silhouette
-var _top_count := 0                        # first N points of _poly are the top edge
-var _marks := PackedVector2Array()         # line segments, two points each
-var _dots := PackedVector2Array()          # drips (wet rock) or knots (log)
-var _cap := PackedVector2Array()           # log end face
-var _pieces: Array[PackedVector2Array] = []   # crumbling rock chunks (centred)
+var _texture: Texture2D
+var _reduced := false
+var _contrast := false
+## Crumbling slab chunks: outline round each centre, texture coordinates, centre.
+var _pieces: Array[PackedVector2Array] = []
+var _piece_uvs: Array[PackedVector2Array] = []
 var _piece_centers := PackedVector2Array()
 
 
 func _ready() -> void:
-	# If the scene is used without setup() (e.g. in the editor) build a rock.
-	if _poly.is_empty() and _pieces.is_empty():
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null:
+		settings.connect("changed", _on_setting_changed)
+	_read_settings()
+	# If the scene is used without setup() (e.g. in the editor) show it anyway.
+	if _texture == null:
 		half_width = HALF_WIDTHS[kind]
-		_seed = 12345
-		_build_shape()
+		_load_art()
 	_apply_processing()
 
 
@@ -83,8 +86,9 @@ func _ready() -> void:
 # ==============================================================================
 
 ## (Re)initialise this pooled node as a platform of [param p_kind] at
-## [param p_position]. [param difficulty] is 0..1.
-func setup(p_kind: int, p_position: Vector2, difficulty: float) -> void:
+## [param p_position]. [param difficulty] is 0..1; [param biome] (Biomes.Id)
+## picks the skin.
+func setup(p_kind: int, p_position: Vector2, difficulty: float, biome: int = 0) -> void:
 	kind = p_kind
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -109,9 +113,9 @@ func setup(p_kind: int, p_position: Vector2, difficulty: float) -> void:
 	if kind == Kind.LOG:
 		position.x = clampf(position.x, half_width, Config.WORLD_WIDTH - half_width)
 
-	_build_shape()
+	_skin = Biomes.skin_for(biome)
+	_load_art()
 	_apply_processing()
-	queue_redraw()
 
 
 func top_y() -> float:
@@ -185,6 +189,8 @@ func _process(delta: float) -> void:
 		else:
 			# Quick dip, then a decaying spring-back wobble.
 			var amp: float = LILY_DIP if kind == Kind.LILY_PAD else OTHER_DIP
+			if _reduced:
+				amp *= 0.4
 			_dip = amp * (1.0 - p) * sin(p * PI * 3.0)
 		queue_redraw()
 	if _crumble_t >= 0.0:
@@ -202,282 +208,96 @@ func _process(delta: float) -> void:
 
 
 # ==============================================================================
-# Shape generation (called from setup, never from _draw)
+# Art
 # ==============================================================================
 
-func _build_shape() -> void:
-	_poly = PackedVector2Array()
-	_marks = PackedVector2Array()
-	_dots = PackedVector2Array()
-	_cap = PackedVector2Array()
+## Pick the texture for kind, skin and contrast, and cut the chunks if needed.
+func _load_art() -> void:
+	var art_name: String = KIND_NAMES[kind]
+	if kind == Kind.ROCK:
+		art_name += str(_seed % ROCK_VARIANTS)
+	var suffix: String = "_hc" if _contrast else ""
+	_texture = load("res://assets/art/platforms/%s_%s%s.webp" % [SKIN_NAMES[_skin], art_name, suffix])
 	_pieces = []
+	_piece_uvs = []
 	_piece_centers = PackedVector2Array()
-	_top_count = 0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _seed
-	match kind:
-		Kind.LILY_PAD:
-			_build_lily(rng)
-		Kind.LOG:
-			_build_log(rng)
-		Kind.CRUMBLING:
-			_build_crumbling(rng)
-		_:
-			_build_rock(rng)
+	if kind == Kind.CRUMBLING:
+		_cut_pieces()
+	queue_redraw()
 
 
-## Irregular rock silhouette, hatch strokes and (wet rock) highlights + drips.
-func _build_rock(rng: RandomNumberGenerator) -> void:
-	var hw: float = half_width
-	var n := 8
-	_poly.append(Vector2(-hw + 3.0, 1.0))
-	for i in range(1, n):
-		var x: float = lerpf(-hw + 3.0, hw - 3.0, float(i) / float(n))
-		_poly.append(Vector2(x + rng.randf_range(-3.0, 3.0), -rng.randf_range(0.0, 3.5)))
-	_poly.append(Vector2(hw - 3.0, 1.0))
-	_top_count = _poly.size()
-	# Right side, jagged bottom (right to left), left side.
-	_poly.append(Vector2(hw, 9.0))
-	var m := 7
-	for i in range(m + 1):
-		var x: float = lerpf(hw - 6.0, -hw + 6.0, float(i) / float(m))
-		_poly.append(Vector2(x, ROCK_THICKNESS * rng.randf_range(0.72, 1.0)))
-	_poly.append(Vector2(-hw, 9.0))
-
-	if kind == Kind.WET_ROCK:
-		# Glossy highlight strokes near the top.
-		for i in 3:
-			var a := Vector2(rng.randf_range(-hw * 0.7, hw * 0.5), 5.0 + float(i) * 4.0)
-			_marks.append(a)
-			_marks.append(a + Vector2(rng.randf_range(10.0, 18.0), rng.randf_range(-1.0, 1.0)))
-		# A couple of drips hanging from the bottom edge.
-		for i in 2:
-			_dots.append(Vector2(rng.randf_range(-hw * 0.6, hw * 0.6), ROCK_THICKNESS - 2.0))
-	else:
-		# Dark hatch strokes on the rock face.
-		for i in 5:
-			var a := Vector2(rng.randf_range(-hw * 0.7, hw * 0.6), rng.randf_range(7.0, ROCK_THICKNESS * 0.6))
-			_marks.append(a)
-			_marks.append(a + Vector2(rng.randf_range(5.0, 9.0), rng.randf_range(4.0, 8.0)))
+## The texture's area for the base half width of this kind.
+func _art_rect() -> Rect2:
+	var side: float = HALF_WIDTHS[kind] + MARGIN
+	return Rect2(-side, ART_TOP, side * 2.0, ART_HEIGHT)
 
 
-## Round pad with a wedge-shaped notch and veins radiating from the centre.
-func _build_lily(rng: RandomNumberGenerator) -> void:
-	var center := Vector2(0.0, 8.0)
-	var rx: float = half_width
-	var ry := 9.0
-	var notch: float = rng.randf_range(0.2, 0.8) * PI
-	var gap := 0.22
-	_poly.append(center)
-	var n := 22
-	for i in range(n + 1):
-		var a: float = lerpf(notch + gap, notch + TAU - gap, float(i) / float(n))
-		_poly.append(center + Vector2(cos(a) * rx, sin(a) * ry))
-	_top_count = 1
-	# Veins: from the centre towards the rim at evenly spaced angles.
-	for i in range(1, 8):
-		var a: float = lerpf(notch + gap, notch + TAU - gap, float(i) / 8.0)
-		_marks.append(center)
-		_marks.append(center + Vector2(cos(a) * rx * 0.88, sin(a) * ry * 0.88))
-
-
-## Rounded-end log with bark lines, knots and a cut end face.
-func _build_log(rng: RandomNumberGenerator) -> void:
-	var hw: float = half_width
-	var h := LOG_THICKNESS
-	var r := 9.0
-	_poly = _arc_points(Vector2(hw - r, h * 0.5), r, h * 0.5, -PI * 0.5, PI * 0.5, 6)
-	_poly.append_array(_arc_points(Vector2(-hw + r, h * 0.5), r, h * 0.5, PI * 0.5, PI * 1.5, 6))
-	_top_count = 0
-	for i in 4:
-		var a := Vector2(rng.randf_range(-hw + 14.0, hw - 44.0), rng.randf_range(5.0, h - 5.0))
-		_marks.append(a)
-		_marks.append(a + Vector2(rng.randf_range(18.0, 40.0), rng.randf_range(-1.0, 1.0)))
-	for i in 2:
-		_dots.append(Vector2(rng.randf_range(-hw + 18.0, hw - 30.0), rng.randf_range(8.0, h - 8.0)))
-	# End face: an ellipse at the right end.
-	_cap = _arc_points(Vector2(hw - 6.0, h * 0.5), 4.5, h * 0.5 - 2.5, 0.0, TAU, 12)
-	_cap.resize(_cap.size() - 1)
-
-
-## Cracked rock made of separate chunks that fall apart when bounced on.
-func _build_crumbling(rng: RandomNumberGenerator) -> void:
-	var hw: float = half_width
-	var count := CRUMBLE_PIECES
-	# Shared boundary columns so the chunks fit together without gaps.
-	var xs := PackedFloat32Array()
-	var tops := PackedFloat32Array()
-	var bots := PackedFloat32Array()
-	for i in range(count + 1):
-		var edge: bool = i == 0 or i == count
-		var x: float = lerpf(-hw, hw, float(i) / float(count))
-		if not edge:
-			x += rng.randf_range(-6.0, 6.0)
-		xs.append(x)
-		tops.append(1.0 if edge else -rng.randf_range(0.0, 3.0))
-		bots.append(CRUMBLE_THICKNESS * rng.randf_range(0.72, 1.0))
-	for i in range(count):
-		var mid_x: float = (xs[i] + xs[i + 1]) * 0.5
-		var mid_y: float = (bots[i] + bots[i + 1]) * 0.5 + rng.randf_range(-2.0, 3.0)
-		var pts := PackedVector2Array([
-			Vector2(xs[i], tops[i]),
-			Vector2(xs[i + 1], tops[i + 1]),
-			Vector2(xs[i + 1], bots[i + 1]),
-			Vector2(mid_x, mid_y),
-			Vector2(xs[i], bots[i]),
-		])
-		# Store each chunk relative to its centre so it can rotate while falling.
-		var c := Vector2.ZERO
-		for p in pts:
-			c += p
-		c /= float(pts.size())
+## Split the slab's texture along the painted gaps.
+func _cut_pieces() -> void:
+	var rect: Rect2 = _art_rect()
+	var lines: Array[PackedVector2Array] = []
+	lines.append(PackedVector2Array([rect.position, Vector2(rect.position.x, rect.end.y)]))
+	for cut in CUTS:
+		var line := PackedVector2Array()
+		for point in ZIG:
+			line.append(point + Vector2(cut * HALF_WIDTHS[kind], 0.0))
+		lines.append(line)
+	lines.append(PackedVector2Array([Vector2(rect.end.x, rect.position.y), rect.end]))
+	for i in lines.size() - 1:
+		var outline: PackedVector2Array = lines[i].duplicate()
+		var right: PackedVector2Array = lines[i + 1].duplicate()
+		right.reverse()
+		outline.append_array(right)
+		var centre := Vector2((lines[i][0].x + lines[i + 1][0].x) * 0.5, 13.0)
 		var local := PackedVector2Array()
-		for p in pts:
-			local.append(p - c)
+		var uvs := PackedVector2Array()
+		for point in outline:
+			local.append(point - centre)
+			uvs.append((point - rect.position) / rect.size)
 		_pieces.append(local)
-		_piece_centers.append(c)
-	# Extra crack lines (zig-zags) drawn while the rock is still whole.
-	for i in 2:
-		var x0: float = rng.randf_range(-hw * 0.6, hw * 0.6)
-		var pts := PackedVector2Array([Vector2(x0, -1.0)])
-		pts.append(Vector2(x0 + rng.randf_range(-5.0, 5.0), 7.0))
-		pts.append(Vector2(x0 + rng.randf_range(-7.0, 7.0), 14.0))
-		pts.append(Vector2(x0 + rng.randf_range(-6.0, 6.0), 21.0))
-		for k in range(pts.size() - 1):
-			_marks.append(pts[k])
-			_marks.append(pts[k + 1])
+		_piece_uvs.append(uvs)
+		_piece_centers.append(centre)
 
-
-## Points on an elliptical arc, [param n] + 1 points from a0 to a1 inclusive.
-func _arc_points(c: Vector2, rx: float, ry: float, a0: float, a1: float, n: int) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in range(n + 1):
-		var a: float = lerpf(a0, a1, float(i) / float(n))
-		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	return pts
-
-
-# ==============================================================================
-# Drawing
-# ==============================================================================
 
 func _draw() -> void:
-	if not use_placeholder_art:
+	if _texture == null:
 		return
-	match kind:
-		Kind.LILY_PAD:
-			_draw_lily()
-		Kind.LOG:
-			_draw_log()
-		Kind.CRUMBLING:
-			_draw_crumbling()
-		_:
-			_draw_rock()
+	# The jittered width stretches the picture; some are mirrored for variety.
+	var stretch := Vector2(half_width / HALF_WIDTHS[kind], 1.0)
+	if kind != Kind.LOG and kind != Kind.WET_ROCK and (_seed >> 3) % 2 == 1:
+		stretch.x = -stretch.x
+	if _crumble_t >= 0.0:
+		_draw_falling(stretch)
+	else:
+		draw_set_transform(Vector2(0.0, _dip), 0.0, stretch)
+		draw_texture_rect(_texture, _art_rect(), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Set the draw offset (landing nudge included) for the following draw calls.
-func _set_offset(shift: Vector2) -> void:
-	draw_set_transform(shift + Vector2(0.0, _dip), 0.0, Vector2.ONE)
-
-
-func _closed(pts: PackedVector2Array) -> PackedVector2Array:
-	var out := PackedVector2Array(pts)
-	out.append(pts[0])
-	return out
-
-
-func _draw_marks(col: Color, width: float) -> void:
-	for i in range(0, _marks.size() - 1, 2):
-		draw_line(_marks[i], _marks[i + 1], col, width, true)
-
-
-func _draw_rock() -> void:
-	var wet: bool = kind == Kind.WET_ROCK
-	var base: Color = Palette.ROCK_WET if wet else Palette.ROCK
-	var dark: Color = Palette.ROCK_DARK.lerp(Palette.ROCK_WET, 0.5) if wet else Palette.ROCK_DARK
-	# Ink wash shadow underneath, then the rock itself.
-	_set_offset(Vector2(4.0, 7.0))
-	draw_colored_polygon(_poly, Palette.INK_WASH)
-	_set_offset(Vector2.ZERO)
-	draw_colored_polygon(_poly, base)
-	# Darker lower half for a wash gradient.
-	var shade := PackedVector2Array()
-	for i in range(_top_count, _poly.size()):
-		shade.append(_poly[i])
-	if shade.size() >= 3:
-		draw_colored_polygon(shade, Color(dark, 0.35))
-	if wet:
-		_draw_marks(Color(Palette.TEAL_LIGHT, 0.6), 2.5)
-		for d in _dots:
-			draw_line(d + Vector2(0.0, -4.0), d + Vector2(0.0, 2.0), Color(Palette.TEAL_LIGHT, 0.7), 1.5, true)
-			draw_circle(d + Vector2(0.0, 4.0), 2.3, Color(Palette.TEAL_LIGHT, 0.85))
-	else:
-		_draw_marks(Color(dark, 0.8), 2.0)
-	# Light top edge and dark ink outline.
-	draw_polyline(_poly.slice(0, _top_count), base.lightened(0.3), 3.0, true)
-	draw_polyline(_closed(_poly), Color(Palette.INK, 0.8), 2.4, true)
-
-
-func _draw_lily() -> void:
-	# Soft shadow on the water, then the pad's thick underside, then its top.
-	_set_offset(Vector2(3.0, 7.0))
-	draw_colored_polygon(_poly, Palette.INK_WASH)
-	_set_offset(Vector2(0.0, 5.0))
-	draw_colored_polygon(_poly, Palette.LEAF_DARK)
-	_set_offset(Vector2.ZERO)
-	draw_colored_polygon(_poly, Palette.LEAF)
-	_draw_marks(Color(Palette.LEAF_DARK, 0.65), 1.6)
-	# Rim highlight (everything except the centre point) and outline.
-	draw_polyline(_poly.slice(1), Palette.LEAF.lightened(0.25), 2.0, true)
-	draw_polyline(_closed(_poly), Color(Palette.INK, 0.6), 2.2, true)
-
-
-func _draw_log() -> void:
-	var hw: float = half_width
-	# Ripples and wash shadow on the water.
-	_set_offset(Vector2(3.0, 7.0))
-	draw_colored_polygon(_poly, Palette.INK_WASH)
-	_set_offset(Vector2.ZERO)
-	draw_line(Vector2(-hw * 0.7, LOG_THICKNESS + 6.0), Vector2(-hw * 0.2, LOG_THICKNESS + 6.0), Color(Palette.TEAL_LIGHT, 0.6), 2.0, true)
-	draw_line(Vector2(hw * 0.1, LOG_THICKNESS + 9.0), Vector2(hw * 0.65, LOG_THICKNESS + 9.0), Color(Palette.TEAL_LIGHT, 0.5), 2.0, true)
-	# Body, bark and knots.
-	draw_colored_polygon(_poly, Palette.WOOD)
-	_draw_marks(Color(Palette.WOOD_DARK, 0.8), 2.0)
-	for d in _dots:
-		draw_circle(d, 3.2, Palette.WOOD_DARK)
-		draw_circle(d, 1.4, Palette.WOOD)
-	# Light top stripe and the cut end face with a growth ring.
-	draw_line(Vector2(-hw + 12.0, 3.0), Vector2(hw - 14.0, 3.0), Palette.WOOD.lightened(0.3), 2.5, true)
-	if _cap.size() >= 3:
-		draw_colored_polygon(_cap, Palette.WOOD.lightened(0.35))
-		draw_polyline(_closed(_cap), Palette.WOOD_DARK, 1.5, true)
-	draw_polyline(_closed(_poly), Color(Palette.INK, 0.8), 2.4, true)
-
-
-func _draw_crumbling() -> void:
-	var col: Color = Palette.ROCK.lerp(Palette.PAPER_DARK, 0.4)
-	var t: float = 0.0
-	if _crumble_t >= 0.0:
-		t = clampf(_crumble_t / CRUMBLE_TIME, 0.0, 1.0)
-	var whole: bool = t <= 0.0
-	if whole:
-		# Wash shadow only while the rock is still in one piece.
-		for i in _pieces.size():
-			draw_set_transform(Vector2(4.0, 7.0 + _dip) + _piece_centers[i], 0.0, Vector2.ONE)
-			draw_colored_polygon(_pieces[i], Palette.INK_WASH)
+## Each chunk drifts sideways, falls with gravity and spins.
+func _draw_falling(stretch: Vector2) -> void:
+	var t: float = clampf(_crumble_t / CRUMBLE_TIME, 0.0, 1.0)
+	var white := PackedColorArray([Color.WHITE])
 	for i in _pieces.size():
-		var pts: PackedVector2Array = _pieces[i]
-		var c: Vector2 = _piece_centers[i]
-		# Each chunk drifts sideways, falls with gravity and spins.
 		var side: float = -1.0 if i % 2 == 0 else 1.0
 		var drift := Vector2(side * (10.0 + 8.0 * float(i)) * t, 260.0 * t * t * (0.8 + 0.25 * float(i)))
-		var spin: float = side * (0.3 + 0.2 * float(i)) * t
-		draw_set_transform(c + drift + Vector2(0.0, _dip), spin, Vector2.ONE)
-		draw_colored_polygon(pts, col)
-		draw_polyline(_closed(pts), Color(Palette.INK, 0.8), 2.0, true)
-	if whole:
-		_set_offset(Vector2.ZERO)
-		_draw_marks(Color(Palette.INK, 0.7), 1.8)
-		# Light top edge, drawn as one line across the chunks.
-		draw_line(Vector2(-half_width + 4.0, -0.5), Vector2(half_width - 4.0, -0.5), col.lightened(0.3), 2.5, true)
+		var spin: float = side * (0.3 + 0.2 * float(i)) * t * (0.3 if _reduced else 1.0)
+		draw_set_transform(_piece_centers[i] * stretch + drift + Vector2(0.0, _dip), spin, stretch)
+		draw_polygon(_pieces[i], white, _piece_uvs[i], _texture)
+
+
+# ==============================================================================
+# Settings
+# ==============================================================================
+
+func _read_settings() -> void:
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null:
+		_reduced = settings.get("reduced_motion") == true
+		_contrast = settings.get("high_contrast") == true
+		if _texture != null:
+			_load_art()
+
+
+func _on_setting_changed(_key: StringName) -> void:
+	_read_settings()

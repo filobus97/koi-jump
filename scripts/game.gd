@@ -8,6 +8,8 @@ extends Node2D
 ## below the screen. Also handles pausing.
 
 const Config := preload("res://scripts/config.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+const BestMarkerScript := preload("res://scripts/effects/best_marker.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
@@ -24,6 +26,12 @@ const LAND_TOLERANCE := 4.0
 const LOTUS_TOLERANCE := 6.0
 ## Extra reach (px) of charms and scales around their radius.
 const COLLECT_REACH := 30.0
+## A CanvasLayer, so its place in the tree does not set the draw order.
+const WILDLIFE_SCENE := "res://scenes/wildlife.tscn"
+## The best-height line appears only for records above this (metres).
+const MARKER_MIN_HEIGHT := 20
+## Shown the first time the koi slips on a wet rock.
+const SLIPPERY_HINT := "Slippery! Steering is weak for a moment"
 
 @onready var background: CanvasLayer = $Background
 @onready var platforms_node: Node2D = $World/Platforms
@@ -41,15 +49,25 @@ var run_over: bool = false
 
 var start_position: Vector2 = Vector2.ZERO
 
+var _wildlife: Node = null
+var _biome: int = 0
+## Height in metres last reported to Progress.
+var _reported_height: int = 0
+## Record height when this run began (0 = no marker, or already passed).
+var _best_to_beat: int = 0
+
 
 func _ready() -> void:
 	generator.setup(platforms_node, pickups_node)
 	GameState.start_run()
+	Progress.begin_run()
+	_add_wildlife()
 
 	start_position = Vector2(Config.WORLD_WIDTH * 0.5, 0.0)
 	generator.reset(start_position)
 	player.reset(start_position)
 	player.bounce()
+	_add_best_marker()
 
 	# Koi starts in the lower part of the screen.
 	var view_h: float = get_viewport_rect().size.y
@@ -59,11 +77,44 @@ func _ready() -> void:
 	hud.connect(&"pause_requested", _on_pause_requested)
 	GameState.stage_changed.connect(_on_stage_changed)
 	AudioManager.play_music()
+	Settings.changed.connect(_on_setting_changed)
+	_apply_game_speed()
 
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	if GameState.stage_changed.is_connected(_on_stage_changed):
 		GameState.stage_changed.disconnect(_on_stage_changed)
+	if Settings.changed.is_connected(_on_setting_changed):
+		Settings.changed.disconnect(_on_setting_changed)
+	# A run left from the pause menu keeps its scales and counters, not its score.
+	if not run_over:
+		Progress.end_run()
+		GameState.save_if_unsaved()
+
+
+func _add_wildlife() -> void:
+	if not ResourceLoader.exists(WILDLIFE_SCENE):
+		push_warning("Koi Jump: missing scene " + WILDLIFE_SCENE)
+		return
+	var packed: PackedScene = load(WILDLIFE_SCENE)
+	_wildlife = packed.instantiate()
+	_wildlife.name = "Wildlife"
+	add_child(_wildlife)
+
+
+## A line in the world at the record height, behind platforms and the koi.
+func _add_best_marker() -> void:
+	if GameState.best_height_m <= MARKER_MIN_HEIGHT:
+		return
+	_best_to_beat = GameState.best_height_m
+	var marker: Node2D = BestMarkerScript.new()
+	marker.name = "BestMarker"
+	var world: Node = platforms_node.get_parent()
+	world.add_child(marker)
+	world.move_child(marker, 0)
+	marker.position = Vector2(0.0, start_position.y - _best_to_beat * Config.PIXELS_PER_METER)
+	marker.call(&"setup", _best_to_beat)
 
 
 func get_player() -> Node2D:
@@ -71,9 +122,13 @@ func get_player() -> Node2D:
 
 
 func _physics_process(delta: float) -> void:
+	var x_before: float = player.position.x
 	player.step(delta)
 	if run_over:
 		return
+	# A jump of more than half the column in one step is a wrap round the edge.
+	if absf(player.position.x - x_before) > Config.WORLD_WIDTH * 0.5:
+		Progress.record(&"wrap")
 
 	var lotus_fired: bool = _test_pickups()
 	if not lotus_fired and player.alive and player.is_falling():
@@ -88,6 +143,9 @@ func _physics_process(delta: float) -> void:
 	var view_h: float = get_viewport_rect().size.y
 	generator.update(camera.position.y - view_h * 0.5, camera.position.y + view_h * 0.5, height_m)
 	background.set_scroll(camera.position.y, height_m)
+	if _wildlife != null and _wildlife.has_method(&"set_scroll"):
+		_wildlife.call(&"set_scroll", camera.position.y, height_m)
+	_report_height(height_m)
 
 	if player.position.y > camera.position.y + view_h * 0.5 + FALL_MARGIN:
 		_end_run()
@@ -122,6 +180,7 @@ func _test_pickups() -> bool:
 				AudioManager.play_sfx(&"spring")
 				_spawn_splash(Vector2(pk.position.x, pk.position.y + radius * 0.5))
 				lotus_fired = true
+				Progress.record(&"lotus")
 		else:
 			var dist: float = player.position.distance_to(pk.position)
 			if dist >= radius + COLLECT_REACH:
@@ -129,8 +188,10 @@ func _test_pickups() -> bool:
 			if kind == PickupScript.Kind.WIND_CHARM:
 				player.start_charm()
 				AudioManager.play_sfx(&"charm")
+				Progress.record(&"charm")
 			else:
 				GameState.add_scales(1)
+				Progress.record(&"scale")
 				AudioManager.play_sfx(&"scale", 0.0, randf_range(0.95, 1.1))
 			pk.collect()
 	return lotus_fired
@@ -161,9 +222,63 @@ func _test_platforms() -> void:
 
 	player.position.y = best_top - PlayerScript.FEET_OFFSET
 	player.bounce()
+	var kind: int = best.kind
 	best.on_bounced(player)
+	_report_landing(kind)
 	_spawn_splash(Vector2(player.position.x, best_top))
 	AudioManager.play_sfx(&"bounce", -4.0, randf_range(0.92, 1.08))
+
+
+# --- Progress and settings -----------------------------------------------------
+
+func _report_landing(kind: int) -> void:
+	Progress.record(&"bounce")
+	if kind == PlatformScript.Kind.CRUMBLING:
+		Progress.record(&"crumble")
+	elif kind == PlatformScript.Kind.WET_ROCK:
+		Progress.record(&"wet_rock")
+		if not Progress.has_seen_hint(&"slippery") and hud.has_method(&"show_hint"):
+			hud.call(&"show_hint", &"slippery", SLIPPERY_HINT)
+			Progress.mark_hint_seen(&"slippery")
+
+
+## Report each new metre, the passed record and each new biome, once.
+func _report_height(height_m: float) -> void:
+	var metres: int = GameState.height_m
+	if metres <= _reported_height:
+		return
+	_reported_height = metres
+	Progress.record(&"height", metres)
+	if _best_to_beat > 0 and metres > _best_to_beat:
+		_best_to_beat = 0
+		Progress.record(&"beat_best")
+	var biome: int = Biomes.biome_at(height_m)
+	if biome > _biome:
+		_biome = biome
+		if hud.has_method(&"show_biome"):
+			hud.call(&"show_biome", Biomes.NAMES[biome])
+
+
+## Slower game speed (accessibility) applies only while a run is being played.
+func _apply_game_speed() -> void:
+	Engine.time_scale = 1.0 if run_over else clampf(Settings.game_speed, 0.6, 1.0)
+
+
+func _on_setting_changed(key: StringName) -> void:
+	if key == &"game_speed":
+		_apply_game_speed()
+
+
+## True while an overlay screen (settings, ...) is open over the pause menu.
+## Overlays have is_open() and a `closed` signal; they handle back themselves.
+func _overlay_open(node: Node) -> bool:
+	if node != pause_menu and node is CanvasLayer and node.has_signal(&"closed") \
+			and node.has_method(&"is_open") and node.call(&"is_open"):
+		return true
+	for child in node.get_children():
+		if _overlay_open(child):
+			return true
+	return false
 
 
 # --- Camera / run state --------------------------------------------------------
@@ -180,7 +295,10 @@ func _end_run() -> void:
 		return
 	run_over = true
 	player.die()
+	# Back to normal speed before the game-over delay and screen.
+	_apply_game_speed()
 	GameState.end_run()
+	Progress.end_run()
 	AudioManager.play_sfx(&"game_over")
 	await get_tree().create_timer(GAME_OVER_DELAY).timeout
 	if not is_inside_tree():
@@ -208,7 +326,7 @@ func _on_pause_requested() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if run_over or not InputMap.has_action("pause"):
 		return
-	if event.is_action_pressed("pause"):
+	if event.is_action_pressed("pause") and not _overlay_open(get_tree().root):
 		_open_pause()
 		get_viewport().set_input_as_handled()
 
@@ -227,6 +345,9 @@ func _notification(what: int) -> void:
 func _on_back_requested() -> void:
 	# Notifications can arrive before _ready(), when the node refs are still null.
 	if pause_menu == null or game_over == null or not is_inside_tree():
+		return
+	# The open overlay closes itself; this press must do nothing else.
+	if _overlay_open(get_tree().root):
 		return
 	if run_over:
 		# Ignored until the game-over panel has appeared.

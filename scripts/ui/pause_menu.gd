@@ -1,29 +1,32 @@
 extends CanvasLayer
-## Pause overlay: Resume / Restart / Sound / Main Menu.
+## Pause overlay: Resume / Restart / Sound / Settings / Main Menu.
 ##
 ## Runs with process_mode ALWAYS so it keeps working while the tree is paused.
 
-const Palette := preload("res://scripts/palette.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const SETTINGS_PATH := "res://scenes/ui/settings_screen.tscn"
 
-@onready var _title: Label = %Title
+@onready var _root: Control = $Root
 @onready var _resume_button: Button = %ResumeButton
 @onready var _restart_button: Button = %RestartButton
 @onready var _sound_button: Button = %SoundButton
+@onready var _settings_button: Button = %SettingsButton
 @onready var _menu_button: Button = %MenuButton
+
+## The settings overlay, created the first time it is asked for.
+var _settings: Node = null
 
 
 func _ready() -> void:
-	var root: Control = $Root
-	root.theme = UITheme.make_theme()
-	_title.add_theme_font_size_override("font_size", 64)
-	_title.add_theme_color_override("font_color", Palette.RED_DEEP)
+	_root.theme = UITheme.make_theme()
 
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_restart_button.pressed.connect(_on_restart_pressed)
 	_sound_button.pressed.connect(_on_sound_pressed)
+	_settings_button.pressed.connect(_on_settings_pressed)
 	_menu_button.pressed.connect(_on_menu_pressed)
 	GameState.sound_changed.connect(_refresh_sound_text)
+	_settings_button.visible = ResourceLoader.exists(SETTINGS_PATH)
 
 	_refresh_sound_text(GameState.sound_on)
 	visible = false
@@ -34,13 +37,18 @@ func open() -> void:
 	if is_open():
 		return
 	visible = true
+	_root.visible = true
 	get_tree().paused = true
 	_refresh_sound_text(GameState.sound_on)
 	_resume_button.grab_focus()
 
 
-## Hides the menu and resumes the game.
+## Hides the menu and resumes the game. With the settings open (the Android
+## back button ends up here) only the settings are closed.
 func close() -> void:
+	if _settings_open():
+		_settings.call("close")
+		return
 	visible = false
 	get_tree().paused = false
 
@@ -50,11 +58,18 @@ func is_open() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	# The settings screen handles pause and ui_cancel itself.
+	if _settings_open():
+		return
 	# _input runs before game.gd's _unhandled_input, so one key press cannot
 	# both close and re-open the menu.
 	if is_open() and InputMap.has_action("pause") and event.is_action_pressed("pause"):
 		close()
 		get_viewport().set_input_as_handled()
+
+
+func _settings_open() -> bool:
+	return _settings != null and bool(_settings.call("is_open"))
 
 
 func _refresh_sound_text(sound_on: bool) -> void:
@@ -75,6 +90,27 @@ func _on_sound_pressed() -> void:
 	AudioManager.play_sfx(&"click")
 	GameState.toggle_sound()
 	_refresh_sound_text(GameState.sound_on)
+
+
+func _on_settings_pressed() -> void:
+	AudioManager.play_sfx(&"click")
+	if _settings == null:
+		var packed: PackedScene = load(SETTINGS_PATH)
+		if packed == null:
+			return
+		_settings = packed.instantiate()
+		add_child(_settings)
+		_settings.connect(&"closed", _on_settings_closed)
+	# Hidden so that focus cannot wander behind the settings.
+	_root.visible = false
+	_settings.call("open")
+
+
+func _on_settings_closed() -> void:
+	_root.visible = true
+	_refresh_sound_text(GameState.sound_on)
+	if is_open():
+		_settings_button.grab_focus()
 
 
 func _on_menu_pressed() -> void:

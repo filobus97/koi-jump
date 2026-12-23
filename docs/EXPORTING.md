@@ -136,9 +136,11 @@ The release workflow builds an APK you can install directly. On the phone:
 2. Open the downloaded file. When Android asks, allow *Install unknown apps*
    for the browser (or file manager) you opened it with, then install. Play
    Protect may warn about an unknown app.
-3. If an older test build is installed, **uninstall it first**. Every build is
-   signed with a different throwaway key, so Android refuses to update over it.
-   Uninstalling also erases the local high score.
+3. If an older test build is installed and Android refuses to install over it,
+   **uninstall it first**. Uninstalling also erases the local scores and
+   progress. This happens with every new build as long as the repository has no
+   permanent signing key, because each build then gets a different throwaway
+   key. Set one up once: see [Permanent signing key](#permanent-signing-key).
 
 This is a test build only, not suitable for Google Play.
 
@@ -148,6 +150,63 @@ This is a test build only, not suitable for Google Play.
 git tag v0.1.0-test.1
 git push origin v0.1.0-test.1
 ```
+
+### Permanent signing key
+
+Android installs an update only if it is signed with the same key as the
+installed app. You create that key once, on your own computer, and give a copy
+to GitHub as two repository secrets. **Never commit the key or its password,
+and never send them to anyone** (no issue, chat or email).
+
+1. **Get `keytool`.** It comes with Java (JDK 17). Install it, for example from
+   <https://adoptium.net>, and open a new terminal.
+2. **Create the key.** Run this as one line. It asks for a password (at least 6
+   characters; use a long one and save it in a password manager).
+
+   ```bash
+   keytool -genkeypair -alias koijump -keyalg RSA -keysize 2048 -validity 10000 -storetype pkcs12 -keystore koijump.keystore -dname "CN=Koi Jump"
+   ```
+
+   The alias must be `koijump`.
+3. **Back it up.** Keep `koijump.keystore` and the password somewhere safe
+   outside the project folder, for example a password manager and a USB stick.
+   If you lose them, you cannot update installed copies any more.
+4. **Turn the file into text** (base64), in the folder that holds it:
+
+   - Windows (PowerShell), copies it to the clipboard:
+
+     ```powershell
+     [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\koijump.keystore")) | Set-Clipboard
+     ```
+
+   - macOS, copies it to the clipboard:
+
+     ```bash
+     base64 -i koijump.keystore | pbcopy
+     ```
+
+   - Linux, prints it so you can copy it:
+
+     ```bash
+     base64 -w 0 koijump.keystore
+     ```
+
+5. **Add the secrets.** In the repository on GitHub: *Settings → Secrets and
+   variables → Actions → New repository secret*. Add both:
+
+   | Name | Value |
+   |---|---|
+   | `ANDROID_KEYSTORE_BASE64` | the base64 text from step 4 |
+   | `ANDROID_KEYSTORE_PASSWORD` | the password from step 2 |
+
+6. **Uninstall one last time.** Uninstall the old test build on the phone, then
+   install the next one the release workflow builds. Later builds update over
+   it and keep your scores.
+
+The workflow also uses the run number as the Android version code, so a newer
+build counts as an update. With only one of the two secrets set, the Android
+build fails on purpose. Pull requests from Dependabot cannot read the secrets
+and use a throwaway key.
 
 ### Building it yourself
 
@@ -200,7 +259,9 @@ git push origin v0.1.0-test.1
    *Export AAB* (`gradle_build/export_format`), and install the build template
    once with *Project → Install Android Build Template…*. Then export to
    `build/android/koi-jump.aab`. Play also needs a developer account, store
-   listing, target API level and privacy details; those are outside this guide.
+   listing and privacy details; those are outside this guide. Google Play also
+   requires a newer target SDK than Godot 4.3 provides, so **upgrade the engine
+   before a store release**.
 
 ## iOS
 
@@ -255,7 +316,9 @@ iOS export only works on a **Mac with Xcode** installed.
 
 4. The **Release builds** workflow exports Linux, Windows and Web as
    `koi-jump-<platform>-<tag>.zip`, builds a test APK
-   (`koi-jump-android-<tag>.apk`, signed with a throwaway key) and takes
+   (`koi-jump-android-<tag>.apk`, signed with the
+   [permanent key](#permanent-signing-key) if it is set up, otherwise with a
+   throwaway key; its version code is the workflow run number) and takes
    `screenshot-*.png` pictures. It attaches all of them to a GitHub Release with
    generated notes, marked as a pre-release if the tag contains a hyphen. iOS,
    macOS and the ARM desktop presets are not built automatically; the workflow
