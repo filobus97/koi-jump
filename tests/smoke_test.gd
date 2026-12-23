@@ -1060,6 +1060,9 @@ func _test_secret_bass() -> void:
 	reminder.offer()
 	await get_tree().create_timer(BreakReminder.SHOW_DELAY + 0.3).timeout
 	_check(not reminder.is_open(), "the break reminder must not cover the reveal")
+	# Tests run faster than the clock the reveal listens to.
+	if not await _wait_until(func() -> bool: return reveal.call("is_armed"), "the reveal to arm"):
+		return
 	swim.pressed.emit()
 	await _frames(3)
 	_check(Progress.equipped_fish() == &"bass" and menu.get_node_or_null("SecretReveal") == null,
