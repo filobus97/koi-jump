@@ -7,6 +7,8 @@ name: Release builds
 # * Pushing to a branch only runs the exports and screenshots (no release) when
 #   the game (project.godot, scripts/, scenes/, the screenshot scene),
 #   export_presets.cfg or this workflow changed, so mistakes are caught early.
+# * Pushing to main with a new version in .github/release-version does the same and
+#   creates the tag. If that version has a tag already, it is an ordinary build.
 # * "Run workflow" in the Actions tab: with a version such as v0.1.0-test.1 it
 #   creates that tag on main and publishes the release; without one it only builds.
 #
@@ -19,6 +21,7 @@ on:
     tags: ['v*']
     paths:
       - export_presets.cfg
+      - .github/release-version
       - .github/workflows/release.yml
       - project.godot
       - 'scripts/**'
@@ -39,8 +42,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The version being released; empty for an ordinary build.
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || '' }}
   GODOT_VERSION: "4.7.2"
   GODOT_RELEASE: "stable"
   # SHA-512 of the downloads, from SHA512-SUMS.txt of the Godot release.
@@ -54,7 +55,71 @@ env:
   MIN_TARGET_SDK: "36"
 
 jobs:
+  # Decides whether this run is a release, and of which version.
+  plan:
+    name: Check for a new version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the version to release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag=""
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Releases are made from main: choose it under 'Use workflow from'"
+              exit 1
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            tag="$(tr -d '[:space:]' < .github/release-version)"
+          fi
+          if [ -z "$tag" ]; then
+            echo "Ordinary build, no release"
+            exit 0
+          fi
+          version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+              || [[ "${tag#v}" != "$version" && "${tag#v}" != "$version"-* ]]; then
+            echo "::error::Version $tag does not fit version $version in project.godot"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            # A failed request stops here: never mistake it for a new version.
+            tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')"
+            if grep -qxF "refs/tags/$tag" <<< "$tags"; then
+              if [ -n "$INPUT_TAG" ]; then
+                echo "::error::$tag exists already: choose the next version"
+                exit 1
+              fi
+              echo "$tag is released already: ordinary build"
+              exit 0
+            fi
+          fi
+          echo "::notice title=Release::$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # A release must pass the game tests in the same run.
+  test:
+    name: Game tests
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    uses: ./.github/workflows/ci.yml
+
   export:
+    needs: plan
     name: Export ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -104,6 +169,8 @@ jobs:
           #   output: "build/macos/koi-jump.zip"
 
     env:
+      # Empty for an ordinary build.
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       TARGET: ${{ matrix.name }}
       PRESET: ${{ matrix.preset }}
       OUTPUT: ${{ matrix.output }}
@@ -204,28 +271,6 @@ jobs:
           SETTINGS
 
       # ---- All targets -------------------------------------------------------
-      - name: Check the version of a release
-        if: env.RELEASE_TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Releases are made from main: choose it under 'Use workflow from'"
-            exit 1
-          fi
-          version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)"
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
-              || [[ "${RELEASE_TAG#v}" != "$version" && "${RELEASE_TAG#v}" != "$version"-* ]]; then
-            echo "::error::Tag $RELEASE_TAG does not fit version $version in project.godot"
-            exit 1
-          fi
-          if [ "$GITHUB_REF_TYPE" != "tag" ] \
-              && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > /dev/null 2>&1; then
-            echo "::error::$RELEASE_TAG exists already: choose the next version"
-            exit 1
-          fi
-
       # Shown at the end of the settings, next to the version.
       - name: Write the build number
         run: |
@@ -557,9 +602,11 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [export, screenshots]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    needs: [plan, test, export, screenshots]
+    if: needs.plan.outputs.tag != ''
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
     permissions:
       contents: write
     steps:
