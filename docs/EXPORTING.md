@@ -273,7 +273,8 @@ and use a throwaway key.
    and `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`.
 6. **Google Play (AAB).** Play takes an Android App Bundle, not an APK. The
    release workflow builds it with the preset **Android Play** and the same key:
-   download the artifact `android-play` of a run in the *Actions* tab. By hand:
+   download the artifact `android-play` of a release run in the *Actions* tab within
+   two days. By hand:
 
    ```bash
    mkdir -p build/android-play

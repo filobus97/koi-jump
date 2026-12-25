@@ -9,7 +9,7 @@ What the store page needs. The rules change: check them in the Play Console.
 2. Create the app: game, free, package `org.koijump.game` (it can never change).
 3. Under *App signing*, use **the project's own key**, not a new one from Google.
    Otherwise players with the APK from GitHub cannot update from Play.
-4. Upload the `.aab` from the build artifact `android-play` (see
+4. Upload the `.aab` from the release run's artifact `android-play` (see
    [EXPORTING.md](../EXPORTING.md)) to a **closed test**. Personal accounts opened
    after 13 November 2023 need
    [12 testers for 14 days in a row](https://support.google.com/googleplay/android-developer/answer/14151465)

@@ -139,8 +139,8 @@ jobs:
           - name: android
             preset: "Android"
             output: "build/android/koi-jump.apk"
-          # The bundle for Google Play: kept as a build artifact, not attached to
-          # releases, because phones cannot open it.
+          # The bundle for Google Play: kept as a build artifact of releases, not
+          # attached to them, because phones cannot open it.
           - name: android-play
             preset: "Android Play"
             output: "build/android-play/koi-jump.aab"
@@ -508,16 +508,42 @@ jobs:
           fi
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
+      # Artifact storage is small on a private repository and counts by the hour.
+      # So a release hands its files to the last job through the cache, which has
+      # an allowance of its own, and ordinary builds keep only the files that
+      # people test, for a short time. A full storage must not fail a good build.
+      - name: Collect release files
+        if: env.RELEASE_TAG != '' && matrix.name != 'android-play'
+        env:
+          ASSET: ${{ steps.package.outputs.asset }}
+        run: |
+          set -euo pipefail
+          mkdir release-files
+          cp "$ASSET" release-files/
+
+      - name: Hand over release files
+        if: env.RELEASE_TAG != '' && matrix.name != 'android-play'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release-files
+          key: release-${{ github.run_id }}-${{ matrix.name }}
+
       - name: Upload build artifact
+        if: >-
+          (env.RELEASE_TAG == '' && contains(fromJSON('["android", "linux"]'), matrix.name))
+          || (env.RELEASE_TAG != '' && matrix.name == 'android-play')
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
           path: ${{ steps.package.outputs.asset }}
           if-no-files-found: error
+          retention-days: 2
 
   # Renders the game in a virtual X server with Mesa software OpenGL and saves
   # PNG screenshots; a few of them are attached to releases.
   screenshots:
+    needs: plan
     name: Screenshots
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -593,12 +619,28 @@ jobs:
           done
           ls -lh "$RUNNER_TEMP/screenshot-assets"
 
+      - name: Collect release files
+        if: needs.plan.outputs.tag != ''
+        run: |
+          set -euo pipefail
+          mkdir release-files
+          cp "$RUNNER_TEMP"/screenshot-assets/*.png release-files/
+
+      - name: Hand over release files
+        if: needs.plan.outputs.tag != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release-files
+          key: release-${{ github.run_id }}-screenshots
+
       - name: Upload screenshots
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshots
           path: ${{ runner.temp }}/screenshot-assets/*.png
           if-no-files-found: error
+          retention-days: 2
 
   release:
     name: Publish GitHub Release
@@ -615,14 +657,43 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github
 
-      - name: Download all build artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Take over linux files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          merge-multiple: true
-          path: files
+          path: release-files
+          key: release-${{ github.run_id }}-linux
+          fail-on-cache-miss: true
+
+      - name: Take over windows files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release-files
+          key: release-${{ github.run_id }}-windows
+          fail-on-cache-miss: true
+
+      - name: Take over web files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release-files
+          key: release-${{ github.run_id }}-web
+          fail-on-cache-miss: true
+
+      - name: Take over android files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release-files
+          key: release-${{ github.run_id }}-android
+          fail-on-cache-miss: true
+
+      - name: Take over screenshots files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release-files
+          key: release-${{ github.run_id }}-screenshots
+          fail-on-cache-miss: true
 
       - name: List files
-        run: ls -lh files
+        run: ls -lh release-files
 
       # Uses the GitHub CLI that is preinstalled on the runner. A release for
       # this tag may already exist (made in the web UI): then only add the files.
@@ -631,7 +702,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd files
+          cd release-files
           for name in linux windows web; do
             if [ ! -s "${EXPORT_NAME}-${name}-${RELEASE_TAG}.zip" ]; then
               echo "::error::Missing build: ${EXPORT_NAME}-${name}-${RELEASE_TAG}.zip"
