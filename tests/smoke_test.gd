@@ -142,6 +142,8 @@ func _run() -> void:
 		_test_main_menu,
 		_test_pond_order,
 		_test_pond_view,
+		_test_pond_crossing,
+		_test_cat_mode,
 		_test_secret_shop,
 		_test_secret_bass,
 		_test_secret_sole,
@@ -166,6 +168,7 @@ func _run() -> void:
 		_test_back_and_battery,
 		_test_credits,
 		_test_locked_stages,
+		_test_pond_rows,
 	]
 	var failed_stages: int = 0
 	for stage in stages:
@@ -1247,7 +1250,7 @@ func _check_name_hidden(screen: Node, word: String) -> void:
 		if control is Label:
 			text += " " + (control as Label).text
 		elif control is Button:
-			text += " " + (control as Button).text
+			text += " " + (control as Button).text + " " + control.accessibility_name
 		_check(not text.containsn(word), "the mystery is named: " + text)
 
 
@@ -1285,19 +1288,18 @@ func _test_main_menu() -> void:
 
 # --- Fish Pond order ----------------------------------------------------------------
 
-## Owned first, then for sale, then the locked secrets; kept right while open.
+## Fish, then the Special ones, each with the owned first; kept right while open.
 func _test_pond_order() -> void:
 	print("[smoke] Fish Pond order")
 	_fresh_state()
-	_check(Species.pond_order(Progress.owned_fish()) == Species.shop_ids(),
-			"a new player sees the catalogue order")
+	_check_pond_groups()
 	Progress.unlock_secret(&"bass")
 	GameState.total_scales = Species.price_of(&"salmon") + Species.price_of(&"tuna")
 	var screen: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
 	add_child(screen)
 	screen.call("open")
 	await _frames(4)
-	_check_row_order(screen, &"kohaku", &"bass")
+	_check_row_order(screen, &"kohaku", &"ogon")
 	_press_row(screen, &"tuna")
 	var buy: Button = screen.find_child("BuyButton", true, false)
 	buy.grab_focus()
@@ -1314,30 +1316,81 @@ func _test_pond_order() -> void:
 			"the bought row should stay selected and in view")
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	_check(focus != null and screen.is_ancestor_of(focus), "the focus was lost")
+	# Last: it moves the focus and scrolls the list.
+	await _check_headings(screen)
 	screen.queue_free()
 	await _frames(2)
 	_fresh_state()
+
+
+## Fish (owned, then for sale) before the Special ones (found, then locked).
+func _check_pond_groups() -> void:
+	var fish: Array[StringName] = Species.ORDER
+	var all: Array[StringName] = Species.shop_ids()
+	var none: Array[StringName] = [Species.DEFAULT]
+	_check(Species.pond_order(none) == all, "a new player sees the catalogue order")
+	var some: Array[StringName] = [&"kohaku", &"salmon"]
+	var expected: Array[StringName] = [&"kohaku", &"salmon"]
+	for id in all:
+		if not expected.has(id):
+			expected.append(id)
+	_check(Species.pond_order(some) == expected, "some bought: %s" % [Species.pond_order(some)])
+	for found: StringName in Species.SECRETS:
+		var other: StringName = Species.SECRETS[1 - Species.SECRETS.find(found)]
+		for bought: Array[StringName] in [none, some]:
+			var owned: Array[StringName] = bought.duplicate()
+			owned.append(found)
+			var order: Array[StringName] = Species.pond_order(owned)
+			_check(order.slice(fish.size()) == [found, other], "%s found: %s" % [found, order])
+			_check(order.slice(0, fish.size()) == Species.pond_order(bought).slice(0, fish.size()),
+					"a Special fish moved the others")
+	_check(Species.pond_order(all) == all, "everything owned")
+
+
+## The headings sit above their groups, take no focus or touch, and focus walks
+## past them.
+func _check_headings(screen: Node) -> void:
+	var box: Node = screen.find_child("Rows", true, false)
+	var fish_heading: Label = box.get_node("FishHeading")
+	var special: Label = box.get_node("SpecialHeading")
+	_check(fish_heading.get_index() == 0 and special.get_index() == Species.ORDER.size() + 1,
+			"the headings are out of place")
+	_check(special.text == Species.SPECIAL_NAME, "wrong heading: " + special.text)
+	for heading: Label in [fish_heading, special]:
+		_check(heading.focus_mode == Control.FOCUS_NONE
+				and heading.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+				"a heading takes focus or touches")
+	var above: Button = box.get_child(special.get_index() - 1)
+	var below: Button = box.get_child(special.get_index() + 1)
+	_check(above.get_node(above.focus_neighbor_bottom) == below
+			and below.get_node(below.focus_neighbor_top) == above, "focus should skip the heading")
+	var list: Control = screen.find_child("Scroll", true, false)
+	below.grab_focus()
+	await _frames(2)
+	_check(list.get_global_rect().grow(1.0).encloses(special.get_global_rect()),
+			"focusing the first Special row should show its heading")
 
 
 ## The rows follow Species.pond_order(), starting with `first` and then
 ## `second`, and the focus links follow the rows.
 func _check_row_order(screen: Node, first: StringName, second: StringName) -> void:
 	var ids: Array[StringName] = Species.pond_order(Progress.owned_fish())
-	var rows: Node = screen.find_child("Rows", true, false)
-	_check(rows.get_child(0).name == "Fish_%s" % first and rows.get_child(1).name == "Fish_%s" % second,
+	var rows: Array[Node] = screen.find_child("Rows", true, false).find_children("Fish_*", "Button", false, false)
+	_check(rows.size() == ids.size(), "%d rows for %d fish" % [rows.size(), ids.size()])
+	_check(rows[0].name == "Fish_%s" % first and rows[1].name == "Fish_%s" % second,
 			"wrong rows on top: %s" % [ids])
 	for i in ids.size():
-		var row: Button = rows.get_child(i)
+		var row: Button = rows[i]
 		_check(row.name == "Fish_%s" % ids[i], "row %d is %s" % [i, row.name])
 		if i + 1 < ids.size():
-			_check(row.get_node(row.focus_neighbor_bottom) == rows.get_child(i + 1),
+			_check(row.get_node(row.focus_neighbor_bottom) == rows[i + 1],
 					"the focus order is off at row %d" % i)
 
 
 # --- Your Pond ----------------------------------------------------------------------
 
-## Only owned swimmers, in stage 0, each in its own water; scrolls when they are
-## many; reacts to taps and arrows; closes with Back and leaves nothing behind.
+## Only owned swimmers, in stage 0, each inside its roaming water; scrolls when
+## they are many; reacts to taps and arrows; closes with Back and leaves nothing behind.
 func _test_pond_view() -> void:
 	print("[smoke] Your Pond")
 	for count: int in [1, 3, 13]:
@@ -1401,6 +1454,270 @@ func _test_pond_view() -> void:
 	_fresh_state()
 
 
+## Four seeded minutes with three swimmers: they cross, stay in the pond, keep
+## their drawing order, can all be reached, and a tap takes the upper one.
+func _test_pond_crossing() -> void:
+	print("[smoke] swimmers crossing")
+	_fresh_state()
+	GameState.total_scales = 1000000
+	for id: StringName in [&"salmon", &"puffer"]:
+		Progress.buy(id)
+	var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
+	pond.set("fixed_seed", 7)
+	add_child(pond)
+	pond.call("open")
+	await _frames(3)
+	var swimmers: Array = pond.get("_swimmers")
+	var top: float = pond.get("_top")
+	var bottom: float = pond.get("_bottom")
+	var crossings := 0
+	var over: Dictionary = {}
+	var outside := 0
+	var reordered := 0
+	for step in 4800:
+		pond.call("_process", 0.05)
+		for i in swimmers.size():
+			var a: RefCounted = swimmers[i]
+			var at: Vector2 = a.at
+			if at.y - a.radius < top - 0.5 or at.y + a.radius > bottom + 0.5 \
+					or not (a.bounds as Rect2).grow(0.5).has_point(at):
+				outside += 1
+			if a.node.get_index() != a.depth or a.shadow.get_index() != a.depth:
+				reordered += 1
+			for j in range(i + 1, swimmers.size()):
+				var key := Vector2i(i, j)
+				var apart: float = at.distance_to(swimmers[j].at) / (a.radius + swimmers[j].radius)
+				if apart < 0.5 and not over.has(key):
+					over[key] = true
+					crossings += 1
+				elif apart > 0.65:
+					over.erase(key)
+	_check(crossings >= 3, "only %d crossings in four minutes" % crossings)
+	_check(outside == 0, "a swimmer left its water %d times" % outside)
+	_check(reordered == 0, "the drawing order changed")
+	var layers: Node = pond.find_child("Bodies", true, false)
+	_check(pond.find_child("Shadows", true, false).get_index() < layers.get_index(),
+			"shadows should lie under every swimmer")
+
+	var upper: int = 0 if swimmers[0].depth > swimmers[1].depth else 1
+	var spot := Vector2(360.0, (top + bottom) * 0.5)
+	swimmers[0].at = spot
+	swimmers[1].at = spot
+	swimmers[2].at = spot + Vector2(0.0, 300.0)
+	pond.call("_process", 0.0)
+	pond.call("_tap", spot)
+	_check(pond.get("_selected") == upper, "a tap should take the upper swimmer")
+	pond.call("close")
+	pond.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
+# --- Cat mode -----------------------------------------------------------------------
+
+## Starts through the note, holds against everything but the two ways out, keeps
+## fish coming and going, stops the break clock and leaves the calm pond as it was.
+func _test_cat_mode() -> void:
+	print("[smoke] cat mode")
+	_test_cat_clock()
+	for count: int in [1, 13]:
+		_fresh_state()
+		if count > 1:
+			GameState.total_scales = 1000000
+			for id: StringName in Species.ORDER:
+				Progress.buy(id)
+			for id: StringName in Species.SECRETS:
+				Progress.unlock_secret(id)
+		var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
+		add_child(pond)
+		pond.call("open")
+		await _frames(3)
+		var cat: Control = pond.get("_cat")
+		var button: Button = pond.find_child("CatButton", true, false)
+		_check(button.size.y >= MIN_TARGET, "the Cat mode button is too small")
+
+		button.pressed.emit()
+		await _frames(2)
+		_check(cat.call("is_noting") and not cat.call("is_locked"), "the note should come first")
+		_action(&"ui_cancel", true)
+		_action(&"ui_cancel", false)
+		await _frames(2)
+		_check(not cat.call("is_noting") and pond.call("is_open"), "Back should only drop the note")
+		if not await _lock_pond(pond):
+			return
+		_check(pond.find_child("Scene", true, false) == null
+				and not (pond.find_child("BackButton", true, false) as Button).visible,
+				"the calm pond and its buttons should be gone")
+		_check(Power.holding, "the screen should stay on")
+		var played: float = GameState.break_clock.played
+		GameState.break_clock.tick(Time.get_ticks_msec() + 1000)
+		_check(GameState.break_clock.played == played, "cat time was counted as play")
+
+		_watch_cat_fish(cat, count)
+		if count > 1:
+			await _test_cat_ways_out(pond, cat)
+		cat.call("leave")
+		await _frames(2)
+		_check(not Power.holding and pond.find_child("CatScene", true, false) == null
+				and not cat.is_processing(), "nothing of cat mode should stay")
+		_check(pond.get("_swimmers").size() == count and pond.get("_scroll") == 0.0
+				and button.visible, "the calm pond should be back")
+		pond.queue_free()
+		await _frames(2)
+	_fresh_state()
+
+
+func _test_cat_clock() -> void:
+	var clock: BreakClock = BreakClock.new()
+	_clock_ms = 0
+	clock.tick(_clock_ms)
+	_play_clock(clock, 10)
+	clock.pause(_clock_ms)
+	_play_clock(clock, 100)
+	clock.leave(_clock_ms, 1.0e9)
+	_clock_ms += 5000
+	clock.come_back(_clock_ms, 1.0e9 + 5.0)
+	_play_clock(clock, 100)
+	clock.resume(_clock_ms)
+	_play_clock(clock, 5)
+	_check(is_equal_approx(clock.played, 15.0), "paused time was counted: %f" % clock.played)
+
+
+func _lock_pond(pond: CanvasLayer) -> bool:
+	(pond.find_child("CatButton", true, false) as Button).pressed.emit()
+	await _frames(2)
+	var start: Button = pond.find_child("StartButton", true, false)
+	if start == null:
+		_fail("no Start button on the note")
+		return false
+	start.pressed.emit()
+	await _frames(2)
+	_check(pond.get("_cat").call("is_locked"), "Start should lock the pond")
+	return true
+
+
+## A minute and a half of the game in steps of its own time.
+func _watch_cat_fish(cat: Control, count: int) -> void:
+	(cat.get("_rng") as RandomNumberGenerator).seed = 5
+	var fish: Array = cat.get("_fish")
+	_check(fish.size() == mini(count, 4), "%d fish for %d owned" % [fish.size(), count])
+	var away: Array[float] = []
+	away.resize(fish.size())
+	away.fill(0.0)
+	var returns := 0
+	var empty := 0.0
+	var longest_empty := 0.0
+	var longest_away := 0.0
+	for step in 1800:
+		cat.call("_process", 0.05)
+		var shown := false
+		for i in fish.size():
+			shown = shown or cat.call("_shows", fish[i])
+			# Move.AWAY
+			if fish[i].move == 5:
+				away[i] += 0.05
+				longest_away = maxf(longest_away, away[i])
+			else:
+				returns += 1 if away[i] > 0.0 else 0
+				away[i] = 0.0
+		empty = 0.0 if shown else empty + 0.05
+		longest_empty = maxf(longest_empty, empty)
+	_check(returns > 0, "no fish left and came back")
+	_check(longest_away <= 5.1, "a fish stayed away for %.1f s" % longest_away)
+	_check(longest_empty <= 2.0, "the screen was empty for %.1f s" % longest_empty)
+
+
+func _test_cat_ways_out(pond: CanvasLayer, cat: Control) -> void:
+	var paw: Vector2 = cat.get("_paw_home")
+	var goal: Vector2 = paw + Vector2(-0.6, 0.8) * 330.0
+	var half: Vector2 = paw.lerp(goal, 0.5)
+
+	pond.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_action(&"ui_cancel", true)
+	_action(&"ui_cancel", false)
+	_action(&"ui_accept", true)
+	_action(&"ui_accept", false)
+	await _frames(3)
+	_check(pond.call("is_open") and cat.call("is_locked"), "back or a short press unlocked")
+
+	_cat_touch(0, paw, true)
+	_cat_touch(0, paw, false)
+	_cat_touch(0, paw, true)
+	_cat_wait(cat, 0.4)
+	_cat_touch(0, paw, false)
+	_cat_wait(cat, 1.0)
+	_cat_touch(0, paw, true)
+	_cat_drag(0, goal)
+	_cat_touch(0, goal, false)
+	_check(cat.call("is_locked"), "a tap, a short hold or a swipe alone unlocked")
+	_cat_touch(0, paw, true)
+	_cat_wait(cat, 1.0)
+	_cat_touch(0, paw, false)
+	_cat_touch(0, paw, true)
+	_cat_wait(cat, 1.0)
+	_cat_drag(0, paw + Vector2(-300.0, 0.0))
+	_cat_drag(0, goal)
+	_cat_touch(0, goal, false)
+	_check(cat.call("is_locked"), "a lifted or straying finger unlocked")
+	_cat_touch(0, paw, true)
+	_cat_wait(cat, 0.5)
+	cat.notification(NOTIFICATION_APPLICATION_PAUSED)
+	_cat_wait(cat, 1.0)
+	_cat_drag(0, goal)
+	_check(cat.call("is_locked"), "the gesture went on after the app was away")
+
+	_cat_touch(1, Vector2(200.0, 700.0), true)
+	_check((pond.find_child("Ripple0", true, false) as Sprite2D) != null
+			and not pond.find_children("Ripple*", "Sprite2D", true, false).filter(
+			func(ripple: Sprite2D) -> bool: return ripple.visible).is_empty(), "a paw should make a ripple")
+	_cat_touch(0, paw, true)
+	_cat_wait(cat, 0.5)
+	_cat_touch(2, paw, true)
+	_cat_drag(1, goal)
+	_cat_drag(2, goal)
+	_cat_touch(2, goal, false)
+	_cat_wait(cat, 0.5)
+	_cat_drag(1, goal)
+	_cat_touch(1, goal, false)
+	_check(cat.call("is_locked"), "another finger unlocked")
+	_cat_drag(0, half)
+	_cat_drag(0, goal)
+	_cat_touch(0, goal, false)
+	_check(not cat.call("is_locked"), "hold and swipe should unlock")
+	await _frames(2)
+	_check(get_viewport().gui_get_focus_owner() == pond.find_child("CatButton", true, false),
+			"focus should be on Cat mode after leaving")
+
+	if not await _lock_pond(pond):
+		return
+	_action(&"ui_cancel", true)
+	_cat_wait(cat, 1.6)
+	_check(not cat.call("is_locked"), "a held Esc should unlock")
+	_action(&"ui_cancel", false)
+	_check(pond.call("is_open"), "the release of Esc closed the pond")
+	await _lock_pond(pond)
+
+
+func _cat_wait(cat: Control, seconds: float) -> void:
+	for step in int(ceilf(seconds / 0.1)):
+		cat.call("_process", 0.1)
+
+
+func _cat_touch(index: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = at
+	event.pressed = pressed
+	get_viewport().push_input(event, true)
+
+
+func _cat_drag(index: int, at: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = at
+	get_viewport().push_input(event, true)
+
+
 # --- Hidden swimmers ----------------------------------------------------------------
 
 ## Not for sale, and "???" in the Fish Pond with nothing of them shown or loaded.
@@ -1420,7 +1737,7 @@ func _test_secret_shop() -> void:
 		_press_row(shop, id)
 		await _frames(2)
 		var row: Button = shop.find_child("Fish_%s" % id, true, false)
-		_check(row.text == "???", "the locked row reads " + row.text)
+		_check(row.accessibility_name == "???", "the locked row reads " + row.accessibility_name)
 		_check(buy.disabled and buy.text == "Not for sale", "a secret has no price")
 		_check(art.get("_variant") != id and not art.visible, "%s was loaded" % id)
 		_check_name_hidden(shop, String(id))
@@ -3130,6 +3447,76 @@ func _test_locked_stages() -> void:
 	shop.queue_free()
 	await _frames(2)
 	_fresh_state()
+
+
+# --- Fish Pond: pictures in the list ------------------------------------------------
+
+func _test_pond_rows() -> void:
+	print("[smoke] Fish Pond rows")
+	for text_scale: float in [1.0, 1.3]:
+		_fresh_state()
+		Settings.set_value(&"text_scale", text_scale)
+		GameState.total_scales = 100000
+		var shop: CanvasLayer = (load(SHOP_SCENE) as PackedScene).instantiate()
+		add_child(shop)
+		shop.call("open")
+		await _frames(4)
+		_check_row_pictures(shop)
+		var list: Control = shop.find_child("Scroll", true, false)
+		var row: Button = shop.find_child("Fish_tuna", true, false)
+		var wanted: float = row.size.y * (2.4 if text_scale == 1.0 else 1.5) \
+				+ (list.find_child("FishHeading", true, false) as Control).size.y
+		_check(list.size.y >= wanted, "only %d px of list at text size %.2f" % [list.size.y, text_scale])
+		_check_panel_fits(shop.find_child("Panel", true, false), "the Fish Pond with pictures")
+
+		# A tap on the picture selects its row.
+		(list as ScrollContainer).ensure_control_visible(row)
+		await _frames(2)
+		var picture: Control = row.find_child("Picture", true, false)
+		var at: Vector2 = picture.get_global_rect().get_center()
+		for pressed: bool in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = pressed
+			click.position = at
+			click.global_position = at
+			get_viewport().push_input(click, true)
+			await _frames(1)
+		_check(row.button_pressed, "a tap on the picture should select the row")
+
+		# Order and state after buying and equipping.
+		Progress.buy(&"tuna")
+		Progress.equip(&"tuna")
+		_press_row(shop, &"tuna")
+		await _frames(2)
+		_check((row.find_child("Amount", true, false) as Label).text == "Swimming"
+				and row.accessibility_name.ends_with("Swimming"), "the row should say Swimming")
+		var other: Button = shop.find_child("Fish_kohaku", true, false)
+		_check((other.find_child("Amount", true, false) as Label).text == "Owned",
+				"the other owned row should say Owned")
+		_check_row_order(shop, &"kohaku", &"tuna")
+		_check_row_pictures(shop)
+
+		shop.call("close")
+		_check((picture as TextureRect).texture == null, "pictures should go on closing")
+		shop.queue_free()
+		await _frames(2)
+	_fresh_state()
+
+
+## Every shown fish has its picture; a hidden one has the blot and none.
+func _check_row_pictures(shop: Node) -> void:
+	for id: StringName in Species.shop_ids():
+		var row: Button = shop.find_child("Fish_%s" % id, true, false)
+		var picture: TextureRect = row.find_child("Picture", true, false)
+		var blot: Control = row.find_child("RowBlot", true, false)
+		var hidden: bool = Species.is_mystery(id, Progress.owned_fish()) \
+				or (Species.is_secret(id) and not Progress.is_owned(id))
+		_check(blot.visible == hidden, "%s: wrong blot" % id)
+		_check((picture.texture == null) == hidden, "%s: wrong picture" % id)
+		if hidden:
+			_check(not ResourceLoader.has_cached("res://assets/art/pond/portrait_%s.webp" % id),
+					"%s: the hidden picture was loaded" % id)
 
 
 func _finish() -> void:

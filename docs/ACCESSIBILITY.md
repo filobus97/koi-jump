@@ -41,6 +41,14 @@ The gamepad's B (or Esc) closes screens, resumes from the pause menu and leaves
 the results for the main menu, though not in the first moment after they appear.
 The Android back button with the initials showing confirms them and stays.
 
+Cat mode (in your pond) locks the screen on purpose. It is left by holding the
+paw for 0.8 seconds and then dragging it, without lifting, into the circle; the
+keyboard and gamepad alternative is to hold Esc or B for 1.5 seconds. A ring
+shows the hold, and the circle and its dotted track differ by shape, not only
+colour. The note before it says how to leave. With reduced motion the fish are
+slower and do not dart; nothing flashes. On a phone the system's Home gesture
+still works; app pinning (Android) or Guided Access (iOS) blocks it.
+
 ## How this maps to the guidelines
 
 | Guideline | What we do |

@@ -254,7 +254,7 @@ The achievements are defined as rows in the same file, with a `reward` in golden
 scales. Prizes are derived from what is unlocked, never stored, and do not count
 as collected scales. The three shop counters
 are read from the owned fish.
-Fish in `Species.SECRETS` are listed after `ORDER`, cannot be bought, count for
+Fish in `Species.SECRETS` ("Special" to players, `Species.SPECIAL_NAME`) are listed after `ORDER`, cannot be bought, count for
 no achievement and are added with `unlock_secret(id)`. `spend(amount)` takes scales without giving anything
 and is not used by any screen.
 
@@ -264,7 +264,9 @@ and is not used by any screen.
 `ENTRIES` holds name, short name, price and description. Static helpers:
 `name_of`, `short_name_of`, `price_of`, `description_of`, `stage_name(id, stage)`,
 `article_for(word)`, `mystery_id()`, `is_mystery(id, owned)` and
-`pond_order(owned)` (the Fish Pond rows: owned, for sale, locked secrets).
+`pond_order(owned)`, the only source of the Fish Pond order: fish (owned, then for
+sale), then the Special ones (found, then locked). The list puts the headings
+"Fish" and "Special" above the two groups.
 
 The **last** entry of `ORDER` is the mystery character: until it is owned, the
 shop shows no name, picture, description or stages. To add one, append it with a
@@ -508,9 +510,21 @@ the record is above 20 m. Decoration only.
   opened from Settings: the licence notices, added over a few frames.
 - `scripts/ui/power.gd` – `static func set_running(on)`: 60 frames per second at
   most and the screen may sleep, except during a run. Called by the main menu,
-  the game and the pause menu.
+  the game and the pause menu. `hold_screen(on)` keeps the screen on for cat mode.
 - The Fish Pond shows a stage above `Progress.seen_stage(id)` as an ink blot
   without loading its picture, and opens `pond_view.gd` ("Visit your pond").
+- `scripts/ui/pond_view.gd` – the pond with the owned swimmers, each with a home
+  stretch it roams well beyond, so they cross (steady depth, shadows in a layer
+  below all of them; only idle ones drift apart); scrolls.
+  `scripts/ui/pond_fish.gd` builds one swimmer's nodes.
+- `scripts/ui/cat_mode.gd` – child of the pond: the note, then the locked game.
+  It takes all input while locked (touches by finger index, mouse events are only
+  swallowed because the project turns the mouse into a touch), so the pond's
+  `close()` does nothing then. It holds the screen on (`power.gd`) and pauses the
+  break clock (`GameState.pause_break_clock()` / `resume_break_clock()`).
+- A Fish Pond row is one button with a small picture
+  (`assets/art/pond/portrait_<id>.webp`, loaded while the screen is open) or, for a
+  hidden swimmer, an ink blot; its `accessibility_name` says name and state.
 - `scripts/ui/secret_reveal.gd` – overlay (created in code) that shows a found
   secret and why, over the main menu or the results:
   `setup(id, headline, reason)`, then `open()`.

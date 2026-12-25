@@ -19,7 +19,7 @@
 | Backgrounds and side walls | `assets/art/background/` | painted textures, sources in `tools/art/background/` | CC BY-SA 4.0 | Koi Jump contributors |
 | Background animals and objects | `assets/art/wildlife/` | painted textures, sources in `tools/art/wildlife/` | CC BY-SA 4.0 | Koi Jump contributors |
 | Koi and dragon in all colours, the other Fish Pond characters, all evolution stages, gold masks, effect pictures (the shader `koi.gdshader` is code) | `assets/art/koi/` | painted textures, sources in `tools/art/koi/` | CC BY-SA 4.0 | Koi Jump contributors |
-| Water, stones, lily pads, lotus and shadow of the pond view | `assets/art/pond/` | painted textures, sources in `tools/art/pond/` | CC BY-SA 4.0 | Koi Jump contributors |
+| Water, stones, lily pads, lotus, shadow and paw of the pond view, and the small portraits of the Fish Pond list | `assets/art/pond/` | painted textures, sources in `tools/art/pond/` | CC BY-SA 4.0 | Koi Jump contributors |
 | Platforms | `assets/art/platforms/` | painted textures, sources in `tools/art/platforms/` | CC BY-SA 4.0 | Koi Jump contributors |
 | Pickups | `assets/art/pickups/` | painted textures, sources in `tools/art/pickups/` | CC BY-SA 4.0 | Koi Jump contributors |
 | App icon (`icon.png`, Android launcher images), title and main menu art | `assets/art/brand/` | painted textures, sources in `tools/art/brand/` | CC BY-SA 4.0 | Koi Jump contributors |

@@ -49,12 +49,15 @@ calm pentatonic soundtrack.
   Stage names follow the fish ("Golden Salmon"). A later stage stays an ink
   blot until a run has reached it with that fish. "Visit your pond" shows the
   fish you own swimming.
+- **Cat mode:** a button in your pond turns it into a game for a cat: fish dart,
+  hide and flee from paws while the screen is locked. A person leaves by holding
+  the small paw and swiping it into the circle (or holding Esc / gamepad B).
 - **Achievements:** 48 achievements, five of them secret, each with a prize in
   golden scales, shown with medals on the achievements screen. Nothing about
   them interrupts a run.
 - **Results screen:** height, scales, every achievement unlocked in the run
   (medal, name, prize and total; the list scrolls) and the top five.
-- There are secrets.
+- A few Special fish are not for sale. They are found by playing.
 - **Leaderboard:** the best five heights on this device. A qualifying run asks
   for three-character initials.
 - **Break reminder:** after 20 minutes of play in one sitting, a friendly
@@ -139,7 +142,7 @@ export_presets.cfg   Export presets for all platforms
 scenes/              Scenes (game, player, platform, pickup, background, wildlife, ui/, effects/)
 scripts/             GDScript code (config.gd holds the gameplay constants)
 assets/              Painted art (assets/art/) and generated audio (assets/audio/)
-docs/                ARCHITECTURE.md, ACCESSIBILITY.md, BALANCE.md, EXPORTING.md, ROADMAP.md, TESTING.md, FIRST_COMMIT.md, google-play/
+docs/                ARCHITECTURE.md, ACCESSIBILITY.md, BALANCE.md, EXPORTING.md, ROADMAP.md, TESTING.md, google-play/
 tools/               Art generators (tools/art/) and generate_audio.py
 tests/               Headless smoke test and screenshot scene
 .github/             CI and release workflows
@@ -170,8 +173,7 @@ own sounds, replace the `.wav` files keeping their names (details in
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem, follow
 [SECURITY.md](SECURITY.md). The game collects no data:
-[PRIVACY.md](PRIVACY.md). Maintainers setting up the repository can follow
-[docs/FIRST_COMMIT.md](docs/FIRST_COMMIT.md).
+[PRIVACY.md](PRIVACY.md).
 
 Suggested GitHub topics: `godot`, `godot4`, `gdscript`, `endless-jumper`, `mobile-game`, `open-source`, `koi`.
 

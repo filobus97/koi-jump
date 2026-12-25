@@ -57,6 +57,17 @@ everything except tilt steering works there.
       Fish Pond balance includes the prizes.
 - [ ] A line marks your best height (above 20 m).
 
+**Cat mode** (your pond, button "Cat mode"; try it on a real phone)
+
+- [ ] The note comes first; "Not now" and Back return to the pond.
+- [ ] Locked: only fish, water and a pale paw. Taps and several fingers only
+      make ripples; Android back does nothing; the screen stays on.
+- [ ] Hold the paw until the circle shows and swipe into it: it unlocks. A tap,
+      a short hold, a lifted finger or a wild swipe does not. Holding Esc or B works.
+- [ ] Fish leave and return; the screen is never empty for more than a moment.
+- [ ] After leaving the app and coming back it is still locked. No break reminder
+      appears from time spent in cat mode.
+
 **Fish Pond**
 
 - [ ] A stage not yet reached with a fish is an ink blot that says how to see it;
@@ -65,15 +76,17 @@ everything except tilt steering works there.
 - [ ] In menus, pause and results the screen can sleep; during a run it stays on.
 - [ ] Settings, About, Credits: scrolls by finger, keys and gamepad; Back returns.
 
-- [ ] The list shows what is owned first, then the rest from cheap to dear, then
-      the locked "???" rows; it re-sorts on buying. Every row says its price, "Owned" or
-      "Swimming".
+- [ ] The list has two headings. "Fish": owned first, then the rest from cheap to
+      dear. "Special": found ones, then the locked "???" rows. Buying re-sorts
+      only the fish; keys and gamepad skip the headings. Every row says its price, "Owned" or
+      "Swimming". Each row has a small picture (hidden ones an ink blot); a drag on
+      a row or picture scrolls the list, a tap selects.
 - [ ] The arrows show all five stages of the selected fish before buying.
 - [ ] Buying needs two taps; a quick double tap does not buy. Too few scales:
       the button is off and says how many are needed.
 - [ ] The last entry stays hidden (no name, picture or stages) until bought,
       then appears with a short reveal (none with reduced motion).
-- [ ] Secrets: ten quick presses of the menu Sound button give the bass (fewer,
+- [ ] Special fish: ten quick presses of the menu Sound button give the bass (fewer,
       or a pause over 2 s, do not); its bounce sounds lower. Confirming the
       initials LOL after a top five run gives the sole. Both open a reveal that
       says why; over the results, Back closes only the reveal. Before that their Fish Pond rows read "???".

@@ -20,12 +20,13 @@ var next_due: float = REMIND_SEC
 
 var _last_ms: int = -1
 var _away: bool = false
+var _paused: bool = false
 var _left_ms: int = 0
 var _left_unix: float = 0.0
 
 
 func tick(now_ms: int) -> void:
-	if _away:
+	if _away or _paused:
 		return
 	if _last_ms >= 0:
 		var gap: float = (now_ms - _last_ms) / 1000.0
@@ -33,6 +34,20 @@ func tick(now_ms: int) -> void:
 			new_sitting()
 		elif gap > 0.0 and gap <= MAX_STEP_SEC:
 			played += gap
+	_last_ms = now_ms
+
+
+## The time from here to resume() is not play (cat mode). Going to the
+## background and back works as usual meanwhile.
+func pause(now_ms: int) -> void:
+	tick(now_ms)
+	_paused = true
+
+
+func resume(now_ms: int) -> void:
+	if not _paused:
+		return
+	_paused = false
 	_last_ms = now_ms
 
 

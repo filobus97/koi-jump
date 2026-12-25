@@ -62,6 +62,15 @@ func _process(_delta: float) -> void:
 	break_clock.tick(Time.get_ticks_msec())
 
 
+## Time that is not play, such as cat mode, stays out of the break reminder.
+func pause_break_clock() -> void:
+	break_clock.pause(Time.get_ticks_msec())
+
+
+func resume_break_clock() -> void:
+	break_clock.resume(Time.get_ticks_msec())
+
+
 ## Android may kill a background app: keep the scales and the height reached.
 ## The run goes on, so best_height_m and new_record are left for end_run().
 ## (save_data() writes the height of a running run.)

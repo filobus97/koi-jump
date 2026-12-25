@@ -6,7 +6,7 @@ extends RefCounted
 ## To add an entry, append it to ORDER with a price above the last one. The last
 ## entry is always the mystery character, so the previous one then shows openly.
 ## A new mystery also goes into MYSTERY_IDS.
-## SECRETS are not for sale and are listed after ORDER.
+## SECRETS are not for sale and are listed after ORDER; players read "Special".
 
 const Config := preload("res://scripts/config.gd")
 
@@ -18,6 +18,8 @@ const ORDER: Array[StringName] = [&"kohaku", &"ogon", &"asagi", &"showa", &"tanc
 		&"salmon", &"puffer", &"tuna", &"swordfish", &"angler", &"frog"]
 ## Hidden swimmers: unlocked, never bought. They count for no achievement.
 const SECRETS: Array[StringName] = [&"bass", &"sole"]
+## What players call the SECRETS, as a group.
+const SPECIAL_NAME := "Special"
 ## The fish of the "own them all" achievement. Fixed: later entries do not count.
 const FIVE_FISH: Array[StringName] = [&"salmon", &"puffer", &"tuna", &"swordfish", &"angler"]
 ## Characters that are or were the mystery, for the secret achievement.
@@ -77,19 +79,18 @@ static func is_secret(id: StringName) -> bool:
 	return SECRETS.has(id)
 
 
-## The order of the Fish Pond: everyone owned first, then those still for sale
-## (cheap to dear, so the mystery last), then the locked secrets. Both halves
-## keep the catalogue order.
+## The order of the Fish Pond, in two groups. First the fish: the owned ones, then
+## those for sale (cheap to dear, so the mystery last). Then the SECRETS: the
+## found ones, then the locked ones. Each part keeps the catalogue order. What is
+## equipped changes nothing.
 static func pond_order(owned: Array[StringName]) -> Array[StringName]:
-	var first: Array[StringName] = []
-	var rest: Array[StringName] = []
-	for id in shop_ids():
-		if owned.has(id):
-			first.append(id)
-		else:
-			rest.append(id)
-	first.append_array(rest)
-	return first
+	var ids: Array[StringName] = []
+	for group: Array[StringName] in [ORDER, SECRETS]:
+		for have: bool in [true, false]:
+			for id in group:
+				if owned.has(id) == have:
+					ids.append(id)
+	return ids
 
 
 ## The last entry of the catalogue.

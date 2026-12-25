@@ -218,6 +218,19 @@ def lotus(rng, cx, cy, r):
     return out
 
 
+def paw():
+    """The paw of the cat mode button and of the corner it leaves by."""
+    rng = random.Random(3)
+    parts = [blob(rng, 48, 62, 24, 19, 0.06)]
+    for x, y, rx, ry, turn in ((18, 40, 10, 13, -0.5), (36, 22, 10, 14, -0.15),
+                               (60, 22, 10, 14, 0.15), (78, 40, 10, 13, 0.5)):
+        parts.append(blob(rng, x, y, rx, ry, 0.05, 9, turn))
+    body = "".join(stroke(d, 8, "#fff6e2", 1.0, "") for d in parts)
+    body += "".join(fill(d, "#23211f", 1.0, "ink") for d in parts)
+    body += fill(blob(rng, 43, 57, 11, 7), "#4a4640", 0.8, "b2")
+    return svg(96, 96, ink_filters(96, 96), body)
+
+
 def banks():
     """name -> picture. Stones lie against the left edge; the view mirrors them."""
     out = {}
@@ -264,6 +277,7 @@ def main():
     os.makedirs(target, exist_ok=True)
     pictures = banks()
     pictures["water"] = water()
+    pictures["paw"] = paw()
     for name, text in pictures.items():
         with open(os.path.join(target, name + ".svg"), "w", encoding="utf-8") as out:
             out.write(text)

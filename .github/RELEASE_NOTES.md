@@ -1,3 +1,9 @@
+## What's new
+
+- **Fish Pond:** every fish in the list has a picture. The list has two groups, Fish and Special, with the unlocked ones first in each.
+- **Your pond:** the fish swim across each other.
+- **Cat mode:** a locked pond for your cat, with fish that dart, hide and flee from paws. To leave, hold the paw and swipe it to the circle.
+
 ## Install
 
 | System | File | How |

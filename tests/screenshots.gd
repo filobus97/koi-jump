@@ -162,6 +162,8 @@ func _run() -> void:
 	if not _failed:
 		await _shot_pond()
 	if not _failed:
+		await _shot_cat_mode()
+	if not _failed:
 		await _clear()
 	_finish()
 
@@ -624,6 +626,38 @@ func _shot_pond() -> void:
 			pond.call("_set_scroll", float(pond.get("_max_scroll")) * 0.55)
 			await _frames(10)
 		await _capture("screenshot-%s.png" % ("56-pond-all" if many else "55-pond-few"))
+	_fresh_state()
+
+
+## Cat mode: the note, the locked pond with paws on it, and the way out.
+func _shot_cat_mode() -> void:
+	await _clear()
+	_fresh_state()
+	_set_shop_progress()
+	var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
+	add_child(pond)
+	_current = pond
+	pond.call("open")
+	await _frames(5)
+	var cat: Control = pond.get("_cat")
+	(pond.find_child("CatButton", true, false) as Button).pressed.emit()
+	await _frames(5)
+	await _capture("screenshot-58-cat-note.png")
+
+	cat.call("start")
+	await _frames(30)
+	var fish: Array = cat.get("_fish")
+	cat.call("_tease", fish[0].at + Vector2(40.0, 30.0))
+	cat.call("_tease", Vector2(520.0, 900.0))
+	await _frames(8)
+	await _capture("screenshot-59-cat-locked.png")
+
+	cat.call("_press", 0, cat.get("_paw_home"))
+	for step in 10:
+		cat.call("_update_gesture", 0.1)
+	cat.call("_drag", (cat.get("_paw_home") as Vector2) + Vector2(-0.6, 0.8) * 130.0)
+	await _capture("screenshot-60-cat-leaving.png")
+	cat.call("leave")
 	_fresh_state()
 
 
