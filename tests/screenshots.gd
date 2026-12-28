@@ -16,6 +16,7 @@ extends Node
 ## the files are put back when the script ends.
 
 const Config := preload("res://scripts/config.gd")
+const Transfer := preload("res://scripts/transfer.gd")
 const Palette := preload("res://scripts/palette.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
@@ -123,6 +124,8 @@ func _run() -> void:
 	if not _failed:
 		await _shot_credits()
 	if not _failed:
+		await _shot_progress_file()
+	if not _failed:
 		await _shot_game_over()
 	if not _failed:
 		await _shot_hud_heights()
@@ -159,6 +162,8 @@ func _run() -> void:
 		await _shot_secret_results()
 	if not _failed:
 		await _shot_landing_line()
+	if not _failed:
+		await _shot_color_marks()
 	if not _failed:
 		await _shot_pond()
 	if not _failed:
@@ -215,6 +220,35 @@ func _shot_credits() -> void:
 	(settings.find_child("CreditsButton", true, false) as Button).pressed.emit()
 	await _frames(5)
 	await _capture("screenshot-53-credits.png")
+
+
+## The settings' Progress group and the question before an import.
+func _shot_progress_file() -> void:
+	for large: bool in [false, true]:
+		Settings.set_value(&"high_contrast", large)
+		Settings.set_value(&"text_scale", 1.3 if large else 1.0)
+		var suffix: String = "-high-contrast-large" if large else ""
+		await _clear()
+		var menu: Node = _add_scene(MENU_SCENE)
+		await _frames(3)
+		(menu.get_node("%SettingsButton") as Button).pressed.emit()
+		await _frames(3)
+		var settings: Node = menu.get_node("SettingsScreen")
+		var group: Node = settings.find_child("ProgressGroup", true, false)
+		if group == null:
+			_fail("no progress group in the settings")
+			return
+		(settings.find_child("Scroll", true, false) as ScrollContainer).ensure_control_visible(
+				group as Control)
+		await _frames(3)
+		await _capture("screenshot-80-settings-progress%s.png" % suffix)
+		var file: Dictionary = JSON.parse_string(GameState.export_text())
+		file["best_height_m"] = 1234
+		file["total_scales"] = 5678
+		group.call("import_bytes", JSON.stringify(file).to_utf8_buffer())
+		await _frames(3)
+		await _capture("screenshot-81-import-question%s.png" % suffix)
+	Settings.reset_to_defaults()
 
 
 ## A run just after the start, in whatever shape the window has now.
@@ -605,7 +639,27 @@ func _shot_landing_line() -> void:
 	_fresh_state()
 
 
-## Your Pond with a few swimmers, then with all of them, scrolled down.
+## The colour blindness marks in the four skins, once with high contrast.
+func _shot_color_marks() -> void:
+	var biomes: Array[int] = [Biomes.Id.RIVER, Biomes.Id.SUMMIT, Biomes.Id.SKY,
+			Biomes.NAMES.size() - 1]
+	for i in biomes.size():
+		if _failed:
+			return
+		await _clear()
+		_fresh_state()
+		Settings.set_value(&"color_marks", true)
+		Settings.set_value(&"high_contrast", i == 1)
+		var game: Node = _start_game_at(_biome_height(biomes[i]))
+		await _play(game, PLAY_FRAMES)
+		await _freeze(game)
+		_hide_news(game)
+		await _capture("screenshot-%d-color-marks.png" % (82 + i))
+	Settings.reset_to_defaults()
+	_fresh_state()
+
+
+## Your Pond with a few swimmers, then with all of them.
 func _shot_pond() -> void:
 	for many: bool in [false, true]:
 		await _clear()
@@ -622,9 +676,6 @@ func _shot_pond() -> void:
 		_current = pond
 		pond.call("open")
 		await _frames(20)
-		if many:
-			pond.call("_set_scroll", float(pond.get("_max_scroll")) * 0.55)
-			await _frames(10)
 		await _capture("screenshot-%s.png" % ("56-pond-all" if many else "55-pond-few"))
 	_fresh_state()
 
@@ -1096,8 +1147,9 @@ func _finish() -> void:
 
 func _save_paths() -> Array[String]:
 	var paths: Array[String] = []
-	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH]:
-		paths.append_array([path, path + ".tmp", path + ".bak"])
+	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH, Transfer.UNDO_PATH]:
+		paths.append_array([path, path + ".tmp", path + ".bak", path + Transfer.STAGED])
+	paths.append(Transfer.MARKER_PATH)
 	return paths
 
 

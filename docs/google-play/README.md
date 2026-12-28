@@ -41,7 +41,7 @@ What the store page needs. The rules change: check them in the Play Console.
 > - Nine places, each with its own look and mood
 > - Collect fish with your golden scales and watch them swim in your own pond
 > - Achievements, a leaderboard on your device, and a few secrets
-> - Comfort options: larger text, high contrast, reduced motion, game speed
+> - Comfort options: larger text, high contrast, color blindness marks, reduced motion, game speed
 >
 > No ads. No purchases. No internet needed. No data collected. Free and open source.
 

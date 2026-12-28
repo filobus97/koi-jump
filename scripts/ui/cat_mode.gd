@@ -9,6 +9,8 @@ extends Control
 ## teases the fish. The screen stays on, and the time does not count as play.
 ## Nothing is saved or counted.
 
+## A sound was asked for.
+signal sounded(sfx: StringName)
 ## The screen is locked now.
 signal locked
 ## Unlocked again, by the gesture or the held key.
@@ -74,8 +76,18 @@ const CALM := 0.5
 const RIPPLES := 8
 const RIPPLE_TIME := 0.8
 const RIPPLE_SIZE := 210.0
-const SPLASH_GAP := 0.2
-const SPLASH_DB := -13.0
+# --- Sounds --------------------------------------------------------------------
+
+## Fish darting off, a paw on open water, a fish crossing the edge, and bubbles.
+const PLOP_DB := -4.0
+const SWISH_DB := -1.0
+const SPLASH_DB := -4.0
+const BUBBLES_DB := 0.0
+## Shortest times between two of a kind, so that paws cannot use up the players.
+const SWISH_GAP := 0.2
+const PLOP_GAP := 0.08
+const SPLASH_GAP := 1.0
+const BUBBLES_GAP := Vector2(3.0, 7.0)
 
 enum Gesture { NONE, HOLD, SWIPE, KEY }
 enum Move { CRUISE, DART, PAUSE, WIGGLE, LEAVE, AWAY, PEEK, BURIED }
@@ -109,6 +121,9 @@ var _ripples: Array[Sprite2D] = []
 var _ripple_age: Array[float] = []
 var _next_ripple := 0
 var _since_splash := SPLASH_GAP
+var _since_swish := SWISH_GAP
+var _since_plop := PLOP_GAP
+var _bubbles_in := 0.0
 var _empty := 0.0
 var _rng := RandomNumberGenerator.new()
 var _view := Vector2.ZERO
@@ -306,6 +321,7 @@ func _build() -> void:
 		_fish.append(fish)
 		_pose(fish)
 	_empty = 0.0
+	_bubbles_in = _rng.randf_range(BUBBLES_GAP.x, BUBBLES_GAP.y)
 
 	var ripple_tex := load(RIPPLE_PATH) as Texture2D
 	for i in RIPPLES:
@@ -463,15 +479,32 @@ func _tease(at: Vector2) -> void:
 	ripple.visible = true
 	_age_ripple(ripple, 0.0)
 
-	var fled := false
+	var fled: CatFish = null
 	for fish in _fish:
 		if fish.move == Move.AWAY or at.distance_to(fish.at) > maxf(fish.radius * 1.4, 100.0):
 			continue
 		_flee(fish, at)
-		fled = true
-	if fled and _since_splash >= SPLASH_GAP:
+		fled = fish
+	if fled == null:
+		if _since_plop >= PLOP_GAP:
+			_since_plop = 0.0
+			_sound(&"plop", PLOP_DB, _rng.randf_range(0.92, 1.08))
+	elif _since_swish >= SWISH_GAP:
+		_since_swish = 0.0
+		_sound(&"swish", SWISH_DB, PondFish.pitch_of(fled.id, _rng))
+
+
+func _sound(sfx: StringName, db: float, pitch: float) -> void:
+	if GameState.sound_on and Settings.sfx_volume > 0.0:
+		sounded.emit(sfx)
+		AudioManager.play_sfx(sfx, db, pitch)
+
+
+## A fish goes over the edge, or comes back over it.
+func _splash(fish: CatFish) -> void:
+	if _since_splash >= SPLASH_GAP:
 		_since_splash = 0.0
-		AudioManager.play_sfx(&"slip", SPLASH_DB, _rng.randf_range(0.85, 1.25))
+		_sound(&"splash", SPLASH_DB, PondFish.pitch_of(fish.id, _rng))
 
 
 func _flee(fish: CatFish, from: Vector2) -> void:
@@ -518,6 +551,12 @@ func _process(delta: float) -> void:
 		_reset_gesture()
 		_water.queue_redraw()
 	_since_splash += delta
+	_since_swish += delta
+	_since_plop += delta
+	_bubbles_in -= delta
+	if _bubbles_in <= 0.0:
+		_bubbles_in = _rng.randf_range(BUBBLES_GAP.x, BUBBLES_GAP.y)
+		_sound(&"bubbles", BUBBLES_DB, _rng.randf_range(0.85, 1.15))
 	for i in _ripples.size():
 		if _ripples[i].visible:
 			_ripple_age[i] += delta
@@ -647,6 +686,7 @@ func _enter(fish: CatFish, may_peek: bool) -> void:
 	var on_edge: Vector2 = _beyond(edge, spot, 0.0)
 	var inward: Vector2 = [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP][edge]
 	fish.node.visible = true
+	_splash(fish)
 	fish.alpha = 1.0
 	fish.heading = inward.angle()
 	var company := false
@@ -726,6 +766,7 @@ func _swim(fish: CatFish, delta: float) -> void:
 	var arrived: bool = fish.at.distance_to(fish.target) < 40.0
 	if fish.move == Move.LEAVE:
 		if not Rect2(Vector2.ZERO, _view).grow(fish.radius).has_point(fish.at):
+			_splash(fish)
 			_begin(fish, Move.AWAY)
 		elif arrived or fish.t > 8.0:
 			fish.target = _beyond(_rng.randi_range(0, 3), fish.at, fish.radius * 2.5)

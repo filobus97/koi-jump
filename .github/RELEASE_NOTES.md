@@ -1,8 +1,10 @@
 ## What's new
 
-- **Fish Pond:** every fish in the list has a picture. The list has two groups, Fish and Special, with the unlocked ones first in each.
-- **Your pond:** the fish swim across each other.
-- **Cat mode:** a locked pond for your cat, with fish that dart, hide and flee from paws. To leave, hold the paw and swipe it to the circle.
+- **Color blindness marks** (Settings, off at first): line patterns show which platforms are safe, move, crumble or are slippery, and pickups get a ring.
+- **Your pond:** the fish swim freely over the whole pond, start in new places on every visit and always stay in view.
+- **Sounds:** plops, swishes and bubbles in your pond and in cat mode.
+- **Move your progress:** export it to a file in the Settings and import it on another device. An import can be undone.
+- **Android backup:** if the phone's backup is on, your progress returns on a new phone or after a new install.
 
 ## Install
 
@@ -13,4 +15,4 @@
 | Linux | `koi-jump-linux-….zip` | Unzip and start `koi-jump.x86_64`. |
 | Web | `koi-jump-web-….zip` | For hosting on your own site; it does not run by opening the file. |
 
-`SHA256SUMS.txt` lists the checksums. Progress stays on the device; the game needs no internet.
+`SHA256SUMS.txt` lists the checksums. The game needs no internet and sends nothing. Your progress stays on the device and in the phone's own backup, if that is on.

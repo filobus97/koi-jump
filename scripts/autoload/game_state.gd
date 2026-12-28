@@ -12,6 +12,7 @@ const Config := preload("res://scripts/config.gd")
 const Species := preload("res://scripts/species.gd")
 const BreakClock := preload("res://scripts/ui/break_clock.gd")
 const SafeFile := preload("res://scripts/safe_file.gd")
+const Transfer := preload("res://scripts/transfer.gd")
 
 ## Scenes used by go_to_game() / go_to_menu().
 const GAME_SCENE := "res://scenes/game.tscn"
@@ -24,6 +25,8 @@ signal height_changed(height_m: int)
 signal scales_changed(scales: int)
 signal stage_changed(stage: int)  # evolution stage went up
 signal sound_changed(sound_on: bool)
+## The whole progress was replaced by an import or its undo.
+signal progress_replaced
 
 # --- Current run ---------------------------------------------------------------
 var height_m: int = 0
@@ -53,6 +56,8 @@ func _ready() -> void:
 	# UI (pause menu, clicks) must keep working while the tree is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_register_input_actions()
+	# Finishes an import that was cut off.
+	Transfer.recover()
 	load_data()
 	break_clock.restore(_sitting[0], _sitting[1], _sitting[2], Time.get_unix_time_from_system())
 	_apply_sound()
@@ -231,7 +236,8 @@ func save_if_unsaved() -> void:
 		save_data()
 
 
-func save_data() -> void:
+## False if the file could not be written.
+func save_data() -> bool:
 	_cfg.set_value("progress", "best_height_m", _height_to_save())
 	_cfg.set_value("progress", "total_scales", total_scales)
 	_cfg.set_value("settings", "sound_on", sound_on)
@@ -241,6 +247,7 @@ func save_data() -> void:
 	var saved: bool = SafeFile.write(Config.SAVE_PATH, _cfg.encode_to_text(),
 			MAX_SAVE_LENGTH, _is_valid_save)
 	_unsaved = not saved
+	return saved
 
 
 ## The best height, or the height of a running run if that is already higher:
@@ -256,6 +263,60 @@ func reset_progress() -> void:
 	total_scales = 0
 	save_data()
 	Progress.lock_secrets()
+
+
+# --- Export and import ----------------------------------------------------------
+
+## The progress as the text of an export file (see transfer.gd).
+func export_text() -> String:
+	return Transfer.make_export(_height_to_save(), total_scales, Progress.export_data())
+
+
+## Replaces the progress with what Transfer.parse_export() returned, keeping the
+## old one for undo_import(). False, with nothing changed, if it cannot be done.
+func import_progress(found: Dictionary) -> bool:
+	return _replace(found["best_height_m"], found["total_scales"],
+			JSON.stringify(found["progress"]), true)
+
+
+func can_undo_import() -> bool:
+	return not Transfer.read_undo().is_empty()
+
+
+func undo_import() -> bool:
+	var undo: Dictionary = Transfer.read_undo()
+	if undo.is_empty() or not _replace(int(undo["best_height_m"]), int(undo["total_scales"]),
+			undo["progress_text"], false):
+		return false
+	Transfer.clear_undo()
+	return true
+
+
+func _replace(best: int, total: int, progress_text: String, keep_undo: bool) -> bool:
+	# Both files are made current first: that is what undo gives back.
+	if Progress.is_run_active() or not save_data() or not Progress.save_data():
+		return false
+	# A copy of the cfg, so that sound and sitting stay as they are.
+	var cfg := ConfigFile.new()
+	cfg.parse(_cfg.encode_to_text())
+	cfg.set_value("progress", "best_height_m", best)
+	cfg.set_value("progress", "total_scales", total)
+	var files: Dictionary = {
+		Progress.SAVE_PATH: progress_text,
+		Config.SAVE_PATH: cfg.encode_to_text(),
+	}
+	if keep_undo:
+		files[Transfer.UNDO_PATH] = Transfer.make_undo(best_height_m, total_scales,
+				FileAccess.get_file_as_string(Progress.SAVE_PATH))
+	if not Transfer.swap(files):
+		return false
+	# A finished run's height must not count on top of the new progress.
+	_run_live = false
+	load_data()
+	_unsaved = false
+	Progress.reload()
+	progress_replaced.emit()
+	return true
 
 
 # --- Sound setting --------------------------------------------------------------

@@ -33,6 +33,7 @@ const DEFAULTS := {
 	&"text_scale": 1.0,
 	&"break_reminder": true,
 	&"landing_line": false,
+	&"color_marks": false,
 }
 ## Allowed range of the number settings.
 const RANGES := {
@@ -56,6 +57,7 @@ var reduced_motion: bool = false
 var text_scale: float = 1.0
 var break_reminder: bool = true
 var landing_line: bool = false
+var color_marks: bool = false
 
 ## The loaded file, with the keys of other versions.
 var _loaded: Dictionary = {}

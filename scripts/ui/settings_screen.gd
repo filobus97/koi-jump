@@ -9,6 +9,7 @@ const RADIO_ON := preload("res://assets/art/ui/radio_on.png")
 const RADIO_OFF := preload("res://assets/art/ui/radio_off.png")
 
 const CreditsScreen := preload("res://scripts/ui/credits_screen.gd")
+const ProgressGroup := preload("res://scripts/ui/progress_group.gd")
 const TARGET := 92.0
 const STEPPER_WIDTH := 150.0
 
@@ -28,6 +29,8 @@ var _first: Button
 var _credits_button: Button
 ## Only there while the credits are open.
 var _credits: CreditsScreen = null
+## Null where the progress cannot be moved.
+var _progress_group: ProgressGroup = null
 ## Callables that copy the current values into the widgets.
 var _refreshers: Array[Callable] = []
 ## Buttons line by line, top to bottom, for keyboard and gamepad focus.
@@ -49,6 +52,8 @@ func open() -> void:
 		return
 	super()
 	_scroll.scroll_vertical = 0
+	if _progress_group != null:
+		_progress_group.refresh()
 	_first.grab_focus()
 
 
@@ -78,6 +83,7 @@ func _build() -> void:
 	_add_sound()
 	_add_controls()
 	_add_comfort()
+	_add_progress()
 	_add_about()
 
 	var reset := _button(_content, Button.new(), "Reset to defaults")
@@ -112,6 +118,8 @@ func _add_comfort() -> void:
 	_section("Comfort and vision")
 	_stepper(&"game_speed", "Game speed", 0.1, "Slower speed gives more time to react.")
 	_toggle(&"high_contrast", "High contrast", "Stronger outlines and a calmer background.")
+	_toggle(&"color_marks", "Color blindness marks",
+			"Line patterns show what each platform does; rings show pickups.")
 	_toggle(&"landing_line", "Landing line",
 			"Shows the line under your fish that lands on platforms.")
 	_toggle(&"reduced_motion", "Reduced motion", "Less wobble, flashing and background movement.")
@@ -132,6 +140,22 @@ func _add_sound() -> void:
 	_refreshers.append(func() -> void: _show_switch(sound, GameState.sound_on))
 	_stepper(&"music_volume", "Music volume", 0.1, "Only the music.")
 	_stepper(&"sfx_volume", "Effects volume", 0.1, "Jumps, pickups and clicks.")
+
+
+func _add_progress() -> void:
+	if not ProgressGroup.is_supported():
+		return
+	_section("Progress")
+	_progress_group = ProgressGroup.new()
+	_list.add_child(_progress_group)
+	_progress_group.host = self
+	_progress_group.rows_changed.connect(_link_focus)
+	# Deferred, so that the label has its place in the list first.
+	_progress_group.told.connect(func(label: Control) -> void:
+		_scroll.ensure_control_visible.call_deferred(label))
+	for button: Button in [_progress_group.export_button, _progress_group.import_button,
+			_progress_group.undo_button]:
+		_focus_rows.append([button])
 
 
 func _add_about() -> void:
@@ -177,13 +201,18 @@ func _forget_credits() -> void:
 
 ## The Android back button reaches both screens; only the top one closes.
 func close() -> void:
-	if _credits == null:
+	if not _covered():
 		super()
 
 
 func _on_focus_changed(control: Control) -> void:
-	if _credits == null:
+	if not _covered():
 		super(control)
+
+
+## True while the credits or a question are on top.
+func _covered() -> bool:
+	return _credits != null or (_progress_group != null and _progress_group.confirm != null)
 
 
 func _section(text: String) -> void:
@@ -286,10 +315,12 @@ func _button(parent: Container, button: Button, text: String) -> Button:
 ## Up and down go line by line; without this, rows scrolled out of view would
 ## send the focus straight to the buttons under the list.
 func _link_focus() -> void:
-	for i in _focus_rows.size():
-		var row: Array = _focus_rows[i]
-		var above: Array = _focus_rows[maxi(i - 1, 0)]
-		var below: Array = _focus_rows[mini(i + 1, _focus_rows.size() - 1)]
+	# A hidden button (nothing to undo) is left out of the order.
+	var rows: Array = _focus_rows.filter(func(row: Array) -> bool: return row[0].visible)
+	for i in rows.size():
+		var row: Array = rows[i]
+		var above: Array = rows[maxi(i - 1, 0)]
+		var below: Array = rows[mini(i + 1, rows.size() - 1)]
 		for j in row.size():
 			var control: Control = row[j]
 			control.focus_neighbor_top = control.get_path_to(above[mini(j, above.size() - 1)])

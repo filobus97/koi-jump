@@ -16,6 +16,8 @@ const MUSIC_PATH := "res://assets/audio/music/waterfall_theme.wav"
 const SFX_NAMES: Array[StringName] = [
 	&"bounce", &"spring", &"charm", &"scale", &"crumble",
 	&"slip", &"evolve", &"game_over", &"click",
+	# Pond and cat mode.
+	&"plop", &"swish", &"bubbles", &"splash",
 ]
 const POOL_SIZE := 8
 const MUSIC_VOLUME_DB := -9.0

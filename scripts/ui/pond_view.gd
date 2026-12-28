@@ -2,17 +2,16 @@ extends "res://scripts/ui/overlay_screen.gd"
 ## "Your Pond": the owned swimmers, in their first stage, swimming about. There is
 ## nothing to do or to win; a tap makes one dart off and tells its name.
 ##
-## Full screen water instead of the paper panel. The pond grows longer with the
-## number of swimmers (three to a screen). Each has a home stretch, in the order
-## of Progress.owned_fish(), but roams the full width and about one stretch up and
-## down, so they cross: each keeps its depth (the drawing order never changes),
-## all shadows lie under all fish, and only two that idle on top of each other
-## drift apart. Far from the screen nothing moves; unseen fish are not animated
-## or drawn; nothing exists or runs while the screen is closed.
+## Full screen water instead of the paper panel, one screen: the pond is the water
+## between the title and the buttons, and every swimmer is always all inside it.
+## Each swims anywhere, turning away softly from the edges; they cross, each
+## keeping its depth (the drawing order never changes), all shadows lie under all
+## fish, and only two that idle on top of each other drift apart. Every visit
+## starts from new random places. With many swimmers they are drawn smaller.
+## Nothing exists or runs while the screen is closed.
 ## "Cat mode" (cat_mode.gd) turns the pond into a game for a cat.
 ## Pictures: tools/art/pond/gen.py.
 
-const Palette := preload("res://scripts/palette.gd")
 const Species := preload("res://scripts/species.gd")
 const PondFish := preload("res://scripts/ui/pond_fish.gd")
 const CatMode := preload("res://scripts/ui/cat_mode.gd")
@@ -21,50 +20,58 @@ const ART_PATH := "res://assets/art/pond/%s.webp"
 const LAYER := 35
 ## Size of the water picture, which repeats in both directions.
 const TILE := Vector2(720.0, 1024.0)
-const PER_SCREEN := 3
-const FISH_SCALE := 1.45
 const DECO_SCALE := 0.7
 const EDGE := 24.0
 const BACK_SIZE := Vector2(200, 96)
 const CAT_SIZE := Vector2(380, 96)
 const BUTTON_GAP := 20.0
-const HINT_HEIGHT := 34.0
-## Free water between the title or button and the nearest swimmer. A swimmer
-## scrolling towards them fades out over this distance and never covers them.
-const FADE := 48.0
-## Room left for the banks on both sides, and the widest water a swimmer uses.
-const BANK := 56.0
-const MAX_SWIM_WIDTH := 960.0
+## Water left between the pond and the buttons.
+const GAP := 8.0
 ## Pixels between two bank pictures down each side.
 const DECO_STEP := 380.0
 const DECOS: Array[String] = ["stones_a", "pads", "stones_b", "lotus"]
+## Size of the swimmers, times their size in a run: FISH_SCALE up to FEW of them,
+## then smaller as they get more, down to MIN_SCALE.
+const FISH_SCALE := 1.45
+const MIN_SCALE := 0.9
+const FEW := 4
+const SHRINK := 0.27
 ## Cruising speed in px/s; the koi colours use DEFAULT_SPEED.
 const DEFAULT_SPEED := 46.0
 const SPEEDS := {
-	&"salmon": 58.0, &"puffer": 24.0, &"tuna": 82.0, &"swordfish": 94.0,
-	&"angler": 30.0, &"frog": 120.0, &"bass": 36.0, &"sole": 30.0,
+	&"salmon": 58.0, &"puffer": 36.0, &"tuna": 82.0, &"swordfish": 94.0,
+	&"angler": 40.0, &"frog": 120.0, &"bass": 42.0, &"sole": 38.0,
 }
-## How far up and down a swimmer roams from its home, in home stretches, and the
-## frog, which stays round its lily pad.
-const ROAM := 1.0
-const FROG_ROAM := 0.5
 ## Each way to a new target has its own speed (times the cruising speed), turning
 ## rate (radians per second) and weaving (radians off the straight line).
 const PACE := Vector2(0.75, 1.3)
 const TURN := Vector2(0.9, 1.8)
 const WEAVE := Vector2(0.15, 0.55)
 const WEAVE_RATE := Vector2(0.5, 1.3)
-## Chance that the next target lies past another swimmer, so that they cross.
-const VISIT := 0.55
-const VISIT_PAST := 160.0
-## Chance to rest on arrival (more with reduced motion).
-const REST_CHANCE := 0.25
+## Targets: how far inside the water they stay, how many are tried (the farthest
+## wins), so that the ways are long and the middle does not fill up.
+const TARGET_INSET := 30.0
+const TARGET_TRIES := 3
+## A way that takes longer is given up; enough for the slowest to cross the pond.
+const TRIP_TIME := 35.0
+## A swimmer nearer than MARGIN to an edge turns away from it, the more strongly
+## the closer it is (EDGE_PUSH), and faster (EDGE_TURN).
+const MARGIN := 75.0
+const EDGE_PUSH := 1.3
+const EDGE_TURN := 1.5
+## Chance to rest on arrival (more with reduced motion), away from the edges only.
+const REST_CHANCE := 0.2
 const STILL_REST_CHANCE := 0.8
+const REST_CLEAR := 25.0
+## Chance that the frog makes for its pad.
+const PAD_CHANCE := 0.2
 ## Two swimmers slower than IDLE_SPEED that lie on each other this long drift
 ## apart, at DRIFT_SPEED px/s.
 const IDLE_SPEED := 25.0
 const IDLE_TIME := 1.0
 const DRIFT_SPEED := 22.0
+## Random places tried for each swimmer when the pond opens.
+const SPAWN_TRIES := 30
 const DART_TURN := 6.0
 const DART_TIME := 0.9
 const DART_SPEED := 230.0
@@ -74,10 +81,11 @@ const FROG_DRAG := 1.7
 ## How much of its speed a swimmer keeps with reduced motion.
 const STILL := 0.12
 const NAME_TIME := 2.0
-## A press that moves less than this is a tap, not a drag.
-const TAP_SLOP := 16.0
-const WHEEL_STEP := 120.0
-const KEY_SPEED := 750.0
+## Sounds: a touch on open water, a swimmer darting off, and bubbles now and then.
+const PLOP_DB := -8.0
+const SWISH_DB := -5.0
+const BUBBLES_DB := -2.0
+const BUBBLES_GAP := Vector2(5.0, 12.0)
 
 
 class Swimmer extends RefCounted:
@@ -86,15 +94,12 @@ class Swimmer extends RefCounted:
 	var art: Node2D
 	var shadow: Sprite2D
 	var shadow_offset := Vector2.ZERO
-	var shadow_alpha := 0.3
-	## Where the middle of the body may be, in pond coordinates.
+	## Where the middle of the body may be: all of it is then in the pond.
 	var bounds := Rect2()
-	## Middle of the home stretch.
-	var home_y := 0.0
+	## Holds the whole body at any heading.
+	var radius := 60.0
 	## Place in the drawing order; higher is on top.
 	var depth := 0
-	## Near enough to the screen to swim.
-	var awake := false
 	var beat := 1.0
 	var pace := 1.0
 	var turn := 1.3
@@ -102,7 +107,6 @@ class Swimmer extends RefCounted:
 	var weave_rate := 1.0
 	var phase := 0.0
 	var idle := 0.0
-	var radius := 60.0
 	var at := Vector2.ZERO
 	var target := Vector2.ZERO
 	var heading := 0.0
@@ -123,7 +127,6 @@ var _scene: Control = null    # water and pond, built on open()
 var _water: Control = null
 var _pond: Node2D = null
 var _header: PanelContainer = null
-var _hint: Control = null
 var _name_label: Label = null
 var _water_tex: Texture2D = null
 var _rng := RandomNumberGenerator.new()
@@ -131,20 +134,19 @@ var _rng := RandomNumberGenerator.new()
 var fixed_seed := 0
 var _shadows: Node2D = null
 var _bodies: Node2D = null
-var _scroll := 0.0
-var _max_scroll := 0.0
-var _goal := -1.0             # scroll position being glided to, or -1
-var _fling := 0.0
 var _top := 0.0               # lower edge of the title
-var _bottom := 0.0            # upper edge of the button and hint, from the top
-var _pressed := false
-var _dragged := 0.0
-var _last_drag_usec := 0
+var _bottom := 0.0            # lower edge of the pond, above the buttons
+var _scale := FISH_SCALE
+var _bubbles_in := 0.0
 var _selected := -1
 var _named: Swimmer = null
 var _name_left := 0.0
 var _reduced := false
 var _contrast := false
+
+
+## A sound was asked for.
+signal sounded(sfx: StringName)
 
 
 func _init() -> void:
@@ -171,12 +173,6 @@ func _ready() -> void:
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.text = "Your Pond"
 	_header.add_child(_title)
-
-	_hint = Control.new()
-	_hint.name = "MoreHint"
-	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hint.draw.connect(_draw_hint)
-	_root.add_child(_hint)
 
 	_name_label = Label.new()
 	_name_label.name = "NameLabel"
@@ -233,21 +229,16 @@ func _refresh() -> void:
 		_rng.seed = fixed_seed
 	else:
 		_rng.randomize()
-	_scroll = 0.0
-	_goal = -1.0
-	_fling = 0.0
-	_pressed = false
 	_selected = -1
+	_bubbles_in = _rng.randf_range(BUBBLES_GAP.x, BUBBLES_GAP.y)
 
 	var view: Vector2 = _root.get_viewport_rect().size
 	var safe: Vector2 = _safe_margins(view)
 	_layout_controls(view, safe)
 
 	var ids: Array[StringName] = Progress.owned_fish()
-	var free: float = _bottom - _top - 2.0 * FADE
-	var band: float = free / clampi(ids.size(), 1, PER_SCREEN)
-	var length: float = maxf(view.y, _top + 2.0 * FADE + band * ids.size() + view.y - _bottom)
-	_max_scroll = length - view.y
+	_scale = clampf(FISH_SCALE * pow(float(FEW) / maxi(ids.size(), 1), SHRINK),
+			MIN_SCALE, FISH_SCALE)
 
 	_scene = Control.new()
 	_scene.name = "Scene"
@@ -264,21 +255,16 @@ func _refresh() -> void:
 	_pond = Node2D.new()
 	_pond.name = "Pond"
 	_scene.add_child(_pond)
-	_place_banks(view.x, length)
+	_place_banks(view)
 
-	var width: float = minf(view.x, MAX_SWIM_WIDTH)
-	var left: float = (view.x - width) * 0.5
+	var water := Rect2(0.0, _top, view.x, _bottom - _top)
 	var shadow_tex := load(ART_PATH % "shadow") as Texture2D
-	var water := Rect2(left, _top + FADE, width, band * ids.size())
-	for i in ids.size():
-		var home_y: float = water.position.y + band * (i + 0.5)
-		_swimmers.append(_make_swimmer(ids[i], water, home_y, band, shadow_tex))
+	for id in ids:
+		_swimmers.append(_make_swimmer(id, water, shadow_tex))
 	_stack_swimmers()
 	for fish in _swimmers:
 		_next_target(fish, false)
-		fish.heading = (fish.target - fish.at).angle()
 		_pose(fish)
-	_apply_scroll()
 	set_process(true)
 
 
@@ -333,23 +319,21 @@ func _layout_controls(view: Vector2, safe: Vector2) -> void:
 	_close_button.position = Vector2(left, low)
 	_cat_button.size = cat
 	_cat_button.position = Vector2(left + back.x + BUTTON_GAP, low)
-	_hint.position = Vector2(view.x * 0.5 - 40.0, _close_button.position.y - HINT_HEIGHT)
-	_hint.size = Vector2(80.0, HINT_HEIGHT)
-	_bottom = _hint.position.y
+	_bottom = low - GAP
 
 
 ## Stones, pads and lotus down both banks, the two sides out of step.
-func _place_banks(width: float, length: float) -> void:
+func _place_banks(view: Vector2) -> void:
 	for side in 2:
 		var y: float = 150.0 + side * DECO_STEP * 0.5
 		var i: int = side * 2 + 1
-		while y < length:
+		while y < view.y:
 			var deco: String = DECOS[i % DECOS.size()]
 			var sprite := _sprite(load(ART_PATH % deco) as Texture2D, DECO_SCALE)
 			var half: float = sprite.texture.get_width() * DECO_SCALE * 0.5
 			# Stones lie against the edge; plants float a little way out.
 			var inset: float = half if deco.begins_with("stones") else half + 8.0
-			sprite.position = Vector2(inset if side == 0 else width - inset, y)
+			sprite.position = Vector2(inset if side == 0 else view.x - inset, y)
 			sprite.flip_h = side == 1
 			_pond.add_child(sprite)
 			y += DECO_STEP
@@ -363,32 +347,35 @@ func _sprite(texture: Texture2D, size: float) -> Sprite2D:
 	return sprite
 
 
-## A swimmer at home in `water`, not yet in the tree (see _stack_swimmers).
-func _make_swimmer(id: StringName, water: Rect2, home_y: float, band: float,
-		shadow_tex: Texture2D) -> Swimmer:
+## A swimmer at a random place in `water`, clear of those already there if it
+## can be, not yet in the tree (see _stack_swimmers).
+func _make_swimmer(id: StringName, water: Rect2, shadow_tex: Texture2D) -> Swimmer:
 	var fish := Swimmer.new()
 	fish.id = id
-	fish.radius = PondFish.radius_of(id, FISH_SCALE)
-	fish.home_y = home_y
-	var reach: float = band * (FROG_ROAM if id == &"frog" else ROAM)
-	var inset: float = minf(fish.radius + BANK, water.size.x * 0.5)
-	var low: float = minf(maxf(water.position.y + fish.radius, home_y - reach), home_y)
-	var high: float = maxf(minf(water.end.y - fish.radius, home_y + reach), home_y)
-	fish.bounds = Rect2(water.position.x + inset, low, water.size.x - inset * 2.0, high - low)
-	fish.at = Vector2(fish.bounds.position.x + _rng.randf() * fish.bounds.size.x,
-			clampf(home_y + _rng.randf_range(-0.35, 0.35) * band, low, high))
+	fish.radius = PondFish.reach_of(id, _scale)
+	fish.bounds = water.grow(-fish.radius)
+	var best := -INF
+	for attempt in SPAWN_TRIES:
+		var spot: Vector2 = _point_in(fish.bounds)
+		var clear := INF
+		for other in _swimmers:
+			clear = minf(clear, spot.distance_to(other.at) - fish.radius - other.radius)
+		if clear > best:
+			best = clear
+			fish.at = spot
+		if best >= 0.0:
+			break
+	fish.heading = _rng.randf() * TAU
 	fish.push = _rng.randf() * FROG_PUSH.x
 	fish.phase = _rng.randf() * TAU
 
 	if id == &"frog":
 		var pad := _sprite(load(ART_PATH % "pad") as Texture2D, 0.8)
-		var on_left: bool = _rng.randf() < 0.5
-		fish.pad = Vector2(fish.bounds.position.x if on_left else fish.bounds.end.x,
-				clampf(home_y, low, high))
+		fish.pad = _point_in(fish.bounds.grow(-60.0))
 		pad.position = fish.pad
 		_pond.add_child(pad)
 
-	fish.node = PondFish.make(id, FISH_SCALE, shadow_tex)
+	fish.node = PondFish.make(id, _scale, shadow_tex)
 	fish.node.name = "Fish_%s" % id
 	fish.art = fish.node.get_node("Art")
 	# The shadow goes to a layer of its own, below every fish.
@@ -396,7 +383,6 @@ func _make_swimmer(id: StringName, water: Rect2, home_y: float, band: float,
 	fish.node.remove_child(fish.shadow)
 	fish.shadow.name = "Shadow_%s" % id
 	fish.shadow_offset = fish.shadow.position
-	fish.shadow_alpha = fish.shadow.modulate.a
 	return fish
 
 
@@ -425,38 +411,37 @@ func _stack_swimmers() -> void:
 		_bodies.add_child(order[i].node)
 
 
-func _random_point(area: Rect2) -> Vector2:
-	return area.position + Vector2(_rng.randf() * area.size.x, _rng.randf() * area.size.y)
-
-
 # --- Swimming ---------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	_move_scroll(delta)
-	var view_h: float = _root.get_viewport_rect().size.y
 	for fish in _swimmers:
-		# A swimmer whose water reaches the screen moves even while unseen, so
-		# that it swims into view and never pops up.
-		fish.awake = fish.bounds.position.y - fish.radius - _scroll < view_h \
-				and fish.bounds.end.y + fish.radius - _scroll > 0.0
-		if fish.awake:
-			_swim(fish, delta)
+		_swim(fish, delta)
 	_drift_apart(delta)
+	# Every swimmer is on screen. advance() only moves the node and sets shader
+	# values (the bending is done on the graphics chip), so all get it each frame.
 	for fish in _swimmers:
-		var y: float = fish.at.y - _scroll
-		var seen: bool = y > -fish.radius and y < view_h + fish.radius
-		fish.node.visible = seen
-		fish.shadow.visible = seen
-		if not seen:
-			continue
 		_pose(fish)
 		fish.art.call("advance", delta * fish.beat)
-		# Gone before it can cover the title or the button.
-		var alpha: float = clampf(minf(y - fish.radius - _top,
-				_bottom - y - fish.radius) / FADE + 0.05, 0.0, 1.0)
-		fish.node.modulate.a = alpha
-		fish.shadow.modulate.a = fish.shadow_alpha * alpha
+	_bubbles_in -= delta
+	if _bubbles_in <= 0.0:
+		_bubbles_in = _rng.randf_range(BUBBLES_GAP.x, BUBBLES_GAP.y)
+		_sound(&"bubbles", BUBBLES_DB, _rng.randf_range(0.85, 1.15))
 	_update_name(delta)
+
+
+func _sound(sfx: StringName, db: float, pitch: float) -> void:
+	if GameState.sound_on and Settings.sfx_volume > 0.0:
+		sounded.emit(sfx)
+		AudioManager.play_sfx(sfx, db, pitch)
+
+
+## How hard the edges push a swimmer at `at` inwards, at most 1 each way.
+func _edge_push(fish: Swimmer) -> Vector2:
+	var low: Vector2 = fish.at - fish.bounds.position
+	var high: Vector2 = fish.bounds.end - fish.at
+	return Vector2(
+			maxf(1.0 - low.x / MARGIN, 0.0) - maxf(1.0 - high.x / MARGIN, 0.0),
+			maxf(1.0 - low.y / MARGIN, 0.0) - maxf(1.0 - high.y / MARGIN, 0.0))
 
 
 func _swim(fish: Swimmer, delta: float) -> void:
@@ -469,13 +454,16 @@ func _swim(fish: Swimmer, delta: float) -> void:
 	var off: float = 0.0
 	if fish.rest <= 0.0:
 		fish.trip += delta
-		var wanted_heading: float = to.angle()
+		var course: float = to.angle()
 		if not darting and not _reduced:
 			# A curved way, straightening out near the target.
-			wanted_heading += sin(fish.trip * fish.weave_rate + fish.phase) * fish.weave \
+			course += sin(fish.trip * fish.weave_rate + fish.phase) * fish.weave \
 					* minf(to.length() / 200.0, 1.0)
-		off = wrapf(wanted_heading - fish.heading, -PI, PI)
-		var turn: float = (DART_TURN if darting else fish.turn) * delta
+		var push: Vector2 = _edge_push(fish)
+		var wanted_way: Vector2 = Vector2.from_angle(course) + push * EDGE_PUSH
+		off = wrapf(wanted_way.angle() - fish.heading, -PI, PI)
+		var turn: float = (DART_TURN if darting else fish.turn) \
+				* (1.0 + EDGE_TURN * minf(push.length(), 1.0)) * delta
 		fish.heading += clampf(off, -turn, turn)
 
 	if fish.rest > 0.0:
@@ -499,8 +487,8 @@ func _swim(fish: Swimmer, delta: float) -> void:
 	var bumped: bool = not inside.is_equal_approx(fish.at)
 	fish.at = inside
 	# A target inside the turning circle would be circled for ever.
-	var arrived: bool = to.length() < maxf(34.0, fish.speed / fish.turn * 0.8)
-	if fish.rest <= 0.0 and not darting and (arrived or fish.trip > 14.0 or bumped):
+	var arrived: bool = to.length() < maxf(40.0, fish.speed / fish.turn * 0.8)
+	if fish.rest <= 0.0 and not darting and (arrived or fish.trip > TRIP_TIME or bumped):
 		_next_target(fish, arrived)
 
 	fish.beat = 0.35 + 0.55 * clampf(fish.speed / maxf(cruise, 1.0), 0.0, 2.0)
@@ -515,42 +503,37 @@ func _next_target(fish: Swimmer, arrived: bool) -> void:
 	fish.turn = _rng.randf_range(TURN.x, TURN.y)
 	fish.weave = _rng.randf_range(WEAVE.x, WEAVE.y)
 	fish.weave_rate = _rng.randf_range(WEAVE_RATE.x, WEAVE_RATE.y)
+	var low: Vector2 = fish.at - fish.bounds.position
+	var high: Vector2 = fish.bounds.end - fish.at
+	var clear: bool = minf(minf(low.x, low.y), minf(high.x, high.y)) > REST_CLEAR
 	if fish.id == &"frog":
 		var on_pad: bool = arrived and fish.target.is_equal_approx(fish.pad)
 		if on_pad:
 			fish.rest = _rng.randf_range(4.0, 7.0)
-		fish.target = fish.pad if not on_pad and _rng.randf() < 0.4 else _roam_point(fish)
+		fish.target = fish.pad if not on_pad and _rng.randf() < PAD_CHANCE else _far_point(fish)
 		return
-	if arrived and _rng.randf() < (STILL_REST_CHANCE if _reduced else REST_CHANCE):
+	if arrived and clear and _rng.randf() < (STILL_REST_CHANCE if _reduced else REST_CHANCE):
 		fish.rest = _rng.randf_range(1.5, 5.0)
-	if _rng.randf() < VISIT:
-		var other: Swimmer = _neighbour(fish)
-		if other != null:
-			var past: Vector2 = other.at + (other.at - fish.at).normalized() * VISIT_PAST
-			fish.target = past.clamp(fish.bounds.position, fish.bounds.end)
-			return
-	fish.target = _roam_point(fish)
+	fish.target = _far_point(fish)
 
 
-## Anywhere across, and more often near home than far up or down.
-func _roam_point(fish: Swimmer) -> Vector2:
-	var spread: float = (_rng.randf() + _rng.randf() - 1.0) * fish.bounds.size.y * 0.75
-	return Vector2(fish.bounds.position.x + _rng.randf() * fish.bounds.size.x,
-			clampf(fish.home_y + spread, fish.bounds.position.y, fish.bounds.end.y))
+## Anywhere in the water, more often towards the sides than the middle, and of a
+## few tries the farthest.
+func _far_point(fish: Swimmer) -> Vector2:
+	var area: Rect2 = fish.bounds.grow(-TARGET_INSET)
+	var far := Vector2.ZERO
+	var distance := -1.0
+	for attempt in TARGET_TRIES:
+		var point: Vector2 = area.position + Vector2(_sideways(), _sideways()) * area.size
+		if point.distance_to(fish.at) > distance:
+			distance = point.distance_to(fish.at)
+			far = point
+	return far
 
 
-## One of the other swimmers within reach, picked at random, or null.
-func _neighbour(fish: Swimmer) -> Swimmer:
-	var picked: Swimmer = null
-	var seen := 0
-	for other in _swimmers:
-		if other == fish or other.at.y < fish.bounds.position.y - other.radius \
-				or other.at.y > fish.bounds.end.y + other.radius:
-			continue
-		seen += 1
-		if _rng.randi_range(1, seen) == 1:
-			picked = other
-	return picked
+## 0 to 1, the ends more often than the middle.
+func _sideways() -> float:
+	return 0.5 - 0.5 * cos(PI * _rng.randf())
 
 
 ## Swimmers cross freely; only two that rest or idle on each other move apart.
@@ -558,11 +541,10 @@ func _drift_apart(delta: float) -> void:
 	for i in _swimmers.size():
 		var a: Swimmer = _swimmers[i]
 		var stacked := false
-		if a.awake and a.speed < IDLE_SPEED:
+		if a.speed < IDLE_SPEED:
 			for j in range(i + 1, _swimmers.size()):
 				var b: Swimmer = _swimmers[j]
-				if not b.awake or b.speed >= IDLE_SPEED \
-						or a.at.distance_to(b.at) >= (a.radius + b.radius) * 0.5:
+				if b.speed >= IDLE_SPEED or a.at.distance_to(b.at) >= (a.radius + b.radius) * 0.5:
 					continue
 				stacked = true
 				if a.idle >= IDLE_TIME:
@@ -579,6 +561,10 @@ func _drift_apart(delta: float) -> void:
 		a.idle = a.idle + delta if stacked else 0.0
 
 
+func _point_in(area: Rect2) -> Vector2:
+	return area.position + Vector2(_rng.randf() * area.size.x, _rng.randf() * area.size.y)
+
+
 func _pose(fish: Swimmer) -> void:
 	var turned: float = fish.heading + PI * 0.5   # the pictures are nose up
 	fish.node.position = fish.at
@@ -589,7 +575,7 @@ func _pose(fish: Swimmer) -> void:
 
 ## Dart away from `from` (pond coordinates) and show the name.
 func _startle(fish: Swimmer, from: Vector2) -> void:
-	AudioManager.play_sfx(&"click")
+	_sound(&"swish", SWISH_DB, PondFish.pitch_of(fish.id, _rng))
 	_named = fish
 	_name_left = NAME_TIME
 	_name_label.text = Species.name_of(fish.id)
@@ -601,8 +587,9 @@ func _startle(fish: Swimmer, from: Vector2) -> void:
 	var away: Vector2 = fish.at - from
 	if away.length() < 4.0:
 		away = Vector2.from_angle(fish.heading)
+	var area: Rect2 = fish.bounds.grow(-TARGET_INSET)
 	var goal: Vector2 = fish.at + away.normalized() * 220.0
-	goal = goal.clamp(fish.bounds.position, fish.bounds.end)
+	goal = goal.clamp(area.position, area.end)
 	if goal.distance_to(fish.at) < 90.0:
 		# Cornered: across to the other side instead.
 		goal = fish.bounds.position + fish.bounds.end - fish.at
@@ -622,7 +609,7 @@ func _update_name(delta: float) -> void:
 		return
 	_name_label.reset_size()
 	var size: Vector2 = _name_label.get_combined_minimum_size()
-	var y: float = _named.at.y - _scroll
+	var y: float = _named.at.y
 	var above: float = y - _named.radius - size.y
 	if above < _top:
 		above = y + _named.radius
@@ -631,86 +618,24 @@ func _update_name(delta: float) -> void:
 			clampf(above, _top, _bottom - size.y))
 
 
-# --- Scrolling and input -----------------------------------------------------------
+# --- Input -----------------------------------------------------------------------
 
-func _move_scroll(delta: float) -> void:
-	var held: float = Input.get_axis(&"ui_up", &"ui_down")
-	if held != 0.0:
-		_goal = -1.0
-		_fling = 0.0
-		_set_scroll(_scroll + held * KEY_SPEED * delta)
-	elif _goal >= 0.0:
-		_set_scroll(lerpf(_scroll, _goal, 1.0 - exp(-8.0 * delta)))
-		if absf(_scroll - _goal) < 1.0:
-			_goal = -1.0
-	elif not _pressed and absf(_fling) > 8.0:
-		_set_scroll(_scroll + _fling * delta)
-		_fling *= exp(-3.5 * delta)
-
-
-func _set_scroll(value: float) -> void:
-	var next: float = clampf(value, 0.0, _max_scroll)
-	if next != _scroll:
-		_scroll = next
-		_apply_scroll()
-
-
-func _apply_scroll() -> void:
-	_pond.position.y = -_scroll
-	_water.queue_redraw()
-	_hint.visible = _scroll < _max_scroll - 4.0
-	_hint.queue_redraw()
-
-
-## Mouse and finger (touches arrive as mouse events): drag, wheel and tap.
+## A finger or the mouse on the water (touches arrive as mouse events).
 func _on_pointer(event: InputEvent) -> void:
-	if _pond == null:
-		return
 	var button := event as InputEventMouseButton
-	if button != null:
-		if button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if button.pressed:
-				_goal = -1.0
-				_fling = 0.0
-				var way: float = -1.0 if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
-				_set_scroll(_scroll + way * WHEEL_STEP)
-		elif button.button_index == MOUSE_BUTTON_LEFT:
-			if button.pressed:
-				_pressed = true
-				_dragged = 0.0
-				_goal = -1.0
-				_fling = 0.0
-				_last_drag_usec = Time.get_ticks_usec()
-			elif _pressed:
-				_pressed = false
-				if _dragged < TAP_SLOP:
-					_fling = 0.0
-					_tap(button.position)
-				elif _reduced or Time.get_ticks_usec() - _last_drag_usec > 100000:
-					# No glide after the finger has stopped.
-					_fling = 0.0
-		return
-	var motion := event as InputEventMouseMotion
-	if motion != null and _pressed:
-		var now: int = Time.get_ticks_usec()
-		var seconds: float = maxf((now - _last_drag_usec) / 1000000.0, 0.008)
-		_last_drag_usec = now
-		_dragged += motion.relative.length()
-		_fling = lerpf(_fling, -motion.relative.y / seconds, 0.5)
-		_set_scroll(_scroll - motion.relative.y)
+	if _pond != null and button != null and button.pressed \
+			and button.button_index == MOUSE_BUTTON_LEFT:
+		_tap(button.position)
 
 
 ## The topmost swimmer whose body is under the finger; failing that, the nearest
 ## one close by.
-func _tap(screen_at: Vector2) -> void:
-	var at: Vector2 = screen_at + Vector2(0.0, _scroll)
+func _tap(at: Vector2) -> void:
 	var on_top := -1
 	var near := -1
 	var nearest := INF
 	for i in _swimmers.size():
 		var fish: Swimmer = _swimmers[i]
-		if not fish.node.visible or fish.node.modulate.a < 0.3:
-			continue
 		var half: Vector2 = Vector2.from_angle(fish.heading) * fish.radius * 0.6
 		var body: Vector2 = Geometry2D.get_closest_point_to_segment(at, fish.at - half, fish.at + half)
 		if at.distance_to(body) < maxf(fish.radius * 0.4, 32.0):
@@ -724,6 +649,8 @@ func _tap(screen_at: Vector2) -> void:
 	if hit >= 0:
 		_selected = hit
 		_startle(_swimmers[hit], at)
+	else:
+		_sound(&"plop", PLOP_DB, _rng.randf_range(0.92, 1.08))
 
 
 ## Left and right on a keyboard or gamepad: the next swimmer.
@@ -734,19 +661,12 @@ func _step(way: int) -> void:
 		_selected = 0 if way > 0 else _swimmers.size() - 1
 	else:
 		_selected = posmod(_selected + way, _swimmers.size())
-	var fish: Swimmer = _swimmers[_selected]
-	var goal: float = clampf(fish.at.y - (_top + _bottom) * 0.5, 0.0, _max_scroll)
-	_fling = 0.0
-	if _reduced:
-		_goal = -1.0
-		_set_scroll(goal)
-	else:
-		_goal = goal
-	_startle(fish, fish.at)
+	_startle(_swimmers[_selected], _swimmers[_selected].at)
 
 
-## Back / Esc as on every overlay. The directions and accept are used here, so
-## focus stays on Back and nothing behind the pond reacts.
+## Back / Esc as on every overlay. Left and right pick a swimmer; up leaves the
+## buttons for the water, down goes to them (and from one to the other, as Tab
+## does). These are used here, so nothing behind the pond reacts.
 func _input(event: InputEvent) -> void:
 	# A locked pond takes its input in cat_mode.gd.
 	if not visible or _cat.is_locked():
@@ -761,19 +681,23 @@ func _input(event: InputEvent) -> void:
 			continue
 		get_viewport().set_input_as_handled()
 		if event.is_action_pressed(action):
-			# Tab, or "down" at the end of the pond, goes from Back to Cat mode and back.
-			if action == &"ui_focus_next" or action == &"ui_focus_prev" \
-					or (action == &"ui_down" and _scroll >= _max_scroll):
-				(_close_button if _cat_button.has_focus() else _cat_button).grab_focus()
-			elif action == &"ui_left":
+			if action == &"ui_left":
 				_step(-1)
 			elif action == &"ui_right":
 				_step(1)
+			elif action == &"ui_up":
+				var focus: Control = get_viewport().gui_get_focus_owner()
+				if focus != null:
+					focus.release_focus()
 			elif action == &"ui_accept":
 				if _cat_button.has_focus():
 					_on_cat_pressed()
-				else:
+				elif _close_button.has_focus():
 					_on_close_pressed()
+			elif _close_button.has_focus():
+				_cat_button.grab_focus()
+			else:
+				_close_button.grab_focus()
 		return
 
 
@@ -803,7 +727,6 @@ func _on_cat_cancelled() -> void:
 func _on_cat_locked() -> void:
 	set_process(false)
 	_clear_pond()
-	_pressed = false
 	_set_controls(false)
 
 
@@ -817,7 +740,6 @@ func _set_controls(on: bool) -> void:
 	_header.visible = on
 	_close_button.visible = on
 	_cat_button.visible = on
-	_hint.visible = on
 
 
 # --- Painting ---------------------------------------------------------------------
@@ -826,7 +748,7 @@ func _draw_water() -> void:
 	var view: Vector2 = _water.size
 	var x: float = fposmod((view.x - TILE.x) * 0.5, TILE.x) - TILE.x
 	while x < view.x:
-		var y: float = -fposmod(_scroll, TILE.y)
+		var y := 0.0
 		while y < view.y:
 			_water.draw_texture_rect(_water_tex, Rect2(Vector2(x, y), TILE), false)
 			y += TILE.y
@@ -834,12 +756,3 @@ func _draw_water() -> void:
 	if _contrast:
 		# Calmer, flatter water behind the outlined swimmers.
 		_water.draw_rect(Rect2(Vector2.ZERO, view), Color(0.8, 0.89, 0.88, 0.72))
-
-
-## A chevron pointing down: there is more pond below.
-func _draw_hint() -> void:
-	var mid: float = _hint.size.x * 0.5
-	var points := PackedVector2Array([
-		Vector2(mid - 30.0, 6.0), Vector2(mid, 24.0), Vector2(mid + 30.0, 6.0)])
-	_hint.draw_polyline(points, Palette.INK, 12.0, true)
-	_hint.draw_polyline(points, Color.WHITE if _contrast else Palette.PAPER, 5.0, true)

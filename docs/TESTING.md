@@ -57,6 +57,15 @@ everything except tilt steering works there.
       Fish Pond balance includes the prizes.
 - [ ] A line marks your best height (above 20 m).
 
+**Your pond** (Fish Pond, "Visit your pond"; try it on a real phone)
+
+- [ ] All owned fish swim in one screen, never under the title or buttons and never
+      cut off; they cross, visit every part and do not hug the edges.
+- [ ] Each visit starts differently, also with every fish owned.
+- [ ] A tap on a fish makes it dart with a swish and shows its name; open water
+      plops; soft bubbles now and then. Left and right pick a fish, up and down
+      move between pond and buttons. No sound with effects off or after Back.
+
 **Cat mode** (your pond, button "Cat mode"; try it on a real phone)
 
 - [ ] The note comes first; "Not now" and Back return to the pond.
@@ -65,6 +74,8 @@ everything except tilt steering works there.
 - [ ] Hold the paw until the circle shows and swipe into it: it unlocks. A tap,
       a short hold, a lifted finger or a wild swipe does not. Holding Esc or B works.
 - [ ] Fish leave and return; the screen is never empty for more than a moment.
+- [ ] Paws are heard (plop, swish), a soft splash at the edge, bubbles; many paws
+      at once do not cut sounds off.
 - [ ] After leaving the app and coming back it is still locked. No break reminder
       appears from time spent in cat mode.
 
@@ -92,6 +103,9 @@ everything except tilt steering works there.
       says why; over the results, Back closes only the reveal. Before that their Fish Pond rows read "???".
 - [ ] Landing line (Settings, off at first): sits under the fish, does not tilt or
       grow, and switches at once from the pause menu.
+- [ ] Color blindness marks (Settings, off at first): straight line, arrows, dashes and
+      wave tell the platforms apart, also with the phone set to greyscale; pickups
+      have a ring. They switch at once from the pause menu.
 - [ ] The next run, the banner, game over and leaderboard use the chosen fish.
 
 **Menus and saving**
@@ -111,6 +125,20 @@ everything except tilt steering works there.
 - [ ] Sound on/off, settings, best height, leaderboard, achievements, owned and
       equipped fish persist after restarting the game.
 
+**Progress file** (Settings, Progress; not shown on iOS)
+
+- [ ] Phone to computer: Export on Android (save to Downloads or Drive), copy the
+      file, Import on desktop. The question shows both sides with Cancel focused;
+      after Replace the menu, Fish Pond, achievements and leaderboard match.
+- [ ] Computer to phone: the same in the other direction.
+- [ ] Closing the file window (also with Android's back button) shows no error
+      and leaves the settings open; back on the question closes only the question.
+- [ ] Undo import brings back the old progress, also after restarting the game.
+- [ ] A photo or an edited, cut-off file gives a message and changes nothing.
+- [ ] Web, in Chrome, Firefox and Safari: Export downloads the file, Import opens
+      the browser's file picker (mouse, touch, keyboard and gamepad).
+- [ ] From the pause menu: Import is disabled, Export works.
+
 The save files are `koi_jump.cfg` (best height, scales, sound, the current sitting), `progress.json` with its
 backup `progress.json.bak` (achievements, leaderboard, fish and scales spent)
 and `settings.json`:
@@ -122,6 +150,9 @@ and `settings.json`:
 | macOS | `~/Library/Application Support/Godot/app_userdata/Koi Jump/` |
 
 Delete them to reset everything.
+- [ ] Android backup, best on a spare phone: with the phone's backup on, run
+      `adb shell bmgr backupnow org.koijump.game`, uninstall, install again: the
+      progress is back.
 
 **Resolution independence**
 

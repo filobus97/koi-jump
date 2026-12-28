@@ -193,8 +193,8 @@ def write_wav8(path, samples, rng):
         w.writeframes(bytes(data))
 
 
-def finish_sfx(name, x):
-    x = normalise(fade(x, 3.0), -3.0)
+def finish_sfx(name, x, peak_db=-3.0):
+    x = normalise(fade(x, 3.0), peak_db)
     write_wav(os.path.join(SFX_DIR, name + ".wav"), x)
     print("  sfx/%s.wav  %.2f s" % (name, len(x) / SR))
 
@@ -318,6 +318,87 @@ def make_click():
     nz = lowpass(noise(n, rng), 0.3)
     for i in range(n):
         x[i] += 0.15 * nz[i] * math.exp(-i / SR * 200)
+    return x
+
+
+# ---------------------------------------------------------------------------
+# Pond and cat mode: water sounds. They are played at pitches from 0.7 to 1.35,
+# so they sit between about 500 Hz and 2 kHz, where a phone speaker is clear.
+# ---------------------------------------------------------------------------
+
+def bubble(f0, dur, amp=1.0, rise=1.0, decay=22.0, attack=0.006):
+    """One air bubble: a sine whose pitch rises while it dies away."""
+    def env(t):
+        soft = 0.5 - 0.5 * math.cos(math.pi * min(1.0, t / attack))
+        return soft * math.exp(-t * decay) * min(1.0, (dur - t) / 0.02)
+
+    return tone(lambda t: f0 * (1.0 + rise * (t / dur) ** 1.3), dur, env, amp)
+
+
+def water_noise(dur, rng, f_start, f_end, env_fn):
+    """Noise with the hiss and the rumble taken out. The upper cutoff glides
+    from ``f_start`` to ``f_end`` Hz."""
+    n = int(round(dur * SR))
+    low_cut = 1.0 - math.exp(-TAU * 450.0 / SR)
+    s1 = s2 = s3 = floor = 0.0
+    out = []
+    for i, v in enumerate(noise(n, rng)):
+        cutoff = f_start + (f_end - f_start) * i / n
+        a = 1.0 - math.exp(-TAU * cutoff / SR)
+        s1 += a * (v - s1)
+        s2 += a * (s1 - s2)
+        s3 += a * (s2 - s3)
+        floor += low_cut * (s3 - floor)
+        out.append((s3 - floor) * env_fn(i / SR))
+    return out
+
+
+def make_plop():
+    """A fingertip on still water: one round, rising 'bloop'."""
+    x = bubble(620, 0.2, 1.0, 1.3, 20.0)
+    add(x, bubble(1240, 0.2, 0.08, 1.3, 35.0), 0)
+    return x
+
+
+def make_swish():
+    """A fish darting off: a soft tail flick and two tiny bubbles behind it."""
+    rng = random.Random(11)
+
+    def env(t):
+        u = min(1.0, t / 0.3)
+        return math.sin(math.pi * u ** 0.6) ** 2
+
+    x = silence(0.35)
+    add(x, water_noise(0.3, rng, 2400, 800, env), 0, 2.4)
+    add(x, bubble(880, 0.09, 0.28, 0.9, 38.0), at(0.17))
+    add(x, bubble(1180, 0.08, 0.18, 0.9, 42.0), at(0.25))
+    return x
+
+
+def make_bubbles():
+    """A few small bubbles of different sizes coming up."""
+    x = silence(0.8)
+    # (start in seconds, pitch in Hz, level)
+    for t0, f0, amp in ((0.0, 620, 0.8), (0.16, 930, 0.55), (0.31, 540, 1.0),
+                        (0.47, 1150, 0.45), (0.61, 760, 0.65)):
+        add(x, bubble(f0, 0.17, amp, 0.8, 26.0, 0.012), at(t0))
+    return x
+
+
+def make_splash():
+    """A small fish breaking the surface, then a few light drops."""
+    rng = random.Random(13)
+
+    def env(t):
+        return min(1.0, t / 0.015) ** 2 * math.exp(-t * 15.0)
+
+    x = silence(0.5)
+    add(x, water_noise(0.3, rng, 2600, 700, env), 0, 1.8)
+    add(x, bubble(470, 0.16, 0.55, 1.1, 24.0, 0.012), at(0.02))
+    # (start in seconds, pitch in Hz, level)
+    for t0, f0, amp in ((0.13, 1250, 0.30), (0.19, 980, 0.24), (0.27, 1500, 0.17),
+                        (0.33, 1120, 0.13), (0.41, 1350, 0.08)):
+        add(x, bubble(f0, 0.07, amp, 0.7, 50.0, 0.004), at(t0))
     return x
 
 
@@ -561,6 +642,10 @@ def main():
     finish_sfx("evolve", make_evolve())
     finish_sfx("game_over", make_game_over())
     finish_sfx("click", make_click())
+    finish_sfx("plop", make_plop(), -6.0)
+    finish_sfx("swish", make_swish(), -7.0)
+    finish_sfx("bubbles", make_bubbles(), -14.0)
+    finish_sfx("splash", make_splash(), -6.0)
     if not args.no_music:
         make_music()
         make_layers()

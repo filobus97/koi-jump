@@ -93,6 +93,11 @@ func begin_run() -> void:
 	_run_active = true
 
 
+## True from begin_run() to end_run().
+func is_run_active() -> bool:
+	return _run_active
+
+
 ## Count the run as played (also one left early) and save. Safe to call twice.
 func end_run() -> void:
 	if not _run_active:
@@ -485,10 +490,41 @@ func save_if_dirty() -> void:
 		save_data()
 
 
-func save_data() -> void:
+## False if the file could not be written.
+func save_data() -> bool:
 	var saved: bool = SafeFile.write(SAVE_PATH, JSON.stringify(_to_data()),
 			MAX_FILE_BYTES, _is_valid)
 	_dirty = not saved
+	return saved
+
+
+## Reads a replaced save file and tells the screens. Nothing is evaluated, so
+## no achievement is announced for what was imported.
+func reload() -> void:
+	load_data()
+	balance_changed.emit(balance())
+	fish_changed.emit(_equipped)
+
+
+## What an export file is made of.
+func export_data() -> Dictionary:
+	return _to_data()
+
+
+## The scales to spend with this progress.json data and lifetime count.
+func balance_of(data: Dictionary, total_scales: int) -> int:
+	var won: int = 0
+	for def in _defs:
+		if String(def["id"]) in data.get("unlocked", []):
+			won += _reward_of(def)
+	return maxi(0, total_scales + won - _to_count(data.get("spent")))
+
+
+## The fish owned in this progress.json data, the koi included.
+func fish_count_of(data: Dictionary) -> int:
+	var owned: Array = data.get("owned", [])
+	return Species.shop_ids().filter(func(id: StringName) -> bool:
+		return id == Species.DEFAULT or String(id) in owned).size()
 
 
 func _reset_fields() -> void:

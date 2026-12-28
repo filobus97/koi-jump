@@ -16,6 +16,7 @@ extends Node
 ## they are put back when it ends (also on failure and on timeout).
 
 const Config := preload("res://scripts/config.gd")
+const Transfer := preload("res://scripts/transfer.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
@@ -142,12 +143,12 @@ func _run() -> void:
 		_test_main_menu,
 		_test_pond_order,
 		_test_pond_view,
-		_test_pond_crossing,
 		_test_cat_mode,
 		_test_secret_shop,
 		_test_secret_bass,
 		_test_secret_sole,
 		_test_landing_line,
+		_test_color_marks,
 		_test_fish_in_run,
 		_test_hud,
 		_test_scale_values,
@@ -165,6 +166,8 @@ func _run() -> void:
 		_test_break_reminder,
 		_test_music_places,
 		_test_pause_settings,
+		_test_transfer,
+		_test_transfer_screens,
 		_test_back_and_battery,
 		_test_credits,
 		_test_locked_stages,
@@ -274,7 +277,8 @@ func _test_game_state() -> void:
 		_check(InputMap.has_action(action), "input action missing: " + action)
 
 	# Every sound the game asks for must exist (a missing file would be silent).
-	for sfx in ["bounce", "spring", "charm", "scale", "crumble", "slip", "evolve", "game_over", "click"]:
+	for sfx in ["bounce", "spring", "charm", "scale", "crumble", "slip", "evolve", "game_over", "click",
+			"plop", "swish", "bubbles", "splash"]:
 		_check(ResourceLoader.exists("res://assets/audio/sfx/%s.wav" % sfx), "missing sound: " + sfx)
 	_check(ResourceLoader.exists("res://assets/audio/music/waterfall_theme.wav"), "missing music")
 
@@ -1389,12 +1393,19 @@ func _check_row_order(screen: Node, first: StringName, second: StringName) -> vo
 
 # --- Your Pond ----------------------------------------------------------------------
 
-## Only owned swimmers, in stage 0, each inside its roaming water; scrolls when
-## they are many; reacts to taps and arrows; closes with Back and leaves nothing behind.
+## Only owned swimmers, in stage 0, always all inside one screen of water, free to
+## go everywhere in it; new places on every visit; its sounds; nothing left behind.
 func _test_pond_view() -> void:
 	print("[smoke] Your Pond")
+	var window: Window = get_window()
+	var aspect: Window.ContentScaleAspect = window.content_scale_aspect
 	for count: int in [1, 3, 13]:
 		_fresh_state()
+		# The shape of a phone, and once the wide window of the test machine.
+		window.content_scale_aspect = aspect if count == 3 else Window.CONTENT_SCALE_ASPECT_KEEP
+		await _frames(2)
+		var width: float = get_viewport().get_visible_rect().size.x
+		_check(count == 3 or is_equal_approx(width, 720.0), "not the shape of a phone: %.0f" % width)
 		Settings.set_value(&"text_scale", 1.3 if count == 13 else 1.0)
 		GameState.total_scales = 1000000
 		for id: StringName in Species.ORDER.slice(0, mini(count, Species.ORDER.size())):
@@ -1405,44 +1416,80 @@ func _test_pond_view() -> void:
 		var owned: Array[StringName] = Progress.owned_fish()
 		_check(owned.size() == count, "expected %d swimmers to be owned" % count)
 		var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
+		pond.set("fixed_seed", 7)
 		add_child(pond)
 		var closes: Array[int] = [0]
 		pond.connect(&"closed", func() -> void: closes[0] += 1)
+		var heard: Array[StringName] = []
+		pond.connect(&"sounded", func(sfx: StringName) -> void: heard.append(sfx))
 		pond.call("open")
 		await _frames(3)
 		var back: Button = pond.find_child("BackButton", true, false)
 		_check(get_viewport().gui_get_focus_owner() == back, "Back should have the focus")
 		var swimmers: Array = pond.get("_swimmers")
 		_check(swimmers.size() == count, "%d swimmers for %d owned" % [swimmers.size(), count])
+		var size: float = pond.get("_scale")
+		_check(size >= 0.9 and size <= 1.45 and (count > 4 or size == 1.45),
+				"%d swimmers drawn at %.2f" % [count, size])
 		for i in mini(swimmers.size(), count):
 			var art: Node2D = swimmers[i].art
 			_check(swimmers[i].id == owned[i] and art.get("_variant") == owned[i],
 					"swimmer %d is not %s" % [i, owned[i]])
-			_check(art.get("_stage") == 0 and art.get("_gold") == 0.0,
-					"%s should be in its first form" % owned[i])
-		var longest: float = pond.get("_max_scroll")
-		_check((longest > 0.0) == (count > 3), "%d swimmers, scroll range %d" % [count, longest])
+			_check(art.get("_stage") == 0 and art.get("_gold") == 0.0 and is_equal_approx(art.scale.x, size),
+					"%s should be in its first form, all at one size" % owned[i])
+			for j in i:
+				_check((swimmers[i].at as Vector2).distance_to(swimmers[j].at)
+						>= (swimmers[i].radius + swimmers[j].radius) * 0.5,
+						"%s starts on top of %s" % [owned[i], owned[j]])
+		_watch_pond(pond, count)
 
-		for step in 200:
+		# A tap on a swimmer, and one on open water.
+		heard.clear()
+		var first: RefCounted = swimmers[0]
+		pond.call("_tap", first.at)
+		_check(heard == [&"swish"], "a fish darting off should swish: %s" % [heard])
+		heard.clear()
+		# The very corner: no swimmer's middle can come near it.
+		var open_water := Vector2(2.0, float(pond.get("_top")) + 2.0)
+		pond.call("_tap", open_water)
+		_check(heard.has(&"plop"), "open water should plop: %s" % [heard])
+		heard.clear()
+		for step in 130:
 			pond.call("_process", 0.1)
-		for fish in swimmers:
-			_check((fish.bounds as Rect2).grow(0.5).has_point(fish.at), "%s left its water" % fish.id)
-		if count == 13:
-			_check(not swimmers.back().node.visible, "a swimmer out of sight should be hidden")
-			var wheel := InputEventMouseButton.new()
-			wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
-			wheel.pressed = true
-			pond.call("_on_pointer", wheel)
-			_check(pond.get("_scroll") > 0.0, "the wheel should scroll the pond")
+		_check(heard.has(&"bubbles"), "no bubbles in 13 s")
+		Settings.set_value(&"sfx_volume", 0.0)
+		heard.clear()
+		pond.call("_tap", first.at)
+		_check(heard.is_empty(), "a sound with the effects off")
+		Settings.set_value(&"sfx_volume", 1.0)
 
 		var label: Label = pond.find_child("NameLabel", true, false)
-		_action(&"ui_right", true)
-		_action(&"ui_right", false)
-		_check(label.visible and label.text == Species.name_of(owned[0]), "right should name a swimmer")
 		for step in 30:
 			pond.call("_process", 0.1)
 		_check(not label.visible, "the name should go away")
+		_action(&"ui_right", true)
+		_action(&"ui_right", false)
+		_check(label.visible, "right should name a swimmer")
+		var cat_button: Button = pond.find_child("CatButton", true, false)
+		_action(&"ui_down", true)
+		_action(&"ui_down", false)
+		_check(get_viewport().gui_get_focus_owner() == cat_button, "down should go to Cat mode")
+		_action(&"ui_up", true)
+		_action(&"ui_up", false)
+		_check(get_viewport().gui_get_focus_owner() == null, "up should leave the buttons")
+		_action(&"ui_down", true)
+		_action(&"ui_down", false)
+		_check(get_viewport().gui_get_focus_owner() == back, "down should come back to Back")
 
+		var spots: Array[Vector2] = []
+		for seed_value: int in [1, 2]:
+			pond.set("fixed_seed", seed_value)
+			pond.call("close")
+			pond.call("open")
+			spots.append(swimmers[0].at)
+		_check(spots[0] != spots[1], "two visits should not start alike")
+
+		closes[0] = 0
 		_action(&"ui_cancel", true)
 		_action(&"ui_cancel", false)
 		await _frames(3)
@@ -1451,40 +1498,45 @@ func _test_pond_view() -> void:
 				"a closed pond should keep and run nothing")
 		pond.queue_free()
 		await _frames(2)
+	window.content_scale_aspect = aspect
+	await _frames(1)
 	_fresh_state()
 
 
-## Four seeded minutes with three swimmers: they cross, stay in the pond, keep
-## their drawing order, can all be reached, and a tap takes the upper one.
-func _test_pond_crossing() -> void:
-	print("[smoke] swimmers crossing")
-	_fresh_state()
-	GameState.total_scales = 1000000
-	for id: StringName in [&"salmon", &"puffer"]:
-		Progress.buy(id)
-	var pond: CanvasLayer = (load("res://scripts/ui/pond_view.gd") as GDScript).new()
-	pond.set("fixed_seed", 7)
-	add_child(pond)
-	pond.call("open")
-	await _frames(3)
+## Four seeded minutes: every swimmer stays all inside, reaches all four quarters,
+## never stays against an edge and keeps its depth; they cross.
+func _watch_pond(pond: CanvasLayer, count: int) -> void:
 	var swimmers: Array = pond.get("_swimmers")
 	var top: float = pond.get("_top")
-	var bottom: float = pond.get("_bottom")
-	var crossings := 0
-	var over: Dictionary = {}
+	var width: float = get_viewport().get_visible_rect().size.x
+	var water := Rect2(0.0, top, width, float(pond.get("_bottom")) - top).grow(0.5)
+	var quarters: Array[int] = []
+	var pressed: Array[float] = []
+	quarters.resize(count)
+	quarters.fill(0)
+	pressed.resize(count)
+	pressed.fill(0.0)
+	var longest := 0.0
 	var outside := 0
 	var reordered := 0
-	for step in 4800:
-		pond.call("_process", 0.05)
-		for i in swimmers.size():
+	var crossings := 0
+	var over: Dictionary = {}
+	for step in 2400:
+		pond.call("_process", 0.1)
+		for i in count:
 			var a: RefCounted = swimmers[i]
 			var at: Vector2 = a.at
-			if at.y - a.radius < top - 0.5 or at.y + a.radius > bottom + 0.5 \
-					or not (a.bounds as Rect2).grow(0.5).has_point(at):
+			var reach := Vector2.ONE * float(a.radius)
+			if not water.encloses(Rect2(at - reach, reach * 2.0)):
 				outside += 1
+			var side := Vector2i(int(at.x > water.get_center().x), int(at.y > water.get_center().y))
+			quarters[i] |= 1 << (side.x + 2 * side.y)
+			var edge: bool = not (a.bounds as Rect2).grow(-4.0).has_point(at)
+			pressed[i] = pressed[i] + 0.1 if edge else 0.0
+			longest = maxf(longest, pressed[i])
 			if a.node.get_index() != a.depth or a.shadow.get_index() != a.depth:
 				reordered += 1
-			for j in range(i + 1, swimmers.size()):
+			for j in range(i + 1, count):
 				var key := Vector2i(i, j)
 				var apart: float = at.distance_to(swimmers[j].at) / (a.radius + swimmers[j].radius)
 				if apart < 0.5 and not over.has(key):
@@ -1492,25 +1544,15 @@ func _test_pond_crossing() -> void:
 					crossings += 1
 				elif apart > 0.65:
 					over.erase(key)
-	_check(crossings >= 3, "only %d crossings in four minutes" % crossings)
-	_check(outside == 0, "a swimmer left its water %d times" % outside)
+	_check(outside == 0, "a swimmer was not all inside %d times" % outside)
+	for i in count:
+		_check(quarters[i] == 15, "%s saw only quarters %d" % [swimmers[i].id, quarters[i]])
+	_check(longest < 6.0, "a swimmer stayed against an edge for %.1f s" % longest)
 	_check(reordered == 0, "the drawing order changed")
-	var layers: Node = pond.find_child("Bodies", true, false)
-	_check(pond.find_child("Shadows", true, false).get_index() < layers.get_index(),
+	_check(count == 1 or crossings >= 3, "only %d crossings in four minutes" % crossings)
+	_check(pond.find_child("Shadows", true, false).get_index()
+			< pond.find_child("Bodies", true, false).get_index(),
 			"shadows should lie under every swimmer")
-
-	var upper: int = 0 if swimmers[0].depth > swimmers[1].depth else 1
-	var spot := Vector2(360.0, (top + bottom) * 0.5)
-	swimmers[0].at = spot
-	swimmers[1].at = spot
-	swimmers[2].at = spot + Vector2(0.0, 300.0)
-	pond.call("_process", 0.0)
-	pond.call("_tap", spot)
-	_check(pond.get("_selected") == upper, "a tap should take the upper swimmer")
-	pond.call("close")
-	pond.queue_free()
-	await _frames(2)
-	_fresh_state()
 
 
 # --- Cat mode -----------------------------------------------------------------------
@@ -1553,14 +1595,21 @@ func _test_cat_mode() -> void:
 		GameState.break_clock.tick(Time.get_ticks_msec() + 1000)
 		_check(GameState.break_clock.played == played, "cat time was counted as play")
 
+		var heard: Array[StringName] = []
+		cat.connect(&"sounded", func(sfx: StringName) -> void: heard.append(sfx))
 		_watch_cat_fish(cat, count)
+		_check(heard.has(&"bubbles") and heard.has(&"splash"), "no bubbles or splash in cat mode")
+		heard.clear()
+		cat.call("_process", 0.3)
+		cat.call("_tease", cat.get("_fish")[0].at)
+		_check(heard.has(&"swish") or heard.has(&"plop"), "a paw should be heard")
 		if count > 1:
 			await _test_cat_ways_out(pond, cat)
 		cat.call("leave")
 		await _frames(2)
 		_check(not Power.holding and pond.find_child("CatScene", true, false) == null
 				and not cat.is_processing(), "nothing of cat mode should stay")
-		_check(pond.get("_swimmers").size() == count and pond.get("_scroll") == 0.0
+		_check(pond.get("_swimmers").size() == count
 				and button.visible, "the calm pond should be back")
 		pond.queue_free()
 		await _frames(2)
@@ -1964,6 +2013,61 @@ func _confirm_name(game_over: Node) -> bool:
 		return false
 	(entry.get("ok_button") as Button).pressed.emit()
 	return true
+
+
+# --- Colour blindness marks -----------------------------------------------------------
+
+## Off at first, saved, switched at once, and another pattern for each kind that
+## behaves in another way; the game itself stays the same.
+func _test_color_marks() -> void:
+	print("[smoke] colour blindness marks")
+	_fresh_state()
+	_check(not Settings.color_marks, "the marks should be off at first")
+	_start_game(load(GAME_SCENE))
+	await _frames(2)
+	_clear_level()
+	var generator: Node = _game.get_node("LevelGenerator")
+	var spot := Vector2(300.0, _game.get_player().position.y - 400.0)
+	var patterns: Dictionary = {}
+	var platforms: Array[Node2D] = []
+	for kind: int in PlatformScript.Kind.values():
+		var platform: Node2D = generator.call("_spawn_platform", kind,
+				spot - Vector2(0.0, 80.0 * kind), 0.0)
+		platforms.append(platform)
+		var lines: Array[PackedVector2Array] = platform.call("mark_lines")
+		var shape: Array[int] = []
+		for line in lines:
+			shape.append(line.size())
+			for point in line:
+				_check(absf(point.x) <= platform.half_width, "a mark is wider than its platform")
+		patterns[kind] = shape
+	var kinds := PlatformScript.Kind
+	_check(patterns[kinds.ROCK] == patterns[kinds.LILY_PAD], "both safe kinds share a mark")
+	for pair: Array in [[kinds.ROCK, kinds.LOG], [kinds.ROCK, kinds.CRUMBLING],
+			[kinds.ROCK, kinds.WET_ROCK], [kinds.LOG, kinds.CRUMBLING],
+			[kinds.LOG, kinds.WET_ROCK], [kinds.CRUMBLING, kinds.WET_ROCK]]:
+		_check(patterns[pair[0]] != patterns[pair[1]], "kinds %s have the same mark" % [pair])
+
+	var pickup: Node2D = PickupScript.new()
+	add_child(pickup)
+	pickup.setup(PickupScript.Kind.GOLD_SCALE, Vector2.ZERO)
+	var ring: Node2D = pickup.get("_ring")
+	_check(not ring.visible and not platforms[0].get("_marks"), "marks while off")
+	Settings.set_value(&"color_marks", true)
+	_check(ring.is_visible_in_tree() and platforms[0].get("_marks"), "the marks should show at once")
+	Settings.load_data()
+	_check(Settings.color_marks, "the marks were not saved")
+	await _frames(3)
+	# A broken slab must not keep its line.
+	var slab: Node2D = platforms[kinds.CRUMBLING]
+	slab.call("on_bounced", null)
+	await _frames(2)
+	_check(not slab.active, "the slab should be broken")
+	Settings.set_value(&"color_marks", false)
+	_check(not ring.visible and not platforms[0].get("_marks"), "the marks should go at once")
+	pickup.queue_free()
+	await _end_game()
+	_fresh_state()
 
 
 # --- Landing line -------------------------------------------------------------------
@@ -3084,6 +3188,246 @@ func _test_pause_settings() -> void:
 	_fresh_state()
 
 
+# --- Moving the progress to another device ----------------------------------------
+
+func _test_transfer() -> void:
+	print("[smoke] exporting and importing the progress")
+	_fresh_state()
+	_check(Transfer.PROGRESS_PATH == Progress.SAVE_PATH
+			and Transfer.PROGRESS_BYTES == Progress.MAX_FILE_BYTES, "transfer.gd disagrees")
+	_own_everything()
+	var full: String = _snapshot()
+	var exported: String = GameState.export_text()
+	var found: Dictionary = Transfer.parse_export(exported.to_utf8_buffer())
+	_check(not exported.is_empty() and not found.has("error"), "the export should be readable")
+	_check(not exported.contains("high_contrast") and not exported.contains("sound_on"),
+			"settings stay on the device")
+
+	# Onto another device: a little progress there, its own settings.
+	_fresh_state()
+	Settings.set_value(&"high_contrast", true)
+	GameState.best_height_m = 77
+	GameState.total_scales = 12
+	Progress.add_leaderboard_entry("OLD", 77, 1)
+	GameState.save_data()
+	var small: String = _snapshot()
+	var small_file: String = FileAccess.get_file_as_string(Progress.SAVE_PATH)
+	_check(not GameState.can_undo_import(), "nothing to undo yet")
+
+	# Not during a run; exporting is fine.
+	Progress.begin_run()
+	_check(not GameState.import_progress(found) and _snapshot() == small, "no import during a run")
+	_check(not GameState.export_text().is_empty(), "export during a run")
+	Progress.set("_run_active", false)
+
+	var announced: Array[StringName] = []
+	var on_unlocked := func(id: StringName) -> void: announced.append(id)
+	Progress.achievement_unlocked.connect(on_unlocked)
+	_check(GameState.import_progress(found), "the import should work")
+	Progress.achievement_unlocked.disconnect(on_unlocked)
+	_check(announced.is_empty(), "nothing imported is announced")
+	_check(_snapshot() == full, "imported: %s instead of %s" % [_snapshot(), full])
+	_reload_autoloads()
+	_check(_snapshot() == full and Settings.high_contrast, "the import was not saved")
+
+	# Undo, also after a restart.
+	_check(GameState.can_undo_import(), "an import can be undone")
+	Progress.begin_run()
+	_check(not GameState.undo_import() and _snapshot() == full, "no undo during a run")
+	Progress.set("_run_active", false)
+	_check(GameState.undo_import(), "the undo should work")
+	_check(_snapshot() == small
+			and FileAccess.get_file_as_string(Progress.SAVE_PATH) == small_file,
+			"undo should give back exactly what was there")
+	_check(not GameState.can_undo_import() and not GameState.undo_import(), "undo works once")
+
+	_check_bad_files(exported)
+	_check_failed_writes(found, small, full)
+	_fresh_state()
+
+
+func _own_everything() -> void:
+	GameState.best_height_m = 900
+	GameState.total_scales = 1000000
+	GameState.save_data()
+	for id in Species.ORDER:
+		Progress.buy(id)
+	for id in Species.SECRETS:
+		Progress.unlock_secret(id)
+	Progress.equip(&"salmon")
+	Progress.begin_run()
+	Progress.record(&"bounce", 30)
+	GameState.start_run()
+	GameState.set_height(200.0)
+	Progress.end_run()
+	Progress.mark_hint_seen(&"test_hint")
+	Progress.add_leaderboard_entry("ABC", 900, 4)
+	Progress.save_data()
+
+
+## Everything an import is about, as one text.
+func _snapshot() -> String:
+	var seen: Array = Species.shop_ids().map(func(id: StringName) -> int:
+		return Progress.seen_stage(id))
+	return JSON.stringify([GameState.best_height_m, GameState.total_scales, Progress.balance(),
+			Progress.owned_fish(), Progress.equipped_fish(), Progress.unlocked_count(),
+			Progress.leaderboard(), Progress.last_name, Progress.has_seen_hint(&"test_hint"),
+			seen])
+
+
+func _check_bad_files(good: String) -> void:
+	var data: Dictionary = JSON.parse_string(good)
+	var files: Array = [
+		["", Transfer.FOREIGN], ["{broken", Transfer.FOREIGN], ["[1, 2]", Transfer.FOREIGN],
+		['{"format": 3}', Transfer.FOREIGN], [OLD_PROGRESS, Transfer.FOREIGN],
+		[good.left(good.length() / 2), Transfer.FOREIGN],
+		[good + " ".repeat(Transfer.MAX_BYTES), Transfer.TOO_LARGE],
+	]
+	var wrong: Array = [
+		["format_version", 2, Transfer.NEWER], ["format_version", "1", Transfer.DAMAGED],
+		["best_height_m", -1, Transfer.DAMAGED], ["total_scales", 1.0e12, Transfer.DAMAGED],
+		["best_height_m", 1.5, Transfer.DAMAGED], ["progress", [], Transfer.DAMAGED],
+		["spent", -3, Transfer.DAMAGED], ["owned", "ogon", Transfer.DAMAGED],
+		["unlocked", [5], Transfer.DAMAGED], ["board", [{"name": "A"}], Transfer.DAMAGED],
+		["life", {"bounce": "x"}, Transfer.DAMAGED],
+	]
+	for case: Array in wrong:
+		var copy: Dictionary = data.duplicate(true)
+		var target: Dictionary = copy if copy.has(case[0]) else copy["progress"]
+		target[case[0]] = case[1]
+		files.append([JSON.stringify(copy), case[2]])
+	for file: Array in files:
+		var found: Dictionary = Transfer.parse_export(str(file[0]).to_utf8_buffer())
+		_check(found.get("error", "") == file[1],
+				"%s for %s" % [found.get("error", "accepted"), str(file[0]).left(80)])
+	data["extra"] = {"anything": true}
+	data["progress"]["extra"] = 1
+	var extra: Dictionary = Transfer.parse_export(JSON.stringify(data).to_utf8_buffer())
+	_check(not extra.has("error") and not extra["progress"].has("extra"),
+			"unknown extra fields are left out")
+
+
+func _check_failed_writes(found: Dictionary, small: String, full: String) -> void:
+	var progress_file: String = FileAccess.get_file_as_string(Progress.SAVE_PATH)
+	# The second of the two files cannot be written.
+	var blocked: String = Config.SAVE_PATH + Transfer.STAGED
+	DirAccess.make_dir_absolute(blocked)
+	_check(not GameState.import_progress(found) and _snapshot() == small
+			and FileAccess.get_file_as_string(Progress.SAVE_PATH) == progress_file
+			and not FileAccess.file_exists(Progress.SAVE_PATH + Transfer.STAGED)
+			and not FileAccess.file_exists(Transfer.MARKER_PATH)
+			and not GameState.can_undo_import(), "a failed import must change nothing")
+	DirAccess.remove_absolute(blocked)
+	var cfg_file: String = FileAccess.get_file_as_string(Config.SAVE_PATH)
+
+	# The second rename fails: the first one is taken back.
+	DirAccess.remove_absolute(Config.SAVE_PATH + ".bak")
+	DirAccess.make_dir_absolute(Config.SAVE_PATH + ".bak")
+	_check(not Transfer.swap({Progress.SAVE_PATH: "{}", Config.SAVE_PATH: "x\n"})
+			and FileAccess.get_file_as_string(Progress.SAVE_PATH) == progress_file
+			and FileAccess.get_file_as_string(Config.SAVE_PATH) == cfg_file
+			and not FileAccess.file_exists(Transfer.MARKER_PATH), "a failed rename must roll back")
+	DirAccess.remove_absolute(Config.SAVE_PATH + ".bak")
+
+	# Killed before the marker: the staged files are dropped. After it: finished.
+	var new_progress: String = JSON.stringify(found["progress"])
+	var new_cfg: String = "[progress]\n\nbest_height_m=%d\ntotal_scales=%d\n" % [
+			found["best_height_m"], found["total_scales"]]
+	_write_text(Progress.SAVE_PATH + Transfer.STAGED, new_progress)
+	Transfer.recover()
+	_reload_autoloads()
+	_check(_snapshot() == small and not FileAccess.file_exists(Progress.SAVE_PATH + Transfer.STAGED),
+			"an import cut off before the marker must leave the old progress")
+	_write_text(Progress.SAVE_PATH + Transfer.STAGED, new_progress)
+	_write_text(Config.SAVE_PATH + Transfer.STAGED, new_cfg)
+	_write_text(Transfer.MARKER_PATH, "import\n")
+	Transfer.recover()
+	_reload_autoloads()
+	_check(_snapshot() == full and not FileAccess.file_exists(Transfer.MARKER_PATH),
+			"an import cut off after the marker must be finished")
+
+
+func _test_transfer_screens() -> void:
+	print("[smoke] progress in the settings")
+	_fresh_state()
+	_own_everything()
+	var path: String = "user://transfer_test.json"
+	Settings.set_value(&"text_scale", 1.3)
+	Settings.set_value(&"high_contrast", true)
+	var menu: Node = (load(MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu)
+	await _frames(3)
+	(menu.get_node("%SettingsButton") as Button).pressed.emit()
+	await _frames(3)
+	var screen: Node = menu.get_node("SettingsScreen")
+	var group: Node = screen.find_child("ProgressGroup", true, false)
+	_check(group != null, "the settings should have the progress group")
+	if group == null:
+		return
+	var undo: Button = group.get("undo_button")
+	var import_button: Button = group.get("import_button")
+	_check(not undo.visible and not import_button.disabled, "nothing to undo at first")
+	_check_panel_fits(screen.find_child("Panel", true, false), "settings with progress")
+	group.call("export_to", path)
+	var status: Label = group.find_child("ProgressStatus", true, false)
+	_check(status.text == "Progress saved.", "export said: " + status.text)
+	# Closing the file window without a choice is not an error.
+	(group.get("export_button") as Button).pressed.emit()
+	await _frames(3)
+	var dialog: FileDialog = group.get("_dialog")
+	_check(dialog != null and dialog.visible, "Export should open a file window")
+	if dialog != null:
+		dialog.hide()
+	await _frames(2)
+	_check(not status.visible and screen.call("is_open"), "cancelling is not an error")
+
+	# Change something, then bring the file back.
+	Progress.add_leaderboard_entry("NEW", 5000, 4)
+	var changed: String = _snapshot()
+	group.call("import_from", path)
+	await _frames(3)
+	var confirm: Node = group.get("confirm")
+	_check(confirm != null, "an import should ask first")
+	if confirm == null:
+		return
+	var cancel: Button = confirm.find_child("CancelButton", true, false)
+	_check(get_viewport().gui_get_focus_owner() == cancel, "the focus should be on Cancel")
+	_check_panel_fits(confirm.find_child("Panel", true, false), "the import question")
+	# Back closes the question only, and changes nothing.
+	menu.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	_check(group.get("confirm") == null and screen.call("is_open") and _snapshot() == changed,
+			"back should only close the question")
+	_check(get_viewport().gui_get_focus_owner() == import_button, "focus back on Import")
+
+	group.call("import_from", path)
+	await _frames(3)
+	(group.get("confirm").find_child("ConfirmButton", true, false) as Button).pressed.emit()
+	await _frames(3)
+	_check(_snapshot() != changed and undo.visible and status.text == "Progress imported.",
+			"the import from the screen: " + status.text)
+	undo.pressed.emit()
+	await _frames(3)
+	(group.get("confirm").find_child("ConfirmButton", true, false) as Button).pressed.emit()
+	await _frames(3)
+	_check(_snapshot() == changed and not undo.visible, "undo from the screen")
+
+	_write_text(path, "not a progress file")
+	group.call("import_from", path)
+	_check(group.get("confirm") == null and status.text == Transfer.FOREIGN,
+			"a foreign file: " + status.text)
+	Progress.begin_run()
+	screen.call("close")
+	screen.call("open")
+	await _frames(2)
+	_check(import_button.disabled, "no import during a run")
+	Progress.set("_run_active", false)
+	DirAccess.remove_absolute(path)
+	menu.queue_free()
+	await _frames(2)
+	_fresh_state()
+
+
 ## Frees the game and waits until it is gone.
 func _end_game() -> void:
 	_game.queue_free()
@@ -3542,8 +3886,9 @@ func _finish() -> void:
 
 func _save_paths() -> Array[String]:
 	var paths: Array[String] = []
-	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH]:
-		paths.append_array([path, path + ".tmp", path + ".bak"])
+	for path: String in [Config.SAVE_PATH, Progress.SAVE_PATH, Settings.PATH, Transfer.UNDO_PATH]:
+		paths.append_array([path, path + ".tmp", path + ".bak", path + Transfer.STAGED])
+	paths.append(Transfer.MARKER_PATH)
 	return paths
 
 

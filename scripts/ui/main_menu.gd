@@ -100,6 +100,7 @@ func _ready() -> void:
 
 	_refresh_texts()
 	GameState.sound_changed.connect(_on_sound_changed)
+	GameState.progress_replaced.connect(_refresh_texts)
 	if _settings != null:
 		_settings.connect(&"changed", _on_setting_changed)
 

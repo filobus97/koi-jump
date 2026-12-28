@@ -48,7 +48,7 @@ calm pentatonic soundtrack.
   along the list ([docs/BALANCE.md](docs/BALANCE.md) explains the pacing).
   Stage names follow the fish ("Golden Salmon"). A later stage stays an ink
   blot until a run has reached it with that fish. "Visit your pond" shows the
-  fish you own swimming.
+  fish you own all swimming freely in one screen of water.
 - **Cat mode:** a button in your pond turns it into a game for a cat: fish dart,
   hide and flee from paws while the screen is locked. A person leaves by holding
   the small paw and swiping it into the circle (or holding Esc / gamepad B).
@@ -60,12 +60,15 @@ calm pentatonic soundtrack.
 - A few Special fish are not for sale. They are found by playing.
 - **Leaderboard:** the best five heights on this device. A qualifying run asks
   for three-character initials.
+- **Move your progress:** Settings can export it to one file and import it on
+  another device, with an undo. Not on iPhone and iPad.
 - **Break reminder:** after 20 minutes of play in one sitting, a friendly
   suggestion to pause at the next game over or menu. It can be switched off.
 - **Music** adds quiet layers as the koi climbs into the air and space.
 - **Accessibility options:** control mode (Auto, Tilt, Drag or on-screen
-  Buttons), tilt sensitivity and inversion, game speed, high contrast, a landing
-  line, reduced motion, text size, music and effects volume, and vibration on phones. See
+  Buttons), tilt sensitivity and inversion, game speed, high contrast, color
+  blindness marks, a landing line, reduced motion, text size, music and effects
+  volume, and vibration on phones. See
   [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 - Endless, procedurally generated and always climbable; difficulty rises with
   height and is at its maximum at 900 m.

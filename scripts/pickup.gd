@@ -16,6 +16,7 @@ extends Node2D
 const HaloTex := preload("res://assets/art/pickups/halo.webp")
 const SparkleTex := preload("res://assets/art/pickups/sparkle.webp")
 const Palette := preload("res://scripts/palette.gd")
+const ColorMarks := preload("res://scripts/color_marks.gd")
 
 # Every picture is loaded with the script, so none is read from disk mid-run.
 # Each pair is [normal, high contrast].
@@ -89,6 +90,8 @@ var _reduced := false
 var _contrast := false
 var _text_scale := 1.0
 var _art := Node2D.new()
+## The colour blindness mark, behind the object; pops and fades with `_art`.
+var _ring := Node2D.new()
 var _halo := Sprite2D.new()
 var _rays := Sprite2D.new()
 var _body := Sprite2D.new()
@@ -102,6 +105,10 @@ func _init() -> void:
 	add_child(_art)
 	_art.add_child(_halo)
 	_art.add_child(_rays)
+	_ring.name = "Ring"
+	_ring.visible = false
+	_ring.draw.connect(func() -> void: ColorMarks.draw_ring(_ring, radius))
+	_art.add_child(_ring)
 	_art.add_child(_body)
 	_art.add_child(_sparkle)
 	_rays.scale = Vector2.ONE / TEXELS
@@ -239,6 +246,7 @@ func _load_art() -> void:
 	if shining:
 		_rays.texture = RaysTex[variant]
 	_sparkle.visible = kind == Kind.GOLD_SCALE
+	_ring.queue_redraw()  # the radius may be another one
 
 
 ## Place the sprites: bobbing, swinging, the lotus "boing" and the sparkle.
@@ -260,6 +268,7 @@ func _animate() -> void:
 	_body.rotation = tilt
 	_body.scale = squash / TEXELS
 	_halo.position = HALO_CENTRES[kind] + bob
+	_ring.position = _halo.position
 	_halo.modulate.a = 0.7 + 0.3 * pulse
 	_rays.position = bob
 	_rays.rotation = _time * RAYS_SPEED * move
@@ -274,6 +283,7 @@ func _read_settings() -> void:
 	if settings != null:
 		_reduced = settings.get("reduced_motion") == true
 		_contrast = settings.get("high_contrast") == true
+		_ring.visible = settings.get("color_marks") == true
 		var text_scale: Variant = settings.get("text_scale")
 		_text_scale = float(text_scale) if text_scale != null else 1.0
 	_style_label()

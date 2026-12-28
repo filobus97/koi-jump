@@ -5,6 +5,21 @@ extends RefCounted
 
 const KoiArt := preload("res://scripts/koi_art.gd")
 
+## Farthest painted point of the first stage from its origin, in the pixels of a
+## run, with the tail swinging and the frog kicking. A circle of this radius holds
+## the swimmer at any heading. Measured on the pictures; the colours share "koi".
+const REACH := {
+	&"salmon": 59.4, &"puffer": 39.3, &"tuna": 61.8, &"swordfish": 66.7,
+	&"angler": 60.2, &"frog": 71.1, &"bass": 51.9, &"sole": 42.5,
+}
+const KOI_REACH := 64.0
+## Voice of each swimmer: small ones higher, large ones lower, the bass lowest.
+const PITCH := {
+	&"puffer": 1.3, &"sole": 1.22, &"frog": 1.15, &"salmon": 0.97, &"angler": 0.93,
+	&"tuna": 0.88, &"swordfish": 0.85, &"bass": 0.75,
+}
+const KOI_PITCH := 1.05
+
 
 ## The nodes for `id`, `size` times as large as in a run.
 static func make(id: StringName, size: float, shadow_tex: Texture2D) -> Node2D:
@@ -36,6 +51,16 @@ static func dress(node: Node2D, id: StringName, size: float) -> void:
 	art.scale = Vector2(size, size)
 	art.modulate = Color(0.86, 0.9, 0.9) if low else Color.WHITE
 	art.call("set_variant", id)
+
+
+## The radius of the circle that holds all of `id` at `size`.
+static func reach_of(id: StringName, size: float) -> float:
+	return REACH.get(id, KOI_REACH) * size
+
+
+## Pitch for a sound of `id`, with a little variation.
+static func pitch_of(id: StringName, rng: RandomNumberGenerator) -> float:
+	return PITCH.get(id, KOI_PITCH) + rng.randf_range(-0.04, 0.04)
 
 
 ## Half the length of the picture of `id` at `size`.

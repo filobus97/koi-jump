@@ -8,6 +8,7 @@ extends Node2D
 
 const Config := preload("res://scripts/config.gd")
 const Biomes := preload("res://scripts/biomes.gd")
+const ColorMarks := preload("res://scripts/color_marks.gd")
 
 enum Kind { ROCK, LILY_PAD, LOG, CRUMBLING, WET_ROCK }
 
@@ -63,6 +64,7 @@ var _crumble_t := -1.0
 var _texture: Texture2D
 var _reduced := false
 var _contrast := false
+var _marks := false
 ## Crumbling slab chunks: outline round each centre, texture coordinates, centre.
 var _pieces: Array[PackedVector2Array] = []
 var _piece_uvs: Array[PackedVector2Array] = []
@@ -271,7 +273,33 @@ func _draw() -> void:
 	else:
 		draw_set_transform(Vector2(0.0, _dip), 0.0, stretch)
 		draw_texture_rect(_texture, _art_rect(), false)
+		if _marks:
+			draw_set_transform(Vector2(0.0, _dip))
+			ColorMarks.draw_lines(self, mark_lines(), _mark_color())
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The pattern of this kind for the colour blindness marks.
+func mark_lines() -> Array[PackedVector2Array]:
+	match kind:
+		Kind.LOG:
+			return ColorMarks.arrows(half_width)
+		Kind.CRUMBLING:
+			return ColorMarks.dashes(half_width, CUTS)
+		Kind.WET_ROCK:
+			return ColorMarks.wave(half_width)
+	return ColorMarks.plain(half_width)
+
+
+func _mark_color() -> Color:
+	match kind:
+		Kind.LOG:
+			return ColorMarks.MOVING_COLOR
+		Kind.CRUMBLING:
+			return ColorMarks.BREAKING_COLOR
+		Kind.WET_ROCK:
+			return ColorMarks.SLIPPERY_COLOR
+	return ColorMarks.SAFE_COLOR
 
 
 ## Each chunk drifts sideways, falls with gravity and spins.
@@ -295,6 +323,7 @@ func _read_settings() -> void:
 	if settings != null:
 		_reduced = settings.get("reduced_motion") == true
 		_contrast = settings.get("high_contrast") == true
+		_marks = settings.get("color_marks") == true
 		if _texture != null:
 			_load_art()
 

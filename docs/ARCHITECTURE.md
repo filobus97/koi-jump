@@ -36,6 +36,7 @@ scripts/                 .gd scripts, mirroring scenes/
   species.gd             Fish Pond catalogue (data only)
   game.gd  player.gd  platform.gd  pickup.gd  level_generator.gd
   background.gd  foreground_overlay.gd
+  color_marks.gd         Optional line patterns and rings for colour blindness
   effects/               splash.gd, best_marker.gd (record line)
   ui/                    Menus, HUD, overlay screens, name entry, medal, touch buttons, ui_theme.gd
   autoload/game_state.gd     Autoload "GameState": height, save file, input actions
@@ -182,6 +183,29 @@ this helper.
 - `tests/smoke_test.gd` holds the three files as 0.1.0 wrote them. They must
   always load.
 
+### Export and import (`scripts/transfer.gd`, `scripts/ui/progress_group.gd`)
+
+- **File:** `koi-jump-progress-YYYY-MM-DD.json` with `format`
+  (`koi-jump-progress`), `format_version` (1), `game_version`, `date`,
+  `best_height_m`, `total_scales` and `progress` (the fields of `progress.json`
+  that this version knows). No settings, no sound switch, no sitting.
+- **Import:** only the JSON parser sees the file, never `ConfigFile`. At most
+  256 KB, and every field is checked; anything wrong, or a newer
+  `format_version`, refuses the whole file. Unknown fields are dropped. It
+  replaces, never merges. No checksum: the leaderboard is local.
+- **Swap:** `GameState.import_progress()` writes each new file as `*.import`,
+  then the marker `user://import.commit`, then renames them into place.
+  `Transfer.recover()` at start-up drops the staged files without a marker and
+  finishes the renames with one. A failed write or rename keeps the old files.
+- **Undo:** `user://import_undo.json` holds the replaced height, scale count and
+  `progress.json` text, until it is used or the next import.
+- **After either:** `Progress.reload()` reads without evaluating achievements,
+  and `GameState.progress_replaced` refreshes the menu. Not during a run.
+- **File window:** Android (system picker, a `content://` address) and Windows,
+  macOS and Linux use `DisplayServer` or `FileDialog`. The web downloads the
+  file and picks one with an `<input type="file">`. iOS has no file window in
+  Godot 4.7, so the buttons are not shown.
+
 ### Autoload `Settings` (`scripts/autoload/settings.gd`, extends `Node`)
 
 Stored as JSON in `user://settings.json`. Every value is checked on load; see
@@ -199,7 +223,7 @@ const SFX_BUS := &"SFX"
 
 # Keys: control_mode, tilt_sensitivity, invert_tilt, game_speed, music_volume,
 # sfx_volume, vibration, high_contrast, reduced_motion, text_scale,
-# break_reminder
+# break_reminder, landing_line, color_marks
 
 func set_value(key: StringName, value: Variant) -> void   # validates, clamps, saves, emits
 func reset_to_defaults() -> void
@@ -286,13 +310,14 @@ func get_layer_gain(index: int) -> float  # 0..1
 
 Sound effect names (files `assets/audio/sfx/<name>.wav`):
 `bounce`, `spring`, `charm`, `scale`, `crumble`, `slip`, `evolve`, `game_over`,
-`click`. Music: `assets/audio/music/waterfall_theme.wav`. Streams are loaded at
+`click`, `plop`, `swish`, `bubbles`, `splash`. Music: `assets/audio/music/waterfall_theme.wav`. Streams are loaded at
 run time after `ResourceLoader.exists()`, so a missing file only means silence.
 `process_mode` is `ALWAYS` so UI clicks work while paused.
 
 Who plays what: `game.gd` → `bounce`, `spring`, `charm`, `scale`, `evolve`,
 `game_over`, and `click` for the Android back button; `platform.gd` → `crumble`,
-`slip`; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`
+`slip`; `pond_view.gd` and `cat_mode.gd` → `plop`, `swish`, `bubbles`,
+`splash`; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`
 and `set_place()` (0 in menus and at the start of a run, then each new place).
 Effects `spring`, `crumble`, `evolve` and `game_over` also vibrate (see `Settings.vibrate`).
 
@@ -508,15 +533,20 @@ the record is above 20 m. Decoration only.
   layer 30 with `process_mode = ALWAYS`.
 - `scripts/ui/credits_screen.gd` – overlay (created in code, freed on closing),
   opened from Settings: the licence notices, added over a few frames.
+- `scripts/ui/confirm_screen.gd` – overlay that asks before an import or undo,
+  with the focus on Cancel.
 - `scripts/ui/power.gd` – `static func set_running(on)`: 60 frames per second at
   most and the screen may sleep, except during a run. Called by the main menu,
   the game and the pause menu. `hold_screen(on)` keeps the screen on for cat mode.
 - The Fish Pond shows a stage above `Progress.seen_stage(id)` as an ink blot
   without loading its picture, and opens `pond_view.gd` ("Visit your pond").
-- `scripts/ui/pond_view.gd` – the pond with the owned swimmers, each with a home
-  stretch it roams well beyond, so they cross (steady depth, shadows in a layer
-  below all of them; only idle ones drift apart); scrolls.
-  `scripts/ui/pond_fish.gd` builds one swimmer's nodes.
+- `scripts/ui/pond_view.gd` – one screen of water, between title and buttons, with
+  all owned swimmers. Each swims anywhere in it, turns away from the edges and is
+  never cut off (`PondFish.reach_of`); they cross at a steady depth, shadows in a
+  layer below all of them, and only idle ones drift apart. Random places on every
+  visit; smaller with many. `scripts/ui/pond_fish.gd` builds one swimmer's nodes
+  and holds each one's reach and voice pitch.
+  The pond and cat mode emit `sounded(sfx)` for every sound they ask for.
 - `scripts/ui/cat_mode.gd` – child of the pond: the note, then the locked game.
   It takes all input while locked (touches by finger index, mouse events are only
   swallowed because the project turns the mouse into a touch), so the pond's
