@@ -20,6 +20,11 @@ const SplashScene := preload("res://scenes/effects/splash.tscn")
 const CAMERA_LEAD := 80.0
 ## Extra px below the screen bottom before the run counts as lost.
 const FALL_MARGIN := 80.0
+## The run begins once this many frames in a row were drawn quickly (seconds each),
+## so that loading cannot swallow the first jump; at the latest after SETTLE_MAX.
+const SETTLE_FRAMES := 3
+const SETTLE_FRAME_TIME := 0.04
+const SETTLE_MAX := 2.0
 ## Seconds between falling off and the game-over panel appearing.
 const GAME_OVER_DELAY := 0.5
 ## Tolerance (px) of the swept landing tests.
@@ -54,6 +59,14 @@ var run_over: bool = false
 
 var start_position: Vector2 = Vector2.ZERO
 
+## True once the picture runs smoothly; the loading screen waits for it.
+var settled: bool = false
+## True once the koi may move.
+var _started: bool = false
+var _quick_frames: int = 0
+var _drawn_usec: int = 0
+var _waited: float = 0.0
+
 var _wildlife: Node = null
 var _biome: int = 0
 ## Height in metres last reported to Progress.
@@ -79,6 +92,7 @@ func _ready() -> void:
 	var view_h: float = get_viewport_rect().size.y
 	camera.position = Vector2(Config.WORLD_WIDTH * 0.5, start_position.y - view_h * 0.25)
 	camera.make_current()
+	_scroll_scenery(0.0)
 
 	hud.connect(&"pause_requested", _on_pause_requested)
 	GameState.stage_changed.connect(_on_stage_changed)
@@ -129,7 +143,27 @@ func get_player() -> Node2D:
 	return player
 
 
+## Only at the start: counts quick frames in real time (`delta` is smoothed), then
+## waits for the loading screen to go.
+func _process(_delta: float) -> void:
+	if settled:
+		if not GameState.is_loading():
+			_started = true
+			set_process(false)
+		return
+	var now: int = Time.get_ticks_usec()
+	if _drawn_usec > 0:
+		var frame: float = (now - _drawn_usec) / 1000000.0
+		_waited += frame
+		_quick_frames = _quick_frames + 1 if frame < SETTLE_FRAME_TIME else 0
+	_drawn_usec = now
+	if _quick_frames >= SETTLE_FRAMES or _waited >= SETTLE_MAX:
+		settled = true
+
+
 func _physics_process(delta: float) -> void:
+	if not _started:
+		return
 	var x_before: float = player.position.x
 	player.step(delta)
 	if run_over:
@@ -150,13 +184,17 @@ func _physics_process(delta: float) -> void:
 
 	var view_h: float = get_viewport_rect().size.y
 	generator.update(camera.position.y - view_h * 0.5, camera.position.y + view_h * 0.5, height_m)
-	background.set_scroll(camera.position.y, height_m)
-	if _wildlife != null and _wildlife.has_method(&"set_scroll"):
-		_wildlife.call(&"set_scroll", camera.position.y, height_m)
+	_scroll_scenery(height_m)
 	_report_height(height_m)
 
 	if player.position.y > camera.position.y + view_h * 0.5 + FALL_MARGIN:
 		_end_run()
+
+
+func _scroll_scenery(height_m: float) -> void:
+	background.set_scroll(camera.position.y, height_m)
+	if _wildlife != null and _wildlife.has_method(&"set_scroll"):
+		_wildlife.call(&"set_scroll", camera.position.y, height_m)
 
 
 # --- Collision tests -----------------------------------------------------------

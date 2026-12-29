@@ -13,12 +13,17 @@ const REACH := {
 	&"angler": 60.2, &"frog": 71.1, &"bass": 51.9, &"sole": 42.5,
 }
 const KOI_REACH := 64.0
-## Voice of each swimmer: small ones higher, large ones lower, the bass lowest.
-const PITCH := {
-	&"puffer": 1.3, &"sole": 1.22, &"frog": 1.15, &"salmon": 0.97, &"angler": 0.93,
-	&"tuna": 0.88, &"swordfish": 0.85, &"bass": 0.75,
+## The note (MIDI) of each swimmer, all from the theme's scale (D major pentatonic)
+## so that they fit the music and each other: large ones low, small ones high.
+const NOTES := {
+	&"bass": 62, &"angler": 64, &"swordfish": 66, &"tuna": 69, &"salmon": 71,
+	&"kohaku": 74, &"ogon": 76, &"asagi": 78, &"puffer": 81, &"frog": 83, &"sole": 86,
+	&"showa": 88, &"tancho": 90,
 }
-const KOI_PITCH := 1.05
+const DEFAULT_NOTE := 74
+## The notes the two recordings were made at; the nearer one is played.
+const LOW_NOTE := 66
+const HIGH_NOTE := 81
 
 
 ## The nodes for `id`, `size` times as large as in a run.
@@ -58,9 +63,12 @@ static func reach_of(id: StringName, size: float) -> float:
 	return REACH.get(id, KOI_REACH) * size
 
 
-## Pitch for a sound of `id`, with a little variation.
-static func pitch_of(id: StringName, rng: RandomNumberGenerator) -> float:
-	return PITCH.get(id, KOI_PITCH) + rng.randf_range(-0.04, 0.04)
+## The sound of `id` when it is poked: [effect, pitch].
+static func voice_of(id: StringName) -> Array:
+	var note: int = NOTES.get(id, DEFAULT_NOTE)
+	var low: bool = note - LOW_NOTE < HIGH_NOTE - note
+	return [&"pond_low" if low else &"pond_high",
+			pow(2.0, (note - (LOW_NOTE if low else HIGH_NOTE)) / 12.0)]
 
 
 ## Half the length of the picture of `id` at `size`.

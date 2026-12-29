@@ -15,10 +15,8 @@ under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 | `sfx/evolve.wav` | evolution to the next stage |
 | `sfx/game_over.wav` | the koi falls |
 | `sfx/click.wav` | UI buttons |
-| `sfx/plop.wav` | pond and cat mode: a touch on the water (bubble "bloop") |
-| `sfx/swish.wav` | pond and cat mode: a fish darting off |
-| `sfx/bubbles.wav` | pond and cat mode: a few soft bubbles, the quietest |
-| `sfx/splash.wav` | pond and cat mode: a small fish breaking the surface |
+| `sfx/pond_low.wav`, `sfx/pond_high.wav` | pond and cat mode: a poked fish, played at the note of each fish |
+| `sfx/pond_drop.wav` | pond and cat mode: a touch on open water |
 | `music/waterfall_theme.wav` | background music (seamless ~37 s loop) |
 | `music/layer_water.wav` | soft flute and water drops: Quiet Pond to Misty Summit |
 | `music/layer_air.wav` | wind and airy pad: Gorge to Edge of Space |

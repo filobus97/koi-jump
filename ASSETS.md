@@ -24,7 +24,7 @@
 | Pickups | `assets/art/pickups/` | painted textures, sources in `tools/art/pickups/` | CC BY-SA 4.0 | Koi Jump contributors |
 | App icon (`icon.png`, Android launcher images), title and main menu art | `assets/art/brand/` | painted textures, sources in `tools/art/brand/` | CC BY-SA 4.0 | Koi Jump contributors |
 | Panels, buttons, bars, switches, arrows, focus ring, medals and emblems | `assets/art/ui/` | painted textures, sources in `tools/art/ui/` | CC BY-SA 4.0 | Koi Jump contributors |
-| Sound effects: `bounce.wav`, `spring.wav`, `charm.wav`, `scale.wav`, `crumble.wav`, `slip.wav`, `evolve.wav`, `game_over.wav`, `click.wav`, `plop.wav`, `swish.wav`, `bubbles.wav`, `splash.wav` | `assets/audio/sfx/` | synthesised by `tools/generate_audio.py` | CC BY-SA 4.0 | Koi Jump contributors |
+| Sound effects: `bounce.wav`, `spring.wav`, `charm.wav`, `scale.wav`, `crumble.wav`, `slip.wav`, `evolve.wav`, `game_over.wav`, `click.wav`, `pond_low.wav`, `pond_high.wav`, `pond_drop.wav` | `assets/audio/sfx/` | synthesised by `tools/generate_audio.py` | CC BY-SA 4.0 | Koi Jump contributors |
 | Music: `waterfall_theme.wav` and the place layers `layer_water.wav`, `layer_air.wav`, `layer_space.wav`, `layer_deep.wav` | `assets/audio/music/` | synthesised by `tools/generate_audio.py` (original pentatonic piece) | CC BY-SA 4.0 | Koi Jump contributors |
 | Font | Godot's built-in default font (Open Sans) | ships with the engine; not stored in this repository | SIL Open Font License 1.1 | The Open Sans Project Authors |
 

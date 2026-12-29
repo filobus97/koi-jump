@@ -17,7 +17,7 @@ const SFX_NAMES: Array[StringName] = [
 	&"bounce", &"spring", &"charm", &"scale", &"crumble",
 	&"slip", &"evolve", &"game_over", &"click",
 	# Pond and cat mode.
-	&"plop", &"swish", &"bubbles", &"splash",
+	&"pond_low", &"pond_high", &"pond_drop",
 ]
 const POOL_SIZE := 8
 const MUSIC_VOLUME_DB := -9.0

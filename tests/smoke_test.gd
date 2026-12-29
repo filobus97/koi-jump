@@ -18,6 +18,7 @@ extends Node
 const Config := preload("res://scripts/config.gd")
 const Transfer := preload("res://scripts/transfer.gd")
 const PlatformScript := preload("res://scripts/platform.gd")
+const PondFish := preload("res://scripts/ui/pond_fish.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 const Steering := preload("res://scripts/steering.gd")
@@ -147,6 +148,7 @@ func _run() -> void:
 		_test_secret_shop,
 		_test_secret_bass,
 		_test_secret_sole,
+		_test_run_start,
 		_test_landing_line,
 		_test_color_marks,
 		_test_fish_in_run,
@@ -278,7 +280,7 @@ func _test_game_state() -> void:
 
 	# Every sound the game asks for must exist (a missing file would be silent).
 	for sfx in ["bounce", "spring", "charm", "scale", "crumble", "slip", "evolve", "game_over", "click",
-			"plop", "swish", "bubbles", "splash"]:
+			"pond_low", "pond_high", "pond_drop"]:
 		_check(ResourceLoader.exists("res://assets/audio/sfx/%s.wav" % sfx), "missing sound: " + sfx)
 	_check(ResourceLoader.exists("res://assets/audio/music/waterfall_theme.wav"), "missing music")
 
@@ -1397,6 +1399,16 @@ func _check_row_order(screen: Node, first: StringName, second: StringName) -> vo
 ## go everywhere in it; new places on every visit; its sounds; nothing left behind.
 func _test_pond_view() -> void:
 	print("[smoke] Your Pond")
+	# Every fish has a note of its own, from the scale of the music (D major pentatonic).
+	var notes: Array[int] = []
+	for id: StringName in Species.shop_ids():
+		var note: int = PondFish.NOTES.get(id, 0)
+		_check(not notes.has(note) and (note - 62) % 12 in [0, 2, 4, 7, 9], "the note of %s: %d" % [id, note])
+		notes.append(note)
+		var voice: Array = PondFish.voice_of(id)
+		var made_at: int = PondFish.LOW_NOTE if voice[0] == &"pond_low" else PondFish.HIGH_NOTE
+		_check(is_equal_approx(made_at + 12.0 * log(voice[1]) / log(2.0), note),
+				"%s does not play its note" % id)
 	var window: Window = get_window()
 	var aspect: Window.ContentScaleAspect = window.content_scale_aspect
 	for count: int in [1, 3, 13]:
@@ -1447,16 +1459,16 @@ func _test_pond_view() -> void:
 		heard.clear()
 		var first: RefCounted = swimmers[0]
 		pond.call("_tap", first.at)
-		_check(heard == [&"swish"], "a fish darting off should swish: %s" % [heard])
+		_check(heard == [PondFish.voice_of(first.id)[0]], "a poked fish should play its note: %s" % [heard])
 		heard.clear()
 		# The very corner: no swimmer's middle can come near it.
 		var open_water := Vector2(2.0, float(pond.get("_top")) + 2.0)
 		pond.call("_tap", open_water)
-		_check(heard.has(&"plop"), "open water should plop: %s" % [heard])
+		_check(heard == [&"pond_drop"], "open water should drip once: %s" % [heard])
 		heard.clear()
 		for step in 130:
 			pond.call("_process", 0.1)
-		_check(heard.has(&"bubbles"), "no bubbles in 13 s")
+		_check(heard.is_empty(), "an untouched pond should be quiet: %s" % [heard])
 		Settings.set_value(&"sfx_volume", 0.0)
 		heard.clear()
 		pond.call("_tap", first.at)
@@ -1598,11 +1610,10 @@ func _test_cat_mode() -> void:
 		var heard: Array[StringName] = []
 		cat.connect(&"sounded", func(sfx: StringName) -> void: heard.append(sfx))
 		_watch_cat_fish(cat, count)
-		_check(heard.has(&"bubbles") and heard.has(&"splash"), "no bubbles or splash in cat mode")
-		heard.clear()
+		_check(heard.is_empty(), "untouched, cat mode should be quiet: %s" % [heard])
 		cat.call("_process", 0.3)
 		cat.call("_tease", cat.get("_fish")[0].at)
-		_check(heard.has(&"swish") or heard.has(&"plop"), "a paw should be heard")
+		_check(heard.size() == 1, "a paw should be heard once: %s" % [heard])
 		if count > 1:
 			await _test_cat_ways_out(pond, cat)
 		cat.call("leave")
@@ -2013,6 +2024,70 @@ func _confirm_name(game_over: Node) -> bool:
 		return false
 	(entry.get("ok_button") as Button).pressed.emit()
 	return true
+
+
+# --- Start of a run -------------------------------------------------------------------
+
+## Loading must not swallow the first jump: the koi waits for quick frames, but
+## never long, and a hiccup later can only catch up a little.
+func _test_run_start() -> void:
+	print("[smoke] start of a run")
+	_fresh_state()
+	_check(Engine.max_physics_steps_per_frame <= 3, "a hiccup may catch up too far")
+	_start_game(load(GAME_SCENE))
+	_game.set_process(false)
+	var player: Node2D = _game.get_player()
+	var start: Vector2 = player.position
+	for step in 8:
+		_game.call("_physics_process", 1.0 / 60.0)
+	_check(player.position == start, "the koi should wait while the game loads")
+	# Slow frames: it starts all the same after a moment.
+	_game.set("_waited", 10.0)
+	_game.call("_process", 0.0)
+	_game.call("_process", 0.0)
+	_game.call("_physics_process", 1.0 / 60.0)
+	_check(player.position.y < start.y and not _game.is_processing(), "the run should begin")
+	await _end_game()
+
+	_start_game(load(GAME_SCENE))
+	await _frames(60)
+	_check(_game.get("_started"), "the run should begin by itself")
+	await _end_game()
+
+	# The loading screen, once left alone and once with a scene that never settles.
+	for stuck: bool in [false, true]:
+		var screen: CanvasLayer = (load("res://scripts/ui/loading_screen.gd") as GDScript).new(GAME_SCENE)
+		var waiting := Node.new()
+		waiting.set_script(_waiting_scene_script())
+		waiting.scene_file_path = GAME_SCENE
+		waiting.set("settled", not stuck)
+		add_child(waiting)
+		add_child(screen)
+		var before: Node = get_tree().current_scene
+		get_tree().current_scene = null
+		waiting.reparent(get_tree().root)
+		get_tree().current_scene = waiting
+		screen.set("_step", 2)
+		screen.call("_process", 0.0)
+		_check(is_instance_valid(screen) and screen.get("_step") == 2, "it should show for a moment")
+		screen.set("_shown_usec", Time.get_ticks_usec() - (11000000 if stuck else 600000))
+		screen.call("_process", 0.0)
+		if not stuck:
+			_check(screen.get("_step") == 3, "it should fade once the game is ready")
+			screen.set("_fade_usec", Time.get_ticks_usec() - 1000000)
+			screen.call("_process", 0.0)
+		_check(screen.is_queued_for_deletion() and not get_tree().paused, "the loading screen should go")
+		get_tree().current_scene = before
+		waiting.queue_free()
+		await _frames(2)
+	_fresh_state()
+
+
+func _waiting_scene_script() -> GDScript:
+	var script := GDScript.new()
+	script.source_code = "extends Node\nvar settled := false\n"
+	script.reload()
+	return script
 
 
 # --- Colour blindness marks -----------------------------------------------------------

@@ -62,8 +62,8 @@ everything except tilt steering works there.
 - [ ] All owned fish swim in one screen, never under the title or buttons and never
       cut off; they cross, visit every part and do not hug the edges.
 - [ ] Each visit starts differently, also with every fish owned.
-- [ ] A tap on a fish makes it dart with a swish and shows its name; open water
-      plops; soft bubbles now and then. Left and right pick a fish, up and down
+- [ ] A tap on a fish makes it dart, plays its own soft note and shows its
+      name; open water gives a small drop; untouched, the pond is quiet. Left and right pick a fish, up and down
       move between pond and buttons. No sound with effects off or after Back.
 
 **Cat mode** (your pond, button "Cat mode"; try it on a real phone)
@@ -74,8 +74,8 @@ everything except tilt steering works there.
 - [ ] Hold the paw until the circle shows and swipe into it: it unlocks. A tap,
       a short hold, a lifted finger or a wild swipe does not. Holding Esc or B works.
 - [ ] Fish leave and return; the screen is never empty for more than a moment.
-- [ ] Paws are heard (plop, swish), a soft splash at the edge, bubbles; many paws
-      at once do not cut sounds off.
+- [ ] Paws are heard as in the pond (notes, drops), never as a rattle with many paws
+      at once; untouched, it is quiet.
 - [ ] After leaving the app and coming back it is still locked. No break reminder
       appears from time spent in cat mode.
 
@@ -103,6 +103,9 @@ everything except tilt steering works there.
       says why; over the results, Back closes only the reveal. Before that their Fish Pond rows read "???".
 - [ ] Landing line (Settings, off at first): sits under the fish, does not tilt or
       grow, and switches at once from the pause menu.
+- [ ] Play, Play again and Restart show a short loading screen (0.5 s, longer on slow
+      phones). Then the first jump starts from the rock at normal speed. Leaving the
+      app while it loads ends in the pause menu.
 - [ ] Color blindness marks (Settings, off at first): straight line, arrows, dashes and
       wave tell the platforms apart, also with the phone set to greyscale; pickups
       have a ring. They switch at once from the pause menu.

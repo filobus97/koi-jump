@@ -1,10 +1,7 @@
 ## What's new
 
-- **Color blindness marks** (Settings, off at first): line patterns show which platforms are safe, move, crumble or are slippery, and pickups get a ring.
-- **Your pond:** the fish swim freely over the whole pond, start in new places on every visit and always stay in view.
-- **Sounds:** plops, swishes and bubbles in your pond and in cat mode.
-- **Move your progress:** export it to a file in the Settings and import it on another device. An import can be undone.
-- **Android backup:** if the phone's backup is on, your progress returns on a new phone or after a new install.
+- **Musical pond:** every fish plays its own soft note when you poke it, in tune with the music. Open water gives a small drop, and an untouched pond is quiet. Cat mode sounds the same way.
+- **Start of a run:** a short loading screen, so that the first jump always begins at normal speed. A hiccup during a run no longer makes the koi leap ahead.
 
 ## Install
 

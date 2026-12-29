@@ -966,6 +966,12 @@ func _start_game_at(height_m: int) -> Node:
 	var generator: Node = game.get_node("LevelGenerator")
 	var start := Vector2(Config.WORLD_WIDTH * 0.5, float(height_m) * Config.PIXELS_PER_METER)
 	game.start_position = start
+	# The machine that takes the pictures is slow: do not wait for smooth frames,
+	# and show the scenery of this height at once.
+	game.set("settled", true)
+	game.set("_started", true)
+	game.set_process(false)
+	game.get_node("Background").set("_has_scroll", false)
 	generator.set("_start_y", start.y)
 	generator.set("_count", 100)
 	generator.call("_recycle_all")

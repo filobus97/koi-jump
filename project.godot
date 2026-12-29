@@ -40,6 +40,10 @@ window/handheld/orientation=1
 pointing/emulate_touch_from_mouse=true
 sensors/enable_accelerometer=true
 
+[physics]
+
+common/max_physics_steps_per_frame=3
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

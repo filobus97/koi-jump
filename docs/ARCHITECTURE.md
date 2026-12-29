@@ -80,6 +80,12 @@ docs/                    Documentation
 
 ## Frame flow (`scripts/game.gd`, every physics frame)
 
+`GameState.go_to_game()` shows `ui/loading_screen.gd`, which loads this scene and
+stays at least 0.5 s. A run begins only after a few quickly drawn frames
+(`SETTLE_*`) and once that screen is gone, so that loading cannot swallow the first
+jump. After any hiccup the engine catches up at most 3
+steps in one frame (`max_physics_steps_per_frame`); the rest of the time is dropped.
+
 1. `player.step(delta)` – steering (`steering.gd`), gravity, horizontal wrap.
    Crossing the column edge is counted with `Progress.record(&"wrap")`.
 2. Pickup test against `generator.pickups` – lotus (spring), wind charm
@@ -310,14 +316,16 @@ func get_layer_gain(index: int) -> float  # 0..1
 
 Sound effect names (files `assets/audio/sfx/<name>.wav`):
 `bounce`, `spring`, `charm`, `scale`, `crumble`, `slip`, `evolve`, `game_over`,
-`click`, `plop`, `swish`, `bubbles`, `splash`. Music: `assets/audio/music/waterfall_theme.wav`. Streams are loaded at
+`click`, `pond_low`, `pond_high`, `pond_drop`.
+Music: `assets/audio/music/waterfall_theme.wav`. Streams are loaded at
 run time after `ResourceLoader.exists()`, so a missing file only means silence.
 `process_mode` is `ALWAYS` so UI clicks work while paused.
 
 Who plays what: `game.gd` → `bounce`, `spring`, `charm`, `scale`, `evolve`,
 `game_over`, and `click` for the Android back button; `platform.gd` → `crumble`,
-`slip`; `pond_view.gd` and `cat_mode.gd` → `plop`, `swish`, `bubbles`,
-`splash`; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`
+`slip`; `pond_view.gd` and `cat_mode.gd` → `pond_low` or `pond_high` for
+a poked fish (`PondFish.voice_of()`: one note of the theme's scale each) and
+`pond_drop` for open water; UI scripts → `click`; `main_menu.gd` and `game.gd` call `play_music()`
 and `set_place()` (0 in menus and at the start of a run, then each new place).
 Effects `spring`, `crumble`, `evolve` and `game_over` also vibrate (see `Settings.vibrate`).
 

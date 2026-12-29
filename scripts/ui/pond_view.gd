@@ -81,11 +81,9 @@ const FROG_DRAG := 1.7
 ## How much of its speed a swimmer keeps with reduced motion.
 const STILL := 0.12
 const NAME_TIME := 2.0
-## Sounds: a touch on open water, a swimmer darting off, and bubbles now and then.
-const PLOP_DB := -8.0
-const SWISH_DB := -5.0
-const BUBBLES_DB := -2.0
-const BUBBLES_GAP := Vector2(5.0, 12.0)
+## Sounds, only when touched: the note of a swimmer, a small drop on open water.
+const NOTE_DB := -10.0
+const DROP_DB := -16.0
 
 
 class Swimmer extends RefCounted:
@@ -137,7 +135,6 @@ var _bodies: Node2D = null
 var _top := 0.0               # lower edge of the title
 var _bottom := 0.0            # lower edge of the pond, above the buttons
 var _scale := FISH_SCALE
-var _bubbles_in := 0.0
 var _selected := -1
 var _named: Swimmer = null
 var _name_left := 0.0
@@ -230,7 +227,6 @@ func _refresh() -> void:
 	else:
 		_rng.randomize()
 	_selected = -1
-	_bubbles_in = _rng.randf_range(BUBBLES_GAP.x, BUBBLES_GAP.y)
 
 	var view: Vector2 = _root.get_viewport_rect().size
 	var safe: Vector2 = _safe_margins(view)
@@ -422,10 +418,6 @@ func _process(delta: float) -> void:
 	for fish in _swimmers:
 		_pose(fish)
 		fish.art.call("advance", delta * fish.beat)
-	_bubbles_in -= delta
-	if _bubbles_in <= 0.0:
-		_bubbles_in = _rng.randf_range(BUBBLES_GAP.x, BUBBLES_GAP.y)
-		_sound(&"bubbles", BUBBLES_DB, _rng.randf_range(0.85, 1.15))
 	_update_name(delta)
 
 
@@ -575,7 +567,8 @@ func _pose(fish: Swimmer) -> void:
 
 ## Dart away from `from` (pond coordinates) and show the name.
 func _startle(fish: Swimmer, from: Vector2) -> void:
-	_sound(&"swish", SWISH_DB, PondFish.pitch_of(fish.id, _rng))
+	var voice: Array = PondFish.voice_of(fish.id)
+	_sound(voice[0], NOTE_DB, voice[1])
 	_named = fish
 	_name_left = NAME_TIME
 	_name_label.text = Species.name_of(fish.id)
@@ -650,7 +643,7 @@ func _tap(at: Vector2) -> void:
 		_selected = hit
 		_startle(_swimmers[hit], at)
 	else:
-		_sound(&"plop", PLOP_DB, _rng.randf_range(0.92, 1.08))
+		_sound(&"pond_drop", DROP_DB, 1.0)
 
 
 ## Left and right on a keyboard or gamepad: the next swimmer.

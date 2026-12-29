@@ -17,6 +17,7 @@ const Transfer := preload("res://scripts/transfer.gd")
 ## Scenes used by go_to_game() / go_to_menu().
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const LOADING_SCREEN := "res://scripts/ui/loading_screen.gd"
 
 ## A real save file is far smaller than this.
 const MAX_SAVE_LENGTH := 65536
@@ -38,6 +39,8 @@ var new_record: bool = false
 var best_height_m: int = 0
 var total_scales: int = 0
 var sound_on: bool = true
+
+var _loading: CanvasLayer = null
 
 ## Play time of this sitting.
 var break_clock: BreakClock = BreakClock.new()
@@ -341,9 +344,19 @@ func _apply_sound() -> void:
 
 # --- Scene changes --------------------------------------------------------------
 
+## Shows the loading screen, which changes the scene (see loading_screen.gd).
 func go_to_game() -> void:
-	get_tree().paused = false
-	get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+	if is_loading():
+		return
+	get_tree().paused = true
+	# Not a constant: the screen needs the autoloads that come after this one.
+	_loading = (load(LOADING_SCREEN) as GDScript).new(GAME_SCENE)
+	add_child(_loading)
+
+
+## True from go_to_game() until the run may begin.
+func is_loading() -> bool:
+	return is_instance_valid(_loading) and not _loading.is_queued_for_deletion()
 
 
 func go_to_menu() -> void:
