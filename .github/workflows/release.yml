@@ -741,6 +741,21 @@ jobs:
               --notes-file ../.github/RELEASE_NOTES.md "${flags[@]}"
           fi
 
+  # The website follows the stable version, never a test version.
+  website:
+    name: Website
+    needs: [plan, release]
+    if: >-
+      needs.plan.outputs.tag != '' && !contains(needs.plan.outputs.tag, '-')
+      && github.ref == 'refs/heads/main' && !github.event.repository.private
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      released: true
+
   # ---------------------------------------------------------------------------
   # OPTIONAL JOBS (commented out). Copy a block, remove the leading "# ", and
   # adapt it. They are not built by default.

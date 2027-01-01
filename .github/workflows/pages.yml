@@ -1,12 +1,21 @@
 name: Website
 
-# Publishes site/ to GitHub Pages whenever it changes on main.
+# Publishes site/ to GitHub Pages, without any tag of its own:
+# - after every stable release, once its files can be downloaded (release.yml
+#   calls this workflow); test versions leave the website as it is;
+# - when site/ changes on main in a commit that is not a release.
 # One-time setup once the repository is public: Settings -> Pages -> Source:
-# GitHub Actions, then run this workflow by hand. It is skipped while private.
+# GitHub Actions. Everything is skipped while the repository is private.
 on:
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_call:
+    inputs:
+      released:
+        description: A stable release was just published
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -29,9 +38,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Leave release commits to the release
+        id: check
+        env:
+          RELEASED: ${{ inputs.released }}
+        run: |
+          set -euo pipefail
+          publish=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$RELEASED" != true ] \
+              && ! git diff --quiet HEAD~1 HEAD -- .github/release-version; then
+            publish=false
+            echo "::notice::A release commit: a stable release publishes the website when it is done"
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: steps.check.outputs.publish == 'true'
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.check.outputs.publish == 'true'
         with:
           path: site
       - id: deployment
+        if: steps.check.outputs.publish == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

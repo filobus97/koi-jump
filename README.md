@@ -147,7 +147,7 @@ tests/               Headless smoke test and screenshot scene
 
 ## Releasing
 
-Write the new version in `.github/release-version` and push it to `main`. GitHub Actions runs the tests, builds the Android, Windows, Linux and Web versions, and publishes them with checksums. A version with a hyphen, such as `v1.2.0-test.1`, becomes a pre-release: the download links above and on the website skip it. The website is in `site/` and is published from `main` by `.github/workflows/pages.yml`.
+Write the new version in `.github/release-version` and push it to `main`. GitHub Actions runs the tests, builds the Android, Windows, Linux and Web versions, and publishes them with checksums. A version with a hyphen, such as `v1.2.0-test.1`, becomes a pre-release: the download links above and on the website skip it. The website in `site/` is published after each stable release, and when only the website changes on `main`.
 
 ## Contributing
 
