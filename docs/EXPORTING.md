@@ -130,7 +130,7 @@ disables thread support, so no `Cross-Origin-Opener-Policy` /
 
 The release workflow builds an APK you can install directly. On the phone:
 
-1. Open the repository's **Releases** page in the browser and download `koi-jump-android-<version>.apk`
+1. Open the repository's **Releases** page in the browser and download `koi-jump-android.apk`
    from the newest release or pre-release.
 2. Open the downloaded file. When Android asks, allow *Install unknown apps*
    for the browser (or file manager) you opened it with, then install. Play
@@ -338,8 +338,8 @@ iOS export only works on a **Mac with Xcode** installed.
    ```
 
 4. The **Release builds** workflow exports Linux, Windows and Web as
-   `koi-jump-<platform>-<tag>.zip`, builds a test APK
-   (`koi-jump-android-<tag>.apk`, signed with the
+   `koi-jump-<platform>.zip`, builds a test APK
+   (`koi-jump-android.apk`, signed with the
    [permanent key](#permanent-signing-key), which a release requires; its
    version code is the workflow run number) and takes
    `screenshot-*.png` pictures. It attaches all of them to a GitHub Release with

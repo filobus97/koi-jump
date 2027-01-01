@@ -4,6 +4,7 @@ name: Release builds
 # --------
 # * Pushing a tag such as v0.1.0 builds everything and publishes a GitHub Release.
 #   A tag containing a hyphen (such as v0.1.0-test.1) becomes a pre-release.
+#   Pre-releases never become the "latest" release that the website links to.
 # * Pushing to a branch only runs the exports and screenshots (no release) when
 #   the game (project.godot, scripts/, scenes/, the screenshot scene),
 #   export_presets.cfg or this workflow changed, so mistakes are caught early.
@@ -489,21 +490,22 @@ jobs:
         id: package
         run: |
           set -euo pipefail
-          if [ -n "$RELEASE_TAG" ]; then
-            version="$RELEASE_TAG"
-          else
-            version="${GITHUB_SHA:0:7}"
+          # Release files have no version in their name, so that
+          # releases/latest/download/<file> always leads to the newest release.
+          name="${EXPORT_NAME}-${TARGET/android-play/google-play}"
+          if [ -z "$RELEASE_TAG" ]; then
+            name+="-${GITHUB_SHA:0:7}"
           fi
           if [ "$TARGET" = "android" ]; then
-            asset="${EXPORT_NAME}-${TARGET}-${version}.apk"
+            asset="${name}.apk"
             cp "$OUTPUT" "$asset"
           elif [ "$TARGET" = "android-play" ]; then
-            asset="${EXPORT_NAME}-google-play-${version}.aab"
+            asset="${name}.aab"
             cp "$OUTPUT" "$asset"
           else
             cp LICENSE ASSETS.md "$(dirname "$OUTPUT")/"
             cp assets/LICENSE "$(dirname "$OUTPUT")/LICENSE-ASSETS"
-            asset="${EXPORT_NAME}-${TARGET}-${version}.zip"
+            asset="${name}.zip"
             (cd "$(dirname "$OUTPUT")" && zip -r "$GITHUB_WORKSPACE/$asset" .)
           fi
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
@@ -704,13 +706,13 @@ jobs:
           set -euo pipefail
           cd release-files
           for name in linux windows web; do
-            if [ ! -s "${EXPORT_NAME}-${name}-${RELEASE_TAG}.zip" ]; then
-              echo "::error::Missing build: ${EXPORT_NAME}-${name}-${RELEASE_TAG}.zip"
+            if [ ! -s "${EXPORT_NAME}-${name}.zip" ]; then
+              echo "::error::Missing build: ${EXPORT_NAME}-${name}.zip"
               exit 1
             fi
           done
-          if [ ! -s "${EXPORT_NAME}-android-${RELEASE_TAG}.apk" ]; then
-            echo "::error::Missing build: ${EXPORT_NAME}-android-${RELEASE_TAG}.apk"
+          if [ ! -s "${EXPORT_NAME}-android.apk" ]; then
+            echo "::error::Missing build: ${EXPORT_NAME}-android.apk"
             exit 1
           fi
           # A few pictures only: the others would give away the hidden characters.
@@ -731,6 +733,8 @@ jobs:
             flags=(--target "$GITHUB_SHA")
             if [[ "$RELEASE_TAG" == *-* ]]; then
               flags+=(--prerelease)
+            else
+              flags+=(--latest)
             fi
             gh release create "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
               --title "Koi Jump ${RELEASE_TAG#v}" \
@@ -741,32 +745,6 @@ jobs:
   # OPTIONAL JOBS (commented out). Copy a block, remove the leading "# ", and
   # adapt it. They are not built by default.
   # ---------------------------------------------------------------------------
-
-  # Deploy the Web build to GitHub Pages
-  # ------------------------------------
-  # Enable Pages (Settings -> Pages -> Source: GitHub Actions) first. The Web
-  # preset has thread support disabled, so no special headers are needed.
-  #
-  # deploy-pages:
-  #   needs: export
-  #   if: startsWith(github.ref, 'refs/tags/v')
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     pages: write
-  #     id-token: write
-  #   environment:
-  #     name: github-pages
-  #     url: ${{ steps.deployment.outputs.page_url }}
-  #   steps:
-  #     - uses: actions/download-artifact@v4
-  #       with:
-  #         name: web
-  #     - run: mkdir site && unzip -q koi-jump-web-*.zip -d site
-  #     - uses: actions/upload-pages-artifact@v3
-  #       with:
-  #         path: site
-  #     - id: deployment
-  #       uses: actions/deploy-pages@v4
 
   # iOS
   # ---

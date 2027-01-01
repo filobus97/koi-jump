@@ -1,38 +1,27 @@
+<p align="center">
+  <img src="assets/art/brand/icon.png" alt="" width="96">
+</p>
+
 # Koi Jump
 
-**A koi leaps up an endless waterfall and becomes a dragon.** An open-source endless vertical jumper made with Godot 4.
+<p align="center">
+  <a href="https://filobus97.github.io/koi-jump/">Website</a>
+</p>
+<p align="center">
+  <a href="https://ko-fi.com/pippo97"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+</p>
 
-[![CI](https://github.com/filobus97/koi-jump/actions/workflows/ci.yml/badge.svg)](https://github.com/filobus97/koi-jump/actions/workflows/ci.yml)
-[![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-green.svg)](LICENSE)
-[![Godot 4.7+](https://img.shields.io/badge/Godot-4.7%2B-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/)
+Koi Jump is a calm, endless jumping game: steer a koi up a waterfall until it becomes a dragon.
+Free, open source, no ads, no internet needed.
 
-## The legend
+![A koi leaps in front of a waterfall, with a dragon behind it](docs/google-play/feature-graphic.png)
 
-In East Asian legend, a koi that swims up the waterfall of the Dragon Gate
-becomes a dragon. In Koi Jump you steer a koi up a never-ending waterfall,
-bouncing from rock to rock. The higher you climb, the more golden the koi gets,
-and it evolves along the way. The art is painted in an ink-wash style, with a
-calm pentatonic soundtrack.
+In East Asian legend, a koi that swims up the waterfall of the Dragon Gate becomes a dragon. Here the koi bounces from rock to rock by itself, and you steer it left and right.
 
-## Features
+## What it does
 
-- **Nine places**, from the Quiet Pond to Deep Space. Each has its own painted
-  sky, scenery and wildlife; the platforms take one of four looks (water,
-  mountain, sky, space).
-- **Platforms:** rocks (static), lily pads (static, they dip), floating logs
-  (moving), crumbling rocks (break after one bounce) and slippery wet rocks
-  (weak steering for a moment).
-- **Pickups:** lotus spring (big bounce), rare wind charm (short flight) and
-  golden scales (the currency of the Fish Pond).
-- **How scales work:** low down scales are common and worth 1. Higher places
-  have fewer of them, each worth more (up to 20). Now and then comes a triple
-  scale, worth three ordinary ones, or a shining one, worth five, floating to the
-  side of the path: fetching it is a choice. All counters show value.
-- **Two numbers:** the height in metres is the result of a run (record and
-  leaderboard); golden scales are only spent. The best height is saved on the
-  device.
-- **Evolution:** a small fish in the corner grows with the height, has a mark at
-  each stage and becomes an undulating dragon at the last one.
+- **Nine places:** from the Quiet Pond to Deep Space, each with its own painted scenery and animals. The climb is different every time, can always be climbed, and gets harder up to 900 m.
+- **Evolution:** the koi changes with the height and turns more golden on the way.
 
   | Height | Form |
   |---|---|
@@ -42,56 +31,69 @@ calm pentatonic soundtrack.
   | 400 m | Dragon Koi |
   | 700 m | Dragon |
 
-- **Fish Pond:** spend golden scales on who you swim as: the koi in four more
-  colours, then a salmon, pufferfish, tuna, swordfish and anglerfish, and a
-  mystery character. They only look different: same size and physics. Prices rise
-  along the list ([docs/BALANCE.md](docs/BALANCE.md) explains the pacing).
-  Stage names follow the fish ("Golden Salmon"). A later stage stays an ink
-  blot until a run has reached it with that fish. "Visit your pond" shows the
-  fish you own all swimming freely in one screen of water.
-- **Cat mode:** a button in your pond turns it into a game for a cat: fish dart,
-  hide and flee from paws while the screen is locked. A person leaves by holding
-  the small paw and swiping it into the circle (or holding Esc / gamepad B).
-- **Achievements:** 48 achievements, five of them secret, each with a prize in
-  golden scales, shown with medals on the achievements screen. Nothing about
-  them interrupts a run.
-- **Results screen:** height, scales, every achievement unlocked in the run
-  (medal, name, prize and total; the list scrolls) and the top five.
-- A few Special fish are not for sale. They are found by playing.
-- **Leaderboard:** the best five heights on this device. A qualifying run asks
-  for three-character initials.
-- **Move your progress:** Settings can export it to one file and import it on
-  another device, with an undo. Not on iPhone and iPad.
-- **Break reminder:** after 20 minutes of play in one sitting, a friendly
-  suggestion to pause at the next game over or menu. It can be switched off.
-- **Music** adds quiet layers as the koi climbs into the air and space.
-- **Accessibility options:** control mode (Auto, Tilt, Drag or on-screen
-  Buttons), tilt sensitivity and inversion, game speed, high contrast, color
-  blindness marks, a landing line, reduced motion, text size, music and effects
-  volume, and vibration on phones. See
-  [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
-- Endless, procedurally generated and always climbable; difficulty rises with
-  height and is at its maximum at 900 m.
-- Targets and prices are explained in [docs/BALANCE.md](docs/BALANCE.md).
-- Menus: main menu (Play, Fish Pond, Leaderboard, Achievements, Settings, Sound), pause menu
-  (Resume, Restart, Sound, Settings, Main Menu), and game over with Try Again.
-- Portrait 720x1280 design size that adapts to any screen shape.
+- **Platforms:** rocks, lily pads that dip, floating logs that move, crumbling rocks that break after one bounce, and wet rocks that make steering slippery for a moment.
+- **Pickups:** a lotus for a big bounce, a rare wind charm for a short flight, and golden scales.
+- **Fish Pond:** golden scales buy other fish to play as. They look different and play the same. Scales are earned by playing and can't be bought ([how prices are set](docs/BALANCE.md)).
+- **Your pond:** the fish you own swim together, and each one plays its own note when you poke it. **Cat mode** locks the screen and lets a cat chase them.
+- **Achievements and leaderboard:** 48 achievements, and the five best heights on this device.
+- **Moving your progress:** Settings can export it to one file and import it on another device, with an undo.
+- **Break reminder:** after 20 minutes of play it suggests a pause, never during a run. You can turn it off in Settings.
 
-## Controls
+## What it doesn't do
 
-| Input | Controls |
-|---|---|
-| Desktop | Left/Right arrows or A/D to steer, Esc or P to pause, mouse click-drag also steers |
-| Mobile | Auto mode (default): drag a finger, or tilt the phone. Settings can choose Tilt, Drag or Buttons. The Android back button pauses |
-| Gamepad | D-pad or left stick to steer, Start to pause; A confirms; B goes back in menus, resumes from pause and leaves the results |
+- No online leaderboard, no account and no sync between devices.
+- No ads, no purchases, and nothing that can be unlocked with money.
+- No download for iPhone, iPad or Mac. You can build those versions yourself (see [Building from source](#building-from-source)). Export and import of progress don't work on iPhone and iPad.
+- English only.
+- The climb can't be played with a screen reader (see [Accessibility](#accessibility)).
+- The Windows program isn't code-signed, so Windows may warn about it.
 
-In **Buttons** mode (Settings → Steering → Controls) two large buttons appear in
-the bottom corners. Hold the left or right one to steer that way.
+## Download
 
-The koi bounces automatically. The screen wraps horizontally. The camera only
-moves up, and falling below the screen ends the run.
+These links always lead to the newest version. Older versions and test versions are on the [releases page](https://github.com/filobus97/koi-jump/releases).
 
-## Run it in Godot
+| Platform | File | How to start it |
+|---|---|---|
+| Android | [`koi-jump-android.apk`](https://github.com/filobus97/koi-jump/releases/latest/download/koi-jump-android.apk) | Open it on the phone and allow *Install unknown apps* when asked |
+| Windows (Intel or AMD) | [`koi-jump-windows.zip`](https://github.com/filobus97/koi-jump/releases/latest/download/koi-jump-windows.zip) | Unzip, start `koi-jump.exe`. If Windows warns: *More info → Run anyway* |
+| Linux (Intel or AMD, 64-bit) | [`koi-jump-linux.zip`](https://github.com/filobus97/koi-jump/releases/latest/download/koi-jump-linux.zip) | Unzip, start `koi-jump.x86_64` |
+| Your own website | [`koi-jump-web.zip`](https://github.com/filobus97/koi-jump/releases/latest/download/koi-jump-web.zip) | Needs a web server; it doesn't run by opening the file |
+
+A newer version installs over the old one and keeps your progress. On Android, don't uninstall the old one first: that erases it.
+
+Verify your download with the published [SHA-256 checksums](https://github.com/filobus97/koi-jump/releases/latest/download/SHA256SUMS.txt).
+
+## Usage
+
+The koi bounces by itself. Leave the screen on one side and you come back on the other. Falling below the screen ends the run.
+
+| Device | Steer | Pause |
+|---|---|---|
+| Phone or tablet | Drag a finger or tilt the phone, or hold one of two large buttons (Settings → Controls) | Pause button or Android's back button |
+| Keyboard and mouse | Left/Right arrows or A/D, or drag with the mouse | Esc or P |
+| Gamepad | D-pad or left stick | Start |
+
+## Privacy
+
+Koi Jump has no telemetry, no tracking and no account. It makes no network requests. Progress stays on your device and in your phone's own backup, if that is on. Details: [PRIVACY.md](PRIVACY.md).
+
+## Undoing changes
+
+- **Android:** uninstalling the app removes the game and its progress. A copy may remain in your phone's own backup.
+- **Windows and Linux:** delete the unzipped folder. Progress and settings are in `%APPDATA%\Godot\app_userdata\Koi Jump` on Windows and `~/.local/share/godot/app_userdata/Koi Jump` on Linux; delete that folder too to leave nothing behind.
+
+## Accessibility
+
+- **Steering:** tilt, drag, two large buttons, keyboard or gamepad, with adjustable tilt sensitivity.
+- **Keyboard and gamepad:** menus work without touch or mouse. Arrows move, Enter or A confirms, Esc or B goes back.
+- **Seeing:** high contrast, larger text, line patterns on platforms for color blindness, and a line that shows where the koi will land.
+- **Motion, sound and time:** reduced motion, a game speed from 60% to 100%, separate volumes for music and effects, and vibration that can be turned off.
+
+Known limitations: the game's drawings aren't described to screen readers, and it doesn't follow the system's text size or motion settings; set these in the game. What each option does and what hasn't been checked is in [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
+
+Found something that gets in your way? Please [open an issue](https://github.com/filobus97/koi-jump/issues).
+
+## Building from source
 
 1. Download Godot **4.7 or newer** (standard build) from <https://godotengine.org/download>.
 2. Clone the repository:
@@ -100,17 +102,9 @@ moves up, and falling below the screen ends the run.
    git clone https://github.com/filobus97/koi-jump.git
    ```
 
-3. Open `project.godot` in the Godot project manager and press **F5**.
+3. Open `project.godot` in Godot and press **F5** to play.
 
-New here? **Test on desktop first**: [docs/TESTING.md](docs/TESTING.md) has a
-full checklist and explains the headless smoke test.
-
-## Build / export
-
-Install the export templates first (*Editor → Manage Export Templates*), then
-use *Project → Export…* or the command line. Presets live in
-`export_presets.cfg`. Create the output folder first (for example
-`mkdir -p build/linux`).
+To make a build, install the export templates (*Editor → Manage Export Templates*), create the output folder and run the command for your platform:
 
 - **Linux** (x86_64): single-file build.
   `godot --headless --path . --export-release "Linux" build/linux/koi-jump.x86_64`
@@ -129,15 +123,14 @@ use *Project → Export…* or the command line. Presets live in
   `python3 -m http.server`.
   `godot --headless --path . --export-release "Web" build/web/index.html`
 
-Full instructions, signing and store notes: [docs/EXPORTING.md](docs/EXPORTING.md).
+Signing and store notes are in [docs/EXPORTING.md](docs/EXPORTING.md), tests in [docs/TESTING.md](docs/TESTING.md).
 
-**Releases.** Write the new version in `.github/release-version` and push it to
-`main`. GitHub Actions runs the tests, builds the Linux, Windows, Web and Android
-versions, creates the tag and publishes them, with screenshots, as a GitHub Release.
-*Run workflow* in the *Actions* tab or pushing a version tag does the same. A tag with a hyphen such as `v0.1.0-test.1` makes a pre-release
-([how to install the APK](docs/EXPORTING.md#test-build-for-your-phone-no-tools-needed)).
+Dependencies:
 
-## Project structure
+- [Godot Engine](https://godotengine.org/): runs the game. Nothing else is needed to play or build it.
+- Python 3, Node.js and Playwright: only to redraw the art or regenerate the sound ([assets/art/README.md](assets/art/README.md), `tools/generate_audio.py`).
+
+### Project structure
 
 ```
 project.godot        Project settings
@@ -146,59 +139,29 @@ scenes/              Scenes (game, player, platform, pickup, background, wildlif
 scripts/             GDScript code (config.gd holds the gameplay constants)
 assets/              Painted art (assets/art/) and generated audio (assets/audio/)
 docs/                ARCHITECTURE.md, ACCESSIBILITY.md, BALANCE.md, EXPORTING.md, ROADMAP.md, TESTING.md, google-play/
+site/                The website (plain HTML and CSS)
 tools/               Art generators (tools/art/) and generate_audio.py
 tests/               Headless smoke test and screenshot scene
 .github/             CI and release workflows
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how everything fits together.
+## Releasing
 
-## Art and audio
-
-Everything is original and released under CC BY-SA 4.0 (see [ASSETS.md](ASSETS.md)). The
-art is painted in an ink-wash style: scripts in `tools/art/<area>/` write SVG
-sources, and `tools/render_art.js` renders them to images (see
-[assets/art/README.md](assets/art/README.md)). All sound effects and music are
-generated by a script.
-
-Regenerate the audio (needs Python 3):
-
-```bash
-python3 tools/generate_audio.py
-```
-
-To change the art, see [assets/art/README.md](assets/art/README.md). To use your
-own sounds, replace the `.wav` files keeping their names (details in
-[ASSETS.md](ASSETS.md)).
+Write the new version in `.github/release-version` and push it to `main`. GitHub Actions runs the tests, builds the Android, Windows, Linux and Web versions, and publishes them with checksums. A version with a hyphen, such as `v1.2.0-test.1`, becomes a pre-release: the download links above and on the website skip it. The website is in `site/` and is published from `main` by `.github/workflows/pages.yml`.
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem, follow
-[SECURITY.md](SECURITY.md). The game collects no data:
-[PRIVACY.md](PRIVACY.md).
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). How the game works is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). To report a security problem, follow [SECURITY.md](SECURITY.md).
 
-Suggested GitHub topics: `godot`, `godot4`, `gdscript`, `endless-jumper`, `mobile-game`, `open-source`, `koi`.
+## Support
 
-## Status
+Koi Jump is free and open source. If you enjoy it, you can support me and this project on Ko-fi; it is entirely optional and never unlocks anything in the game.
 
-Version **0.1.0**: playable but early. An earlier
-Android test build has been played on a phone; more devices, the iOS build and
-the current version still need real-world testing. Feedback and
-contributions are very welcome. Planned work is listed in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/pippo97)
 
-## Licence
+## License
 
-Copyright (C) 2026 Koi Jump contributors
+- **Code:** free software, released under the [GNU General Public License v3.0 or later](LICENSE).
+- **Art, music and sounds:** original work, released under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) ([text](assets/LICENSE), [credits](ASSETS.md)).
 
-- **Code:** free software under the [GNU General Public License](LICENSE), version 3
-  or (at your option) any later version. It comes without any warranty.
-- **Art, music and sounds:** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-  ([text](assets/LICENSE)), unless noted otherwise in [ASSETS.md](ASSETS.md).
-
-You may change, share and even sell the game, if you credit it and pass on the
-source and the same rights.
-
-The licence notices of the engine, its components and the font are in the game
-under Settings, About, Credits.
+The licence notices of the engine, its components and the font are in the game under Settings, About, Credits.

@@ -49,6 +49,7 @@ tools/                   Not part of the Godot project (tools/.gdignore)
   art/<area>/            Python scripts that write the SVG sources of the art
   render_art.js          Renders SVG to PNG or WebP (Node.js and Playwright)
   generate_audio.py      Writes the sound effects and music
+site/                    The website, not part of the Godot project (site/.gdignore)
 tests/                   Headless smoke test and screenshot scene (used by CI and releases)
 docs/                    Documentation
 ```

@@ -15,6 +15,7 @@ work, licensed under CC BY-SA 4.0.
 | `platforms` | `gen.py` | platforms, also high-contrast (`_hc`) versions |
 | `pickups` | `gen.py` | lotus, wind charm, golden scale (single, rare triple, and shining with its rays), halo and sparkle |
 | `brand` | `make_icons.py`, `make_scene.py`, `make_title.py` (shared `brush.py` and `koi.py`) | app icon, main menu, title |
+| `site` | `cat.py` (uses the brush of `wildlife`) | the cat on the website, in `site/img/` |
 | `ui` | `generate.py`, `meter_art.py` (evolution indicator) | panels, buttons, bars, switches, medal emblems |
 
 ## Changing a picture

@@ -9,7 +9,7 @@
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), see
   [`assets/LICENSE`](assets/LICENSE). Credit them as "Koi Jump contributors" with a
   link to <https://github.com/filobus97/koi-jump>.
-- **No third-party assets are included.** No characters, art or music from any
+- **No third-party assets are included**, except the font and the Ko-fi button of the website. No characters, art or music from any
   existing game are used.
 
 ## 2. Current assets
@@ -26,6 +26,9 @@
 | Panels, buttons, bars, switches, arrows, focus ring, medals and emblems | `assets/art/ui/` | painted textures, sources in `tools/art/ui/` | CC BY-SA 4.0 | Koi Jump contributors |
 | Sound effects: `bounce.wav`, `spring.wav`, `charm.wav`, `scale.wav`, `crumble.wav`, `slip.wav`, `evolve.wav`, `game_over.wav`, `click.wav`, `pond_low.wav`, `pond_high.wav`, `pond_drop.wav` | `assets/audio/sfx/` | synthesised by `tools/generate_audio.py` | CC BY-SA 4.0 | Koi Jump contributors |
 | Music: `waterfall_theme.wav` and the place layers `layer_water.wav`, `layer_air.wav`, `layer_space.wav`, `layer_deep.wav` | `assets/audio/music/` | synthesised by `tools/generate_audio.py` (original pentatonic piece) | CC BY-SA 4.0 | Koi Jump contributors |
+| Website pictures | `site/img/` | scaled copies of the pictures above and screenshots of the game; the cat is painted by `tools/art/site/cat.py` | CC BY-SA 4.0 | Koi Jump contributors |
+| Ko-fi button | `site/img/kofi-button.svg` | provided by Ko-fi for links to its pages | not covered by this project's licences | Ko-fi |
+| Website font | Open Sans, `site/fonts/` (from the npm package `@fontsource/open-sans`) | [licence text](site/fonts/OpenSans-OFL.txt) | SIL Open Font License 1.1 | The Open Sans Project Authors |
 | Font | Godot's built-in default font (Open Sans) | ships with the engine; not stored in this repository | SIL Open Font License 1.1 | The Open Sans Project Authors |
 
 ### Engine in distributed builds
