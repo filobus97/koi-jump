@@ -24,5 +24,6 @@
 
 The shop, website or browser you get the game from has its own privacy policy.
 
-Changes to this policy appear on this page, with their history. Questions: open an
-issue at <https://github.com/filobus97/koi-jump/issues>.
+Changes to this policy appear on this page, with their history. Questions: write to
+<solxii.mission@proton.me>. The website, emails and donations have their own
+[privacy page](https://filobus97.github.io/koi-jump/privacy.html).

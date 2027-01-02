@@ -127,7 +127,7 @@ dd { margin: 0; max-width: 62ch; }
 .cards .small { display: block; margin-top: 8px; color: var(--muted); text-align: center; }
 .all { margin: 24px 0 0; }
 #download h3:not(article h3) { margin-top: 40px; }
-.plain-list { padding-left: 20px; }
+.plain-list { max-width: 70ch; padding-left: 20px; }
 .plain-list li + li { margin-top: 8px; }
 
 footer { padding: 32px 0 40px; font-size: 15px; }
